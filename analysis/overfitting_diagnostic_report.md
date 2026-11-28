@@ -1,6 +1,6 @@
 # Overfitting diagnostic report
 
-Generated: overfitting_diagnostic.py sobre 59 attempts (25 promoted) + 1996 sweeps
+Generated: overfitting_diagnostic.py sobre 59 attempts (25 promoted) + 2002 sweeps
 
 ## Executive summary
 
@@ -34,9 +34,9 @@ Generated: overfitting_diagnostic.py sobre 59 attempts (25 promoted) + 1996 swee
 | idx | timestamp | fit | alpha_ann |
 |---:|---|---:|---:|
 | 0 | 2026-04-18T15:38:22 | -75.19 | -8.28% |
-| 665 | 2026-04-21T04:00:20 | 23.74 | -8.17% |
-| 1330 | 2026-04-21T19:52:00 | 25.53 | -7.89% |
-| 1995 | 2026-04-20T15:07:48 | 23.64 | -8.23% |
+| 667 | 2026-04-21T04:00:20 | 23.74 | -8.17% |
+| 1334 | 2026-04-21T19:52:00 | 25.53 | -7.89% |
+| 2001 | 2026-04-20T15:07:48 | 23.64 | -8.23% |
 
 ## 4. Gene drift detection (retrospective B4 preview)
 
@@ -55,8 +55,8 @@ Generated: overfitting_diagnostic.py sobre 59 attempts (25 promoted) + 1996 swee
 
 ## 5. Signal-to-noise do ganho por attempt
 
-- **Ganho medio de fit por sweep**: +0.0495
-- **Desvio padrao dos deltas**: 8.2228
+- **Ganho medio de fit por sweep**: +0.0494
+- **Desvio padrao dos deltas**: 8.1811
 - **Signal-to-noise ratio**: 0.01
 - **Interpretacao**: SNR < 1 sugere que os ganhos sao indistinguiveis de ruido — overfit provavel
 
