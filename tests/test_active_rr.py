@@ -1,16 +1,49 @@
-"""Tests for the active return/risk package (synthetic data: no network, no cache needed)."""
+"""Tests for the active return/risk package (synthetic data: no network, no cache needed).
+
+Plain functions with asserts, so both runners work from the repository root:
+
+    python -m unittest discover -s tests -p 'test_active_rr.py' -v      # what the CI workflow does
+    python -m pytest tests/test_active_rr.py -q
+"""
 
 from __future__ import annotations
 
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
-import pytest
 
-from active_rr import backtest as B
-from active_rr import data as D
-from active_rr import factors as F
-from active_rr import strategy as S
-from active_rr import universe as U
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from active_rr import backtest as B          # noqa: E402
+from active_rr import data as D              # noqa: E402
+from active_rr import factors as F           # noqa: E402
+from active_rr import simulator as SIM       # noqa: E402
+from active_rr import strategy as S          # noqa: E402
+from active_rr import universe as U          # noqa: E402
+
+
+class approx:
+    """``value == approx(expected)`` within a tolerance: the usual defaults, with no test framework needed."""
+
+    __array_ufunc__ = None                    # numpy scalars defer to __eq__ below
+    __hash__ = None
+
+    def __init__(self, expected: float, rel: float = 1e-6, abs: float = 1e-12):
+        self.expected, self.tolerance = float(expected), max(rel * np.abs(float(expected)), abs)
+
+    def __eq__(self, other) -> bool:
+        return bool(np.abs(float(other) - self.expected) <= self.tolerance)
+
+    def __repr__(self) -> str:
+        return f"approx({self.expected!r} ± {self.tolerance:.3g})"
 
 FREE = B.Costs(brokerage=0.0, fee_rate=0.0, slippage=0.0, tax=dict(B.NO_TAX), cash_tax=0.0)
 TICKERS = ["AAAA3.SA", "BBBB3.SA", "CCCC3.SA", "DDDD3.SA"]
@@ -61,7 +94,7 @@ def test_cash_only_compounds_cdi_net_of_tax():
     panel = make_panel(close, cdi_annual=0.10)
     res = B.run_backtest(panel, make_signals(close, {}), RULES, B.Costs())
     expected = 100_000.0 * (1.0 + panel.cdi_daily.iloc[0] * 0.85) ** 252
-    assert res.equity.iloc[-1] == pytest.approx(expected, rel=1e-9)
+    assert res.equity.iloc[-1] == approx(expected, rel=1e-9)
     assert res.trades.empty and res.exposure.max() == 0.0
 
 
@@ -73,15 +106,15 @@ def test_entry_fills_at_next_open_and_does_not_see_the_future():
     res = B.run_backtest(make_panel(close, open_), sig, RULES, B.Costs(tax=dict(B.NO_TAX), cash_tax=0.0))
     pos = res.open_positions.iloc[0]
     assert pos["entry_date"] == close.index[6]
-    assert pos["entry_px"] == pytest.approx(10.5 * 1.001)     # next open plus slippage, not the signal-day close
+    assert pos["entry_px"] == approx(10.5 * 1.001)     # next open plus slippage, not the signal-day close
     assert res.exposure.iloc[5] == 0.0 and res.exposure.iloc[6] > 0.0
     # prices after the fill must not change the fill
     later, later_open = close.copy(), open_.copy()
     later.iloc[8:, 0] = 20.0
     later_open.iloc[8:, 0] = 20.0
     res2 = B.run_backtest(make_panel(later, later_open), sig, RULES, B.Costs(tax=dict(B.NO_TAX), cash_tax=0.0))
-    assert res2.open_positions.iloc[0]["entry_px"] == pytest.approx(pos["entry_px"])
-    assert res2.open_positions.iloc[0]["shares"] == pytest.approx(pos["shares"])
+    assert res2.open_positions.iloc[0]["entry_px"] == approx(pos["entry_px"])
+    assert res2.open_positions.iloc[0]["shares"] == approx(pos["shares"])
 
 
 def test_position_size_risks_one_percent_at_the_stop():
@@ -89,24 +122,24 @@ def test_position_size_risks_one_percent_at_the_stop():
     rules = B.PortfolioRules(max_weight=0.50, risk_per_trade=0.01, drift_cap=0.0, max_sector_positions=0)
     res = B.run_backtest(make_panel(close), make_signals(close, {(5, TICKERS[0]): 1.0}, stop=0.05), rules, FREE)
     pos = res.open_positions.iloc[0]
-    assert pos["weight"] == pytest.approx(0.01 / 0.05, rel=1e-6)          # 20% of the book
-    assert (pos["entry_px"] - pos["stop_px"]) * pos["shares"] == pytest.approx(1_000.0, rel=1e-6)
+    assert pos["weight"] == approx(0.01 / 0.05, rel=1e-6)          # 20% of the book
+    assert (pos["entry_px"] - pos["stop_px"]) * pos["shares"] == approx(1_000.0, rel=1e-6)
 
 
-@pytest.mark.parametrize("gap_open, expected_fill", [(10.0, 9.0), (8.5, 8.5)])
-def test_stop_fills_at_stop_or_at_the_gap_open(gap_open, expected_fill):
-    close = flat_prices()
-    open_, low = close.copy(), close.copy()
-    open_.iloc[8, 0] = gap_open
-    low.iloc[8, 0] = 8.4
-    close.iloc[8:, 0] = 8.6
-    open_.iloc[9:, 0] = 8.6
-    low.iloc[9:, 0] = 8.6
-    res = B.run_backtest(make_panel(close, open_, low), make_signals(close, {(5, TICKERS[0]): 1.0}, stop=0.10), RULES, FREE)
-    fill = res.trades.iloc[0]
-    assert fill["reason"] == "stop" and fill["exit_date"] == close.index[8]
-    assert fill["exit_px"] == pytest.approx(expected_fill)
-    assert fill["r_multiple"] == pytest.approx((expected_fill - 10.0) / 1.0)
+def test_stop_fills_at_stop_or_at_the_gap_open():
+    for gap_open, expected_fill in [(10.0, 9.0), (8.5, 8.5)]:     # trades through the stop; opens below it
+        close = flat_prices()
+        open_, low = close.copy(), close.copy()
+        open_.iloc[8, 0] = gap_open
+        low.iloc[8, 0] = 8.4
+        close.iloc[8:, 0] = 8.6
+        open_.iloc[9:, 0] = 8.6
+        low.iloc[9:, 0] = 8.6
+        res = B.run_backtest(make_panel(close, open_, low), make_signals(close, {(5, TICKERS[0]): 1.0}, stop=0.10), RULES, FREE)
+        fill = res.trades.iloc[0]
+        assert fill["reason"] == "stop" and fill["exit_date"] == close.index[8]
+        assert fill["exit_px"] == approx(expected_fill)
+        assert fill["r_multiple"] == approx((expected_fill - 10.0) / 1.0)
 
 
 def test_income_tax_is_paid_at_month_end_with_loss_carry_forward():
@@ -121,8 +154,8 @@ def test_income_tax_is_paid_at_month_end_with_loss_carry_forward():
     loss, gain = trips.loc[a, "pnl"], trips.loc[b, "pnl"]
     assert loss < 0 < gain
     assert list(res.taxes.index.month) == [2]                 # nothing due in the losing month
-    assert res.taxes.sum() == pytest.approx(0.15 * (gain + loss))
-    assert res.equity.iloc[-1] == pytest.approx(100_000.0 + gain + loss - res.taxes.sum())
+    assert res.taxes.sum() == approx(0.15 * (gain + loss))
+    assert res.equity.iloc[-1] == approx(100_000.0 + gain + loss - res.taxes.sum())
 
 
 def test_small_account_exemption_removes_the_tax():
@@ -149,7 +182,7 @@ def test_regime_budget_blocks_entries_and_trims_the_weakest():
     assert fills.loc[TICKERS[1], "exit_date"] == close.index[13]
     assert fills.loc[TICKERS[0], "exit_date"] == close.index[26]          # budget zero: everything is sold
     assert TICKERS[2] not in fills.index and res.open_positions.empty    # no entries while the budget is zero
-    assert res.exposure.iloc[14] == pytest.approx(0.40, abs=1e-6)
+    assert res.exposure.iloc[14] == approx(0.40, abs=1e-6)
 
 
 def test_runaway_winner_is_trimmed_back_and_reported_as_one_round_trip():
@@ -158,10 +191,10 @@ def test_runaway_winner_is_trimmed_back_and_reported_as_one_round_trip():
     rules = B.PortfolioRules(max_weight=0.20, risk_per_trade=0.10, drift_cap=0.30, max_sector_positions=0)
     res = B.run_backtest(make_panel(close), make_signals(close, {(5, TICKERS[0]): 1.0}, stop=0.20), rules, FREE)
     assert (res.trades["reason"] == "trim").sum() == 1
-    assert res.weights[TICKERS[0]].iloc[-1] == pytest.approx(0.20, abs=1e-6)
+    assert res.weights[TICKERS[0]].iloc[-1] == approx(0.20, abs=1e-6)
     trips = B.round_trips(res.trades)
     assert len(trips) == 1 and trips.iloc[0]["fills"] == 2 and trips.iloc[0]["reason"] == "open"
-    assert trips.iloc[0]["pnl"] == pytest.approx(res.equity.iloc[-1] - 100_000.0)
+    assert trips.iloc[0]["pnl"] == approx(res.equity.iloc[-1] - 100_000.0)
 
 
 def test_sector_cap_limits_names_per_sector():
@@ -184,7 +217,7 @@ def test_last_bar_orders_are_reported_for_the_next_session():
     res = B.run_backtest(make_panel(close), make_signals(close, {(last, TICKERS[0]): 1.0}), RULES, FREE)
     assert res.open_positions.empty
     assert [o["ticker"] for o in res.next_orders["entries"]] == [TICKERS[0]]
-    assert res.next_orders["entries"][0]["weight"] == pytest.approx(0.10)
+    assert res.next_orders["entries"][0]["weight"] == approx(0.10)
 
 
 # --------------------------------------------------------------------------- signals: no look-ahead
@@ -227,8 +260,8 @@ def test_factors_and_signals_only_use_the_past():
 def test_rate_regime_waits_for_the_monthly_figure_to_be_published():
     panel = random_walk_panel()                               # the rate steps from 10% to 13% on bar 400
     mf = F.market_factors(panel)
-    assert mf["cdi_chg_126"].iloc[400 + 20] == pytest.approx(0.0)        # not known yet
-    assert mf["cdi_chg_126"].iloc[400 + 21] == pytest.approx(0.03)       # one month later it is
+    assert mf["cdi_chg_126"].iloc[400 + 20] == approx(0.0)        # not known yet
+    assert mf["cdi_chg_126"].iloc[400 + 21] == approx(0.03)       # one month later it is
     cap = S.regime_exposure(mf, S.Params())
     assert cap.iloc[400 + 21] == 0.0                                      # rising rate: no budget for stocks
 
@@ -239,6 +272,15 @@ def test_selected_configuration_is_the_default():
     assert p.regime == ("ibov_sma200", "cdi_cycle") and p.regime_required == ("cdi_cycle",)
     assert (p.atr_stop, p.stop_min, p.stop_max, p.atr_trail) == (3.0, 0.04, 0.15, 0.0)
     assert (r.max_positions, r.risk_per_trade, r.max_weight, r.drift_cap, r.max_sector_positions, r.trim_on_cap) == (10, 0.01, 0.15, 0.20, 3, True)
+
+
+def test_daily_view_for_someone_starting_after_the_last_bar_is_an_all_cash_book():
+    from active_rr import signals as SG
+    panel = random_walk_panel()
+    params = S.Params(min_traded_value=1e5)
+    view = SG.daily_view(panel, params, start=str((panel.dates[-1] + pd.Timedelta(days=3)).date()))
+    assert view["equity"] == approx(100_000.0, rel=1e-3)             # one day of interest at most
+    assert not (view["table"]["signal"] == "HOLD").any()
 
 
 # --------------------------------------------------------------------------- data cleaning
@@ -260,8 +302,8 @@ def test_unadjusted_corporate_action_is_stitched_but_not_for_crypto():
     s.iloc[12:] = 22.0                                        # +120% overnight that never reverts
     frame = pd.DataFrame({"SPLT3.SA": s, "COIN-USD": s})
     clean, scale, log = D.clean_close(frame, no_stitch=frozenset({"COIN-USD"}))
-    assert clean["SPLT3.SA"].pct_change().abs().max() == pytest.approx(0.0)      # history rescaled, no fake jump
-    assert scale["SPLT3.SA"].iloc[0] == pytest.approx(2.2)
+    assert clean["SPLT3.SA"].pct_change().abs().max() == approx(0.0)      # history rescaled, no fake jump
+    assert scale["SPLT3.SA"].iloc[0] == approx(2.2)
     assert clean["COIN-USD"].equals(s)
 
 
@@ -274,9 +316,9 @@ def test_total_return_index_reinvests_dividends_and_ignores_absurd_ones():
     volume = pd.DataFrame(1e6, index=idx, columns=close.columns)
     scale = pd.DataFrame(1.0, index=idx, columns=close.columns)
     tr, log = D.total_return_index(close, div, volume, scale)
-    assert tr["DIVD3.SA"].pct_change().abs().max() == pytest.approx(0.0)
-    assert tr["DIVD3.SA"].iloc[-1] == pytest.approx(9.5)      # anchored to the last traded price
-    assert tr["ODDD3.SA"].pct_change().abs().max() == pytest.approx(0.0)
+    assert tr["DIVD3.SA"].pct_change().abs().max() == approx(0.0)
+    assert tr["DIVD3.SA"].iloc[-1] == approx(9.5)      # anchored to the last traded price
+    assert tr["ODDD3.SA"].pct_change().abs().max() == approx(0.0)
     assert list(log["fix"]) == ["dividend_ignored"]
 
 
@@ -288,3 +330,52 @@ def test_universe_is_read_from_the_etl_lists():
     assert U.asset_class("HGLG11.SA") == "fii" and U.asset_class("IVVB11.SA") == "etf"
     assert not set(U.macro_tickers()) & set(tradable)
     assert U.IBOV in U.macro_tickers()
+
+
+# --------------------------------------------------------------------------- simulator page
+def simulator_fixture(out_dir: Path):
+    panel = random_walk_panel(n=760, n_assets=14, seed=11)
+    params = S.Params(min_traded_value=1e5)
+    records = SIM.build_bundle(panel, params)
+    return panel, params, records, SIM.write_page(records, out_dir)
+
+
+def test_simulator_data_is_one_record_per_line_and_keeps_prices_within_a_hundredth_of_a_percent():
+    with tempfile.TemporaryDirectory() as tmp:
+        panel, params, records, paths = simulator_fixture(Path(tmp))
+        text = paths["site_data"].read_text(encoding="utf-8")
+        lines = text.splitlines()
+        assert lines[0] == "[" and lines[-1] == "]" and len(lines) == len(records) + 2
+        loaded = json.loads(text)
+        assert loaded[0]["kind"] == "meta" and len(loaded[0]["days"]) == len(panel.dates)
+        assert {r["kind"] for r in loaded[1:]} == {"asset"} and len(loaded) > 5
+        single, index = paths["single"].read_text(encoding="utf-8"), paths["site_index"].read_text(encoding="utf-8")
+        assert "window.__SIM_DATA__ = [" in single and SIM.DATA_MARK not in single
+        assert "window.__SIM_DATA__ = [" not in index and SIM.DATA_MARK not in index      # the hosted page fetches data.json
+    page_panel, page_signals = SIM.page_equivalent(panel, S.build_signals(S.FactorCache(panel), params))
+    assert float((page_panel.open / panel.open - 1.0).abs().max().max()) < 1e-4            # 16-bit open and low
+    assert float((page_panel.low / panel.low - 1.0).abs().max().max()) < 1e-4
+    assert float((page_panel.close / panel.close - 1.0).abs().max().max()) < 1e-6          # 32-bit closes
+
+
+def test_simulator_page_engine_matches_the_python_backtest():
+    if shutil.which("node") is None:
+        raise unittest.SkipTest("node is needed to run the page's JavaScript engine")
+    with tempfile.TemporaryDirectory() as tmp:
+        panel, params, _, paths = simulator_fixture(Path(tmp))
+        rows = SIM.check_parity(paths, panel, params)
+    assert len(rows) == len(SIM.PARITY_CASES)
+    for row in rows:
+        assert row["max_rel_diff"] < SIM.PARITY_TOLERANCE, row                             # every day's portfolio value
+        assert row["positions_python"] == row["positions_page"], row
+    assert rows[0]["positions_python"] >= 10                                               # the comparison is not vacuous
+
+
+# --------------------------------------------------------------------------- unittest discovery
+def load_tests(loader, standard_tests, pattern):
+    """Hand the plain test functions above to unittest, in file order."""
+    tests = [f for name, f in globals().items() if name.startswith("test_") and callable(f)]
+    suite = unittest.TestSuite()
+    for f in sorted(tests, key=lambda f: f.__code__.co_firstlineno):
+        suite.addTest(unittest.FunctionTestCase(f, description=f.__name__))
+    return suite

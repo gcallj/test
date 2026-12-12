@@ -49,6 +49,8 @@ def daily_view(panel: Panel | None = None, params: S.Params = S.Params(), rules:
     panel = panel or load_panel()
     cache = S.FactorCache(panel)
     signals = S.build_signals(cache, params)
+    # someone starting on the next session has an all-cash book today: begin it on the last bar we have
+    start = str(min(pd.Timestamp(start), panel.dates[-1]).date())
     res = B.run_backtest(panel, signals, rules, costs, start=start)
     opp = S.opportunity_frame(cache, params)
     last = panel.dates[-1]

@@ -376,7 +376,11 @@ def coverage_report(panel: Panel) -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    refresh_cache()
+    import argparse
+
+    _ap = argparse.ArgumentParser(description="Download prices and CDI into active_rr/cache/ and print the coverage.")
+    _ap.add_argument("--start", default=START_DATE, help="first day to download")
+    refresh_cache(start=_ap.parse_args().start)
     p = load_panel()
     rep = coverage_report(p)
     print(rep.groupby("class").agg(n=("n_days", "size"), first=("first", "min"),
