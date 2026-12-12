@@ -1,0 +1,159 @@
+"""Today's view of the strategy: regime, budget, orders for the next session and the watch-list.
+
+    python -m active_rr.signals --capital 100000            # reference book (running since 2006)
+    python -m active_rr.signals --start 2026-01-02          # the book of someone who started on that day
+    python -m active_rr.signals --refresh                   # download fresh prices first
+
+The book is path dependent (which names are held depends on when one started),
+so ``--start`` should be the day the user began following the rules. Orders are
+for the next session's open; a new position's stop is set from its fill price.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from . import backtest as B
+from . import strategy as S
+from . import universe as U
+from .data import Panel, load_panel, refresh_cache
+from .report import HISTORY_START, OUTPUT_DIR
+
+COLUMNS = ["date", "ticker", "signal", "entrada", "stop", "stop_pct", "peso_pct", "valor", "qtd",
+           "score", "rank", "setor", "motivo"]
+
+
+def regime_state(cache: S.FactorCache, params: S.Params) -> dict:
+    mf = cache.market(params.min_traded_value)
+    tab = S.regime_table(mf, params.regime).iloc[-1]
+    last = mf.iloc[-1]
+    return {
+        "date": str(mf.index[-1].date()),
+        "budget": float(S.regime_exposure(mf, params).iloc[-1]),
+        "components": [{"name": n, "on": bool(tab[n]), "rule": S.REGIME_COMPONENTS[n][0],
+                        "required": n in params.regime_required} for n in params.regime],
+        "ibov_vs_sma200_pct": float(last["ibov_vs_sma200"] * 100.0),
+        "cdi_annual_pct": float(last["cdi_annual"] * 100.0),
+        "cdi_change_6m_pp": float(last["cdi_chg_126"] * 100.0),
+    }
+
+
+def daily_view(panel: Panel | None = None, params: S.Params = S.Params(), rules: B.PortfolioRules = B.PortfolioRules(),
+               costs: B.Costs = B.Costs(), start: str = HISTORY_START) -> dict:
+    """Everything a person needs after today's close to place tomorrow's orders."""
+    panel = panel or load_panel()
+    cache = S.FactorCache(panel)
+    signals = S.build_signals(cache, params)
+    res = B.run_backtest(panel, signals, rules, costs, start=start)
+    opp = S.opportunity_frame(cache, params)
+    last = panel.dates[-1]
+    px = panel.raw_close.ffill(limit=5).loc[last]
+    score, rank = opp["score"].loc[last], opp["rank"].loc[last]
+    stop_dist = signals.stop_dist.loc[last]
+    equity = float(res.equity.iloc[-1])
+    rows: list[dict] = []
+
+    def row(ticker, signal, weight, reason, stop=np.nan):
+        p = float(px.get(ticker, np.nan))
+        value = weight * equity if np.isfinite(weight) else np.nan
+        rows.append({
+            "date": str(last.date()), "ticker": ticker, "signal": signal, "entrada": p, "stop": stop,
+            "stop_pct": (stop / p - 1.0) * 100.0 if np.isfinite(stop) and p > 0 else np.nan,
+            "peso_pct": weight * 100.0 if np.isfinite(weight) else np.nan, "valor": value,
+            "qtd": int(value // p) if np.isfinite(value) and p > 0 else np.nan,
+            "score": float(score.get(ticker, np.nan)), "rank": float(rank.get(ticker, np.nan)),
+            "setor": U.sector(ticker), "motivo": reason})
+
+    orders = res.next_orders
+    exiting = {o["ticker"]: o["reason"] for o in orders["exits"]}
+    trimming = {o["ticker"]: o["to_weight"] for o in orders["trims"]}
+    for o in orders["entries"]:
+        row(o["ticker"], "BUY", o["weight"], "new 20-day closing high in an uptrend, regime budget available",
+            stop=float(px[o["ticker"]] * (1.0 - o["stop_dist"])))
+    for _, pos in res.open_positions.iterrows():
+        t = pos["ticker"]
+        if t in exiting:
+            why = {"signal": "trend broke (close below the 200-day average or momentum score below zero)",
+                   "regime": "regime budget fell: weakest holdings are sold first", "stale": "no trades for 10 sessions",
+                   "time": "time stop"}.get(exiting[t], exiting[t])
+            row(t, "SELL", pos["weight"], why, stop=pos["stop_px"])
+        elif t in trimming:
+            row(t, "TRIM", trimming[t], f"position above {rules.drift_cap:.0%} of the book: cut back to {trimming[t]:.0%}",
+                stop=pos["stop_px"])
+        else:
+            row(t, "HOLD", pos["weight"], f"open {int(pos['bars'])} sessions, {pos['ret'] * 100:+.1f}%, {pos['r_multiple']:+.1f}R",
+                stop=pos["stop_px"])
+    taken = {o["ticker"] for o in orders["entries"]} | set(res.open_positions["ticker"])
+    entry_today = opp["entry"].loc[last]
+    for t in entry_today.index[entry_today.values]:
+        if t not in taken:
+            row(t, "SKIP", min(rules.risk_per_trade / stop_dist[t], rules.max_weight),
+                "valid entry today but no room (regime budget, position slots or sector cap)",
+                stop=float(px[t] * (1.0 - stop_dist[t])))
+    setup = opp["setup"].loc[last] & ~entry_today
+    dist = cache.asset["dist_high_20"].loc[last] if "dist_high_20" in cache.asset else pd.Series(dtype=float)
+    for t in setup.index[setup.values]:
+        if t not in taken:
+            gap = float(dist.get(t, np.nan))
+            row(t, "WATCH", np.nan, "uptrend and strong momentum; waiting for a new 20-day closing high"
+                + (f" ({abs(gap) * 100:.1f}% away)" if np.isfinite(gap) else ""))
+    table = pd.DataFrame(rows, columns=COLUMNS)
+    order = {"SELL": 0, "TRIM": 1, "BUY": 2, "HOLD": 3, "SKIP": 4, "WATCH": 5}
+    table = table.sort_values(["signal", "score"], key=lambda s: s.map(order) if s.name == "signal" else -s,
+                              kind="stable").reset_index(drop=True)
+    return {"date": str(last.date()), "regime": regime_state(cache, params), "equity": equity,
+            "invested": float(res.exposure.iloc[-1]), "table": table, "result": res}
+
+
+def format_view(view: dict, capital: float) -> str:
+    rg = view["regime"]
+    lines = [f"Active return/risk strategy - close of {view['date']}", ""]
+    lines.append(f"Regime budget for stocks: {rg['budget']:.0%}")
+    for c in rg["components"]:
+        lines.append(f"  [{'x' if c['on'] else ' '}] {c['rule']}" + ("  (required)" if c["required"] else ""))
+    lines.append(f"  CDI {rg['cdi_annual_pct']:.2f}% a year, {rg['cdi_change_6m_pp']:+.2f} pp in six months; "
+                 f"Ibovespa {rg['ibov_vs_sma200_pct']:+.1f}% vs its 200-day average")
+    lines.append(f"Book: {view['invested']:.0%} invested, {1 - view['invested']:.0%} in cash earning CDI "
+                 f"(values scaled to R$ {capital:,.0f})")
+    lines.append("")
+    t = view["table"].copy()
+    if len(t):
+        scale = capital / view["equity"]
+        t["valor"] = t["valor"] * scale
+        t["qtd"] = np.floor(t["valor"] / t["entrada"])
+        show = t[["ticker", "signal", "entrada", "stop", "stop_pct", "peso_pct", "valor", "qtd", "score", "motivo"]]
+        lines.append(show.to_string(index=False, na_rep="", float_format=lambda x: f"{x:,.2f}"))
+    else:
+        lines.append("No holdings, no orders and nothing on the watch-list: stay in cash.")
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description="Regime, orders for the next session and watch-list.")
+    ap.add_argument("--capital", type=float, default=100_000.0, help="size the orders for this portfolio value (BRL)")
+    ap.add_argument("--start", default=HISTORY_START, help="day the book started following the rules")
+    ap.add_argument("--refresh", action="store_true", help="download fresh prices before computing")
+    args = ap.parse_args(argv)
+    if args.refresh:
+        refresh_cache()
+    view = daily_view(start=args.start)
+    print(format_view(view, args.capital))
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    scale = args.capital / view["equity"]
+    table = view["table"].copy()
+    table["valor"] = table["valor"] * scale
+    table["qtd"] = np.floor(table["valor"] / table["entrada"])
+    csv_path, json_path = OUTPUT_DIR / "signals_latest.csv", OUTPUT_DIR / "signals_latest.json"
+    table.to_csv(csv_path, index=False)
+    json_path.write_text(json.dumps({"date": view["date"], "regime": view["regime"], "invested": view["invested"],
+                                     "orders": json.loads(table.to_json(orient="records"))}, indent=1))
+    print(f"\nfiles: {csv_path}, {json_path}")
+
+
+if __name__ == "__main__":
+    main()

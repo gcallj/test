@@ -1,0 +1,290 @@
+"""Tests for the active return/risk package (synthetic data: no network, no cache needed)."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from active_rr import backtest as B
+from active_rr import data as D
+from active_rr import factors as F
+from active_rr import strategy as S
+from active_rr import universe as U
+
+FREE = B.Costs(brokerage=0.0, fee_rate=0.0, slippage=0.0, tax=dict(B.NO_TAX), cash_tax=0.0)
+TICKERS = ["AAAA3.SA", "BBBB3.SA", "CCCC3.SA", "DDDD3.SA"]
+
+
+def make_panel(close: pd.DataFrame, open_: pd.DataFrame | None = None, low: pd.DataFrame | None = None,
+               high: pd.DataFrame | None = None, cdi_annual: float | pd.Series = 0.0, ibov: pd.Series | None = None,
+               shares_traded: float = 1e6) -> D.Panel:
+    idx = close.index
+    open_ = close.copy() if open_ is None else open_
+    low = np.minimum(open_, close) if low is None else low
+    high = np.maximum(open_, close) if high is None else high
+    volume = pd.DataFrame(shares_traded, index=idx, columns=close.columns).where(close.notna())
+    annual = cdi_annual if isinstance(cdi_annual, pd.Series) else pd.Series(cdi_annual, index=idx)
+    daily = (1.0 + annual) ** (1.0 / D.TRADING_DAYS) - 1.0
+    ibov = pd.Series(100_000.0, index=idx) if ibov is None else ibov
+    macro = pd.DataFrame({U.IBOV: ibov, U.USDBRL: 5.0, U.VIX: 20.0, "^GSPC": 4000.0}, index=idx)
+    return D.Panel(open=open_, high=high, low=low, close=close, raw_close=close.copy(), volume=volume,
+                   traded_value=close * volume, traded=close.notna(), macro=macro, cdi_daily=daily,
+                   cdi_annual=annual, cleaning_log=pd.DataFrame(columns=["ticker", "date", "fix", "value"]))
+
+
+def flat_prices(n: int = 40, tickers=TICKERS, price: float = 10.0, start: str = "2020-01-01") -> pd.DataFrame:
+    return pd.DataFrame(price, index=pd.bdate_range(start, periods=n), columns=list(tickers))
+
+
+def make_signals(close: pd.DataFrame, entries: dict, stop: float = 0.10, exits: dict | None = None,
+                 cap: float | pd.Series = 1.0) -> B.Signals:
+    """``entries``: {(row, ticker): score}; ``exits``: {(row, ticker): True}."""
+    score = pd.DataFrame(np.nan, index=close.index, columns=close.columns)
+    for (i, t), s in entries.items():
+        score.loc[close.index[i], t] = s
+    flag = pd.DataFrame(False, index=close.index, columns=close.columns)
+    for (i, t) in (exits or {}):
+        flag.loc[close.index[i], t] = True
+    cap = cap if isinstance(cap, pd.Series) else pd.Series(cap, index=close.index)
+    return B.Signals(entry_score=score, stop_dist=pd.DataFrame(stop, index=close.index, columns=close.columns),
+                     exit_flag=flag, exposure_cap=cap)
+
+
+RULES = B.PortfolioRules(initial_capital=100_000.0, max_positions=10, risk_per_trade=0.01, max_weight=0.10,
+                         drift_cap=0.0, max_sector_positions=0, trim_on_cap=True)
+
+
+# --------------------------------------------------------------------------- engine
+def test_cash_only_compounds_cdi_net_of_tax():
+    close = flat_prices(n=252)
+    panel = make_panel(close, cdi_annual=0.10)
+    res = B.run_backtest(panel, make_signals(close, {}), RULES, B.Costs())
+    expected = 100_000.0 * (1.0 + panel.cdi_daily.iloc[0] * 0.85) ** 252
+    assert res.equity.iloc[-1] == pytest.approx(expected, rel=1e-9)
+    assert res.trades.empty and res.exposure.max() == 0.0
+
+
+def test_entry_fills_at_next_open_and_does_not_see_the_future():
+    close = flat_prices()
+    open_ = close.copy()
+    open_.iloc[6, 0] = 10.5                                   # the bar after the signal opens higher
+    sig = make_signals(close, {(5, TICKERS[0]): 1.0})
+    res = B.run_backtest(make_panel(close, open_), sig, RULES, B.Costs(tax=dict(B.NO_TAX), cash_tax=0.0))
+    pos = res.open_positions.iloc[0]
+    assert pos["entry_date"] == close.index[6]
+    assert pos["entry_px"] == pytest.approx(10.5 * 1.001)     # next open plus slippage, not the signal-day close
+    assert res.exposure.iloc[5] == 0.0 and res.exposure.iloc[6] > 0.0
+    # prices after the fill must not change the fill
+    later, later_open = close.copy(), open_.copy()
+    later.iloc[8:, 0] = 20.0
+    later_open.iloc[8:, 0] = 20.0
+    res2 = B.run_backtest(make_panel(later, later_open), sig, RULES, B.Costs(tax=dict(B.NO_TAX), cash_tax=0.0))
+    assert res2.open_positions.iloc[0]["entry_px"] == pytest.approx(pos["entry_px"])
+    assert res2.open_positions.iloc[0]["shares"] == pytest.approx(pos["shares"])
+
+
+def test_position_size_risks_one_percent_at_the_stop():
+    close = flat_prices()
+    rules = B.PortfolioRules(max_weight=0.50, risk_per_trade=0.01, drift_cap=0.0, max_sector_positions=0)
+    res = B.run_backtest(make_panel(close), make_signals(close, {(5, TICKERS[0]): 1.0}, stop=0.05), rules, FREE)
+    pos = res.open_positions.iloc[0]
+    assert pos["weight"] == pytest.approx(0.01 / 0.05, rel=1e-6)          # 20% of the book
+    assert (pos["entry_px"] - pos["stop_px"]) * pos["shares"] == pytest.approx(1_000.0, rel=1e-6)
+
+
+@pytest.mark.parametrize("gap_open, expected_fill", [(10.0, 9.0), (8.5, 8.5)])
+def test_stop_fills_at_stop_or_at_the_gap_open(gap_open, expected_fill):
+    close = flat_prices()
+    open_, low = close.copy(), close.copy()
+    open_.iloc[8, 0] = gap_open
+    low.iloc[8, 0] = 8.4
+    close.iloc[8:, 0] = 8.6
+    open_.iloc[9:, 0] = 8.6
+    low.iloc[9:, 0] = 8.6
+    res = B.run_backtest(make_panel(close, open_, low), make_signals(close, {(5, TICKERS[0]): 1.0}, stop=0.10), RULES, FREE)
+    fill = res.trades.iloc[0]
+    assert fill["reason"] == "stop" and fill["exit_date"] == close.index[8]
+    assert fill["exit_px"] == pytest.approx(expected_fill)
+    assert fill["r_multiple"] == pytest.approx((expected_fill - 10.0) / 1.0)
+
+
+def test_income_tax_is_paid_at_month_end_with_loss_carry_forward():
+    close = flat_prices(n=70)                                 # January to early April 2020
+    a, b = TICKERS[0], TICKERS[1]
+    close.loc[close.index[4]:, a] = 9.0                       # A is bought at 10 and sold at 9  (loss, January)
+    close.loc[close.index[30]:, b] = 12.0                     # B is bought at 10 and sold at 12 (gain, February)
+    sig = make_signals(close, {(2, a): 1.0, (25, b): 1.0}, stop=0.50, exits={(6, a): True, (33, b): True})
+    costs = B.Costs(brokerage=0.0, fee_rate=0.0, slippage=0.0, cash_tax=0.0)
+    res = B.run_backtest(make_panel(close), sig, RULES, costs)
+    trips = B.round_trips(res.trades).set_index("ticker")
+    loss, gain = trips.loc[a, "pnl"], trips.loc[b, "pnl"]
+    assert loss < 0 < gain
+    assert list(res.taxes.index.month) == [2]                 # nothing due in the losing month
+    assert res.taxes.sum() == pytest.approx(0.15 * (gain + loss))
+    assert res.equity.iloc[-1] == pytest.approx(100_000.0 + gain + loss - res.taxes.sum())
+
+
+def test_small_account_exemption_removes_the_tax():
+    close = flat_prices(n=45)
+    close.iloc[10:, 0] = 12.0
+    sig = make_signals(close, {(2, TICKERS[0]): 1.0}, stop=0.50, exits={(12, TICKERS[0]): True})
+    base = B.Costs(brokerage=0.0, fee_rate=0.0, slippage=0.0, cash_tax=0.0)
+    exempt = B.Costs(brokerage=0.0, fee_rate=0.0, slippage=0.0, cash_tax=0.0, equity_exempt_sales=20_000.0)
+    taxed = B.run_backtest(make_panel(close), sig, RULES, base)
+    free = B.run_backtest(make_panel(close), sig, RULES, exempt)
+    assert taxed.taxes.sum() > 0 and free.taxes.sum() == 0.0   # sales of ~R$12k are below the R$20k line
+
+
+def test_regime_budget_blocks_entries_and_trims_the_weakest():
+    close = flat_prices()
+    rules = B.PortfolioRules(max_weight=0.40, risk_per_trade=0.10, drift_cap=0.0, max_sector_positions=0)
+    cap = pd.Series(1.0, index=close.index)
+    cap.iloc[12:] = 0.5
+    cap.iloc[25:] = 0.0
+    entries = {(5, TICKERS[0]): 2.0, (5, TICKERS[1]): 1.0, (27, TICKERS[2]): 3.0}
+    res = B.run_backtest(make_panel(close), make_signals(close, entries, stop=0.10, cap=cap), rules, FREE)
+    fills = res.trades.set_index("ticker")
+    assert fills.loc[TICKERS[1], "reason"] == "regime"        # lower score goes first when the budget halves
+    assert fills.loc[TICKERS[1], "exit_date"] == close.index[13]
+    assert fills.loc[TICKERS[0], "exit_date"] == close.index[26]          # budget zero: everything is sold
+    assert TICKERS[2] not in fills.index and res.open_positions.empty    # no entries while the budget is zero
+    assert res.exposure.iloc[14] == pytest.approx(0.40, abs=1e-6)
+
+
+def test_runaway_winner_is_trimmed_back_and_reported_as_one_round_trip():
+    close = flat_prices(n=40)
+    close.iloc[10:, 0] = 30.0                                 # triples: 20% of the book becomes 43%
+    rules = B.PortfolioRules(max_weight=0.20, risk_per_trade=0.10, drift_cap=0.30, max_sector_positions=0)
+    res = B.run_backtest(make_panel(close), make_signals(close, {(5, TICKERS[0]): 1.0}, stop=0.20), rules, FREE)
+    assert (res.trades["reason"] == "trim").sum() == 1
+    assert res.weights[TICKERS[0]].iloc[-1] == pytest.approx(0.20, abs=1e-6)
+    trips = B.round_trips(res.trades)
+    assert len(trips) == 1 and trips.iloc[0]["fills"] == 2 and trips.iloc[0]["reason"] == "open"
+    assert trips.iloc[0]["pnl"] == pytest.approx(res.equity.iloc[-1] - 100_000.0)
+
+
+def test_sector_cap_limits_names_per_sector():
+    from ticker_metadata import SECTOR_MAP
+    by_sector: dict[str, list[str]] = {}
+    for t, s in SECTOR_MAP.items():
+        if U.asset_class(t) == "equity":
+            by_sector.setdefault(s, []).append(t)
+    names = next(v for v in by_sector.values() if len(v) >= 4)[:4]
+    close = flat_prices(tickers=names)
+    entries = {(5, t): float(k) for k, t in enumerate(names)}
+    rules = B.PortfolioRules(max_weight=0.10, risk_per_trade=0.01, drift_cap=0.0, max_sector_positions=3)
+    res = B.run_backtest(make_panel(close), make_signals(close, entries), rules, FREE)
+    assert sorted(res.open_positions["ticker"]) == sorted(names[1:])     # the three best scores
+
+
+def test_last_bar_orders_are_reported_for_the_next_session():
+    close = flat_prices(n=20)
+    last = len(close) - 1
+    res = B.run_backtest(make_panel(close), make_signals(close, {(last, TICKERS[0]): 1.0}), RULES, FREE)
+    assert res.open_positions.empty
+    assert [o["ticker"] for o in res.next_orders["entries"]] == [TICKERS[0]]
+    assert res.next_orders["entries"][0]["weight"] == pytest.approx(0.10)
+
+
+# --------------------------------------------------------------------------- signals: no look-ahead
+def random_walk_panel(n: int = 620, n_assets: int = 6, seed: int = 3) -> D.Panel:
+    rng = np.random.default_rng(seed)
+    idx = pd.bdate_range("2015-01-01", periods=n)
+    tickers = [f"T{k}AA3.SA" for k in range(n_assets)]
+    rets = rng.normal(0.0008, 0.02, size=(n, n_assets))
+    close = pd.DataFrame(20.0 * np.exp(np.cumsum(rets, axis=0)), index=idx, columns=tickers)
+    open_ = close.shift(1).fillna(close.iloc[0]) * (1.0 + rng.normal(0, 0.003, size=(n, n_assets)))
+    high = np.maximum(open_, close) * 1.005
+    low = np.minimum(open_, close) * 0.995
+    ibov = pd.Series(100_000.0 * np.exp(np.cumsum(rng.normal(0.0004, 0.012, n))), index=idx)
+    cdi = pd.Series(np.where(np.arange(n) < 400, 0.10, 0.13), index=idx)
+    return make_panel(close, open_, low, high, cdi_annual=cdi, ibov=ibov)
+
+
+def truncate(panel: D.Panel, n: int) -> D.Panel:
+    cut = lambda x: x.iloc[:n].copy()
+    return D.Panel(**{k: cut(getattr(panel, k)) for k in ("open", "high", "low", "close", "raw_close", "volume",
+                                                           "traded_value", "traded", "macro", "cdi_daily", "cdi_annual")},
+                   cleaning_log=panel.cleaning_log)
+
+
+def test_factors_and_signals_only_use_the_past():
+    full, n = random_walk_panel(), 540
+    part = truncate(full, n)
+    fa, pa = F.asset_factors(full), F.asset_factors(part)
+    for name in fa:
+        pd.testing.assert_frame_equal(fa[name].iloc[:n], pa[name], check_freq=False, obj=name)
+    pd.testing.assert_frame_equal(F.market_factors(full).iloc[:n], F.market_factors(part), check_freq=False)
+    params = S.Params(min_traded_value=1e5)
+    sf, sp = S.build_signals(S.FactorCache(full), params), S.build_signals(S.FactorCache(part), params)
+    pd.testing.assert_frame_equal(sf.entry_score.iloc[:n], sp.entry_score, check_freq=False)
+    pd.testing.assert_frame_equal(sf.exit_flag.iloc[:n], sp.exit_flag, check_freq=False)
+    pd.testing.assert_frame_equal(sf.stop_dist.iloc[:n], sp.stop_dist, check_freq=False)
+    pd.testing.assert_series_equal(sf.exposure_cap.iloc[:n], sp.exposure_cap, check_freq=False)
+
+
+def test_rate_regime_waits_for_the_monthly_figure_to_be_published():
+    panel = random_walk_panel()                               # the rate steps from 10% to 13% on bar 400
+    mf = F.market_factors(panel)
+    assert mf["cdi_chg_126"].iloc[400 + 20] == pytest.approx(0.0)        # not known yet
+    assert mf["cdi_chg_126"].iloc[400 + 21] == pytest.approx(0.03)       # one month later it is
+    cap = S.regime_exposure(mf, S.Params())
+    assert cap.iloc[400 + 21] == 0.0                                      # rising rate: no budget for stocks
+
+
+def test_selected_configuration_is_the_default():
+    p, r = S.Params(), B.PortfolioRules()
+    assert (p.score, p.score_min, p.trigger, p.trend_filter, p.exit_trend) == ("mom_126_voladj", 1.0, "breakout_20", "sma200", "sma200")
+    assert p.regime == ("ibov_sma200", "cdi_cycle") and p.regime_required == ("cdi_cycle",)
+    assert (p.atr_stop, p.stop_min, p.stop_max, p.atr_trail) == (3.0, 0.04, 0.15, 0.0)
+    assert (r.max_positions, r.risk_per_trade, r.max_weight, r.drift_cap, r.max_sector_positions, r.trim_on_cap) == (10, 0.01, 0.15, 0.20, 3, True)
+
+
+# --------------------------------------------------------------------------- data cleaning
+def test_bad_print_is_removed_and_a_real_crash_is_kept():
+    idx = pd.bdate_range("2021-01-01", periods=30)
+    glitch = pd.Series(10.0, index=idx)
+    glitch.iloc[10] = 0.10                                    # one bar at 1/100 of the price, then back
+    crash = pd.Series(10.0, index=idx)
+    crash.iloc[15:] = 4.5                                     # -55% and it stays there: real
+    clean, scale, log = D.clean_close(pd.DataFrame({"GLIT3.SA": glitch, "CRSH3.SA": crash}))
+    assert np.isnan(clean["GLIT3.SA"].iloc[10]) and clean["GLIT3.SA"].notna().sum() == 29
+    assert clean["CRSH3.SA"].equals(crash) and (scale["CRSH3.SA"] == 1.0).all()
+    assert list(log["fix"]) == ["bad_print"]
+
+
+def test_unadjusted_corporate_action_is_stitched_but_not_for_crypto():
+    idx = pd.bdate_range("2021-01-01", periods=30)
+    s = pd.Series(10.0, index=idx)
+    s.iloc[12:] = 22.0                                        # +120% overnight that never reverts
+    frame = pd.DataFrame({"SPLT3.SA": s, "COIN-USD": s})
+    clean, scale, log = D.clean_close(frame, no_stitch=frozenset({"COIN-USD"}))
+    assert clean["SPLT3.SA"].pct_change().abs().max() == pytest.approx(0.0)      # history rescaled, no fake jump
+    assert scale["SPLT3.SA"].iloc[0] == pytest.approx(2.2)
+    assert clean["COIN-USD"].equals(s)
+
+
+def test_total_return_index_reinvests_dividends_and_ignores_absurd_ones():
+    idx = pd.bdate_range("2021-01-01", periods=6)
+    close = pd.DataFrame({"DIVD3.SA": [10.0, 10.0, 9.5, 9.5, 9.5, 9.5], "ODDD3.SA": [10.0] * 6}, index=idx)
+    div = pd.DataFrame(0.0, index=idx, columns=close.columns)
+    div.loc[idx[2], "DIVD3.SA"] = 0.5                         # price drops by the dividend: total return is flat
+    div.loc[idx[3], "ODDD3.SA"] = 9.0                         # 90% "dividend": a data error
+    volume = pd.DataFrame(1e6, index=idx, columns=close.columns)
+    scale = pd.DataFrame(1.0, index=idx, columns=close.columns)
+    tr, log = D.total_return_index(close, div, volume, scale)
+    assert tr["DIVD3.SA"].pct_change().abs().max() == pytest.approx(0.0)
+    assert tr["DIVD3.SA"].iloc[-1] == pytest.approx(9.5)      # anchored to the last traded price
+    assert tr["ODDD3.SA"].pct_change().abs().max() == pytest.approx(0.0)
+    assert list(log["fix"]) == ["dividend_ignored"]
+
+
+# --------------------------------------------------------------------------- universe
+def test_universe_is_read_from_the_etl_lists():
+    tradable = U.tradable_tickers()
+    assert "PETR4.SA" in tradable and len(tradable) > 100
+    assert U.asset_class("PETR4.SA") == "equity" and U.asset_class("BTC-USD") == "crypto"
+    assert U.asset_class("HGLG11.SA") == "fii" and U.asset_class("IVVB11.SA") == "etf"
+    assert not set(U.macro_tickers()) & set(tradable)
+    assert U.IBOV in U.macro_tickers()

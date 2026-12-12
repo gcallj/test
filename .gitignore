@@ -47,3 +47,4 @@ Thumbs.db
 .local_ga_backups/
 catboost_info/
 ga_checkpoints_H*/
+active_rr/cache/
