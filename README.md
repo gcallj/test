@@ -275,6 +275,7 @@ python -m active_rr.data                 # baixa precos e CDI (cache local)
 python -m active_rr.signals --refresh    # regime, ordens para o proximo pregao, watch-list
 python -m active_rr.report               # resultados por periodo (desenho / validacao / teste)
 python -m active_rr.simulator            # active_rr/output/simulator.html
+python -m active_rr.dashboard            # painel do dia (regime, ordens, testar uma acao)
 ```
 
 Fora da amostra (2020-2026): 9,4% a.a. contra 10,3% do CDI bruto (8,7% liquido de IR) e 5,3% do Ibovespa, com queda maxima de 24% contra 47% do indice. Nao ha vantagem comprovada sobre o CDI; regras, evidencias e limitacoes em [`active_rr/README.md`](active_rr/README.md).

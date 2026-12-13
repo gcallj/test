@@ -54,6 +54,7 @@ python -m active_rr.data          # baixa precos e CDI (cache local)
 python -m active_rr.signals --refresh --capital 50000 --start 2026-12-14
 python -m active_rr.report        # evidencia por periodo
 python -m active_rr.simulator     # pagina interativa em active_rr/output/simulator.html
+python -m active_rr.dashboard     # painel do dia: regime, ordens e teste de qualquer acao
 ```
 
 ## The rules
@@ -142,6 +143,49 @@ that copy in Node against `backtest.run_backtest` on the same inputs and fails i
 any day's portfolio value differs by more than 1e-9 (in practice they agree to
 the last floating-point digit). The test suite repeats the check on synthetic data.
 
+## The daily page
+
+`python -m active_rr.dashboard` writes `active_rr/output/dashboard_site/`
+(`index.html` + `data.json`, about 0.7 MB). Open it through a web server or
+publish both files together; the page fetches `data.json`, so opening
+`index.html` straight from disk does not work. The text is in Portuguese.
+
+```bash
+python -m active_rr.dashboard --refresh        # download prices, then build the page
+python -m http.server -d active_rr/output/dashboard_site 8000   # then open http://localhost:8000
+```
+
+What it shows, all as of the last close in the data:
+
+| Section | Content | Source |
+|---|---|---|
+| Regime de hoje | budget for stocks (0/50/100%) and the two switches behind it | `signals.regime_state` |
+| Ordens e carteira | SELL/TRIM/BUY/HOLD/SKIP/WATCH rows; value and quantity scaled to the capital typed in | `signals.daily_view` (reference book since 2006) |
+| Testar uma ação | for any of the 79 stocks: a verdict, every entry rule with its value, the stop and size for the typed capital, a year of prices with the 50/200-day averages and the prior 20-session high, the momentum score against the 1.0 cut, and the strategy's past trades in that stock | `strategy.opportunity_frame`, `Signals`, `backtest.round_trips` |
+| A estratégia | the rules and results by research period | `report.PERIODS`, `backtest.perf_stats` |
+
+How to read the verdict:
+
+| Verdict | Meaning |
+|---|---|
+| Comprar na abertura | passed every rule and the book has budget, a free slot and room in the sector |
+| Sinal válido, mas sem espaço | passed every rule, but budget, slots or the sector limit are full |
+| Observar | passed liquidity, trend, cash and score; waiting for a close above the prior 20-session high |
+| Em carteira: manter / Vender / Reduzir | the reference book holds it; the row says what to do at the next open |
+| Não compra hoje | lists the rules it failed |
+
+Notes:
+
+- Prices on the charts include reinvested dividends (the series the rules use);
+  the last point equals the last traded price.
+- The stop and size shown for a stock not in the book are estimates from the
+  last close. The real stop is set from the fill price at the open.
+- A person starting today holds nothing: they follow only the BUY rows. The
+  HOLD rows describe the reference book.
+- `#TICKER` in the address (for example `#PETR4`) opens the page on that stock.
+- The page is a snapshot. Rebuild and republish it after each close; nothing in
+  the browser recomputes the signals.
+
 ## How the rules were chosen
 
 **Protocol.** Design on 2006-2019 only. Validation on 2020-2022, looked at once,
@@ -197,6 +241,9 @@ the index rose 34%.
   instead of 9.7%; a R$ 30,000 book started in 2023 makes 10.6% instead of 9.2%.
 
 ## What can still be wrong
+
+Next steps for Brazil, and the plan to test the rules on the Swedish market, are in [ROADMAP.md](ROADMAP.md).
+
 
 - **Survivorship.** The stock list is today's hand-picked list. Companies that
   failed or were delisted are missing (11 of the 130 tickers in the ETL lists no
