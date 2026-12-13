@@ -74,7 +74,7 @@ A pesquisa já mostrou que, sem IR, o período fora da amostra iria de 9,4% para
 ### 6. Fundamentos com data de publicação
 
 **Ideia.** O único fator que funcionou foi momentum. Qualidade e revisão de
-lucros podem ajudar a separar tendências sólidas de bolhas (como MGLU3 em
+lucros podem ajudar a separar tendências sólidas de bolhas.
 
 **Dados.** Portal de dados abertos da CVM (DFP/ITR), usando a **data de entrega**
 de cada demonstração para não olhar o futuro.
