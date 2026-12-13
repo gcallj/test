@@ -11,4 +11,4 @@ Modules: ``universe`` (tickers, read from ``stock_etl.py``), ``data``
 ``signals`` (orders for the next session) and ``simulator`` (interactive page).
 """
 
-__all__ = ["universe", "data", "factors", "strategy", "backtest", "report", "signals", "simulator"]
+__all__ = ["universe", "data", "factors", "strategy", "backtest", "report", "signals", "simulator", "dashboard"]

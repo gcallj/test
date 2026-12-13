@@ -241,6 +241,7 @@ index from closes and dividends.
 | `report.py` | results by research period against the benchmarks |
 | `signals.py` | regime, orders for the next session, watch-list |
 | `simulator.py`, `simulator_template.html` | the interactive replay page |
+| `dashboard.py`, `dashboard_template.html` | the daily page: regime, orders, and a checker for any stock (`python -m active_rr.dashboard`) |
 | `../tests/test_active_rr.py` | 20 tests on synthetic data |
 
 ```bash
