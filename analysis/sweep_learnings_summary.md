@@ -1,6 +1,6 @@
 # Sweep Learnings Summary
 
-_Generated: 2026-12-12T21:45:21+00:00_
+_Generated: 2026-12-13T03:44:05+00:00_
 
 Aggregates all `local_fullmetric_sweep_result*.json` files plus the
 continuous-improvement state. Use this file to plan the next cycle.
@@ -8,9 +8,9 @@ continuous-improvement state. Use this file to plan the next cycle.
 ## Current snapshot
 
 - Checkpoint fitness: `26.459605239382256`
-- Total sweeps seen: **2032**
+- Total sweeps seen: **2038**
 - Total promotions: **121** (including 1 from codex log)
-- Promotion rate: **5.9%** (over 2056 total attempts)
+- Promotion rate: **5.9%** (over 2062 total attempts)
 - Continuous cycles run: 34
 - Continuous promotions: 14
 - Codex attempts synced: **24** (11 promoted) from `codex_attempts_source.md`
@@ -152,19 +152,19 @@ Genes tentados >= 2 vezes sem nenhuma promocao. Considere SKIP no proximo ciclo.
 
 | Gene | Attempts | Promotions | (codex) Attempts | (codex) Promotions |
 |---|---:|---:|---:|---:|
-| `reward_risk_ratio` | 341 | 0 | 0 | 0 |
-| `score_strength_scaling` | 341 | 0 | 0 | 0 |
-| `vote_threshold_long` | 341 | 0 | 0 | 0 |
-| `min_signal_strength` | 340 | 0 | 0 | 0 |
-| `entry_confirmation_days` | 339 | 0 | 0 | 0 |
-| `vote_threshold_short` | 338 | 0 | 1 | 0 |
-| `time_stop_bars` | 337 | 0 | 0 | 0 |
-| `volume_confirm_mode` | 337 | 0 | 1 | 0 |
-| `z_threshold` | 337 | 0 | 0 | 0 |
-| `ma_filter_period` | 337 | 0 | 1 | 0 |
-| `stop_atr_mult` | 335 | 0 | 0 | 0 |
-| `stop_tighten_after_bars` | 333 | 0 | 0 | 0 |
-| `entry_aggressiveness` | 320 | 0 | 0 | 0 |
+| `reward_risk_ratio` | 342 | 0 | 0 | 0 |
+| `score_strength_scaling` | 342 | 0 | 0 | 0 |
+| `vote_threshold_long` | 342 | 0 | 0 | 0 |
+| `min_signal_strength` | 341 | 0 | 0 | 0 |
+| `entry_confirmation_days` | 340 | 0 | 0 | 0 |
+| `vote_threshold_short` | 339 | 0 | 1 | 0 |
+| `time_stop_bars` | 338 | 0 | 0 | 0 |
+| `volume_confirm_mode` | 338 | 0 | 1 | 0 |
+| `z_threshold` | 338 | 0 | 0 | 0 |
+| `ma_filter_period` | 338 | 0 | 1 | 0 |
+| `stop_atr_mult` | 336 | 0 | 0 | 0 |
+| `stop_tighten_after_bars` | 334 | 0 | 0 | 0 |
+| `entry_aggressiveness` | 321 | 0 | 0 | 0 |
 
 ## Hot zones (genes que ja promoveram)
 
@@ -172,26 +172,26 @@ Genes onde alguma combinacao funcionou. Vale revisitar com novos vizinhos.
 
 | Gene | Promotions | Attempts | Hit rate | (codex) Promotions |
 |---|---:|---:|---:|---:|
-| `consecutive_loss_cooldown` | 21 | 348 | 6% | 1 |
-| `score_percentile_trigger` | 20 | 343 | 6% | 0 |
-| `momentum_confirm_days` | 18 | 342 | 5% | 0 |
-| `partial_take_level` | 8 | 348 | 2% | 1 |
-| `signal_ema_span` | 7 | 342 | 2% | 0 |
-| `max_loss_per_trade_pct` | 6 | 337 | 2% | 0 |
-| `entry_score_threshold` | 6 | 352 | 2% | 0 |
-| `regime_threshold` | 6 | 357 | 2% | 1 |
-| `equity_drawdown_stop_pct` | 5 | 334 | 1% | 0 |
-| `volatility_filter_percentile` | 5 | 347 | 1% | 0 |
-| `ma_filter_mode` | 5 | 347 | 1% | 0 |
-| `partial_take_pct` | 4 | 341 | 1% | 0 |
-| `support_broken_gate` | 2 | 316 | 1% | 0 |
-| `trailing_stop_mode` | 2 | 338 | 1% | 0 |
-| `entry_discount_atr_frac` | 2 | 338 | 1% | 0 |
-| `stop_tighten_factor` | 2 | 340 | 1% | 0 |
-| `partial_take_pct_2` | 2 | 340 | 1% | 0 |
-| `partial_take_level_2` | 2 | 343 | 1% | 0 |
-| `resistance_overext_gate` | 1 | 316 | 0% | 0 |
-| `vol_regime_mode` | 1 | 339 | 0% | 0 |
+| `consecutive_loss_cooldown` | 21 | 349 | 6% | 1 |
+| `score_percentile_trigger` | 20 | 344 | 6% | 0 |
+| `momentum_confirm_days` | 18 | 343 | 5% | 0 |
+| `partial_take_level` | 8 | 349 | 2% | 1 |
+| `signal_ema_span` | 7 | 343 | 2% | 0 |
+| `max_loss_per_trade_pct` | 6 | 338 | 2% | 0 |
+| `entry_score_threshold` | 6 | 353 | 2% | 0 |
+| `regime_threshold` | 6 | 358 | 2% | 1 |
+| `equity_drawdown_stop_pct` | 5 | 335 | 1% | 0 |
+| `volatility_filter_percentile` | 5 | 348 | 1% | 0 |
+| `ma_filter_mode` | 5 | 348 | 1% | 0 |
+| `partial_take_pct` | 4 | 342 | 1% | 0 |
+| `support_broken_gate` | 2 | 317 | 1% | 0 |
+| `trailing_stop_mode` | 2 | 339 | 1% | 0 |
+| `entry_discount_atr_frac` | 2 | 339 | 1% | 0 |
+| `stop_tighten_factor` | 2 | 341 | 1% | 0 |
+| `partial_take_pct_2` | 2 | 341 | 1% | 0 |
+| `partial_take_level_2` | 2 | 344 | 1% | 0 |
+| `resistance_overext_gate` | 1 | 317 | 0% | 0 |
+| `vol_regime_mode` | 1 | 340 | 0% | 0 |
 
 ## Category rotation status
 
@@ -206,7 +206,7 @@ Genes onde alguma combinacao funcionou. Vale revisitar com novos vizinhos.
 
 ## Codex sync history (latest attempts)
 
-Parsed `codex_attempts_source.md` at 2026-12-12T21:45:20+00:00. Total attempts: **24**, promoted: **11**. Updates via `python analysis/codex_attempts_sync.py` at the start of every continuous cycle (auto) or on demand.
+Parsed `codex_attempts_source.md` at 2026-12-13T03:44:04+00:00. Total attempts: **24**, promoted: **11**. Updates via `python analysis/codex_attempts_sync.py` at the start of every continuous cycle (auto) or on demand.
 
 | Attempt | Timestamp | Promoted | Move(s) | Learning (snippet) |
 |---|---|:-:|---|---|
