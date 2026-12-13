@@ -19,7 +19,7 @@ income tax on net gains (20% for FIIs).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
@@ -39,11 +39,22 @@ class Costs:
     equity_exempt_sales: float = 0.0  # 0 = off (repo model: flat 15%). Brazilian individuals pay no tax on
                                       # stock gains in months whose total stock sales stay at or below
                                       # R$20,000; set 20_000 to model that exemption (small accounts)
+    courtage: tuple = ()              # broker price list ((rate, minimum fee), ...): each order pays the
+                                      # cheapest line, max(minimum, rate * value), on top of brokerage/fees
+    wealth_tax: dict = field(default_factory=dict)         # year -> yearly tax on the account value (Swedish ISK)
+    wealth_tax_exempt: dict = field(default_factory=dict)  # year -> account value free of that tax
+
+    def order_fee(self, gross: float) -> float:
+        """Brokerage, exchange fees and courtage of one order worth ``gross`` (slippage not included)."""
+        fee = gross * self.fee_rate + self.brokerage
+        if self.courtage:
+            fee += min(max(m, r * gross) for r, m in self.courtage)
+        return fee
 
     def scaled(self, k: float) -> "Costs":
-        """Same structure with brokerage, fees and slippage multiplied by ``k``."""
-        return Costs(self.brokerage * k, self.fee_rate * k, self.slippage * k, dict(self.tax),
-                     self.cash_tax, self.cash_yield_frac, self.equity_exempt_sales)
+        """Same structure with brokerage, fees, courtage and slippage multiplied by ``k``."""
+        return replace(self, brokerage=self.brokerage * k, fee_rate=self.fee_rate * k, slippage=self.slippage * k,
+                       tax=dict(self.tax), courtage=tuple((r * k, m * k) for r, m in self.courtage))
 
 
 NO_TAX = {"equity": 0.0, "fii": 0.0, "etf": 0.0, "crypto": 0.0}
@@ -161,6 +172,7 @@ def run_backtest(panel: Panel, signals: Signals, rules: PortfolioRules = Portfol
     eq_hist, cash_hist, expo_hist, npos_hist, cost_hist = [], [], [], [], []
     weights_hist: list[dict[int, float]] = []
     tax_paid: dict[pd.Timestamp, float] = {}
+    wealth_base = 0.0
     trades: list[dict] = []
     held_ever: set[int] = set()
 
@@ -171,7 +183,7 @@ def run_backtest(panel: Panel, signals: Signals, rules: PortfolioRules = Portfol
         qty = shares[a] if full else shares[a] * frac
         basis = cost_basis[a] if full else cost_basis[a] * frac
         gross = qty * px
-        fee = gross * costs.fee_rate + costs.brokerage
+        fee = costs.order_fee(gross)
         slip = gross * costs.slippage if reason != "target" else 0.0
         proceeds = gross - fee - slip
         cash += proceeds
@@ -233,10 +245,15 @@ def run_backtest(panel: Panel, signals: Signals, rules: PortfolioRules = Portfol
                 budget = min(w * equity_open, cash - costs.brokerage)
                 if budget < rules.min_order:
                     continue
+                if costs.courtage:
+                    # the fee grows with the order, so the fee on the whole budget leaves room for it
+                    budget -= min(max(m, r * budget) for r, m in costs.courtage)
                 qty = (budget - costs.brokerage) / (px * (1.0 + costs.fee_rate))
                 if qty <= 0:
                     continue
                 paid = qty * px * (1.0 + costs.fee_rate) + costs.brokerage
+                if costs.courtage:
+                    paid += min(max(m, r * qty * px) for r, m in costs.courtage)
                 cash -= paid
                 shares[a] = qty
                 entry_px[a] = px
@@ -357,7 +374,21 @@ def run_backtest(panel: Panel, signals: Signals, rules: PortfolioRules = Portfol
                     if is_local[a]:
                         room_local -= w
 
-        # ---- 4. month end: settle income tax ---------------------------------
+        # ---- 4. month end: settle income tax (and, in December, the wealth tax) ---
+        if costs.wealth_tax:
+            # Swedish ISK: the tax base is the average account value over the calendar year (days before
+            # the account existed count as zero), minus the tax-free amount; paid at the last bar of the year
+            if i > i0:
+                wealth_base += equity * (dates[i] - dates[i - 1]).days / 365.0
+            last_bar_of_year = (i + 1 >= i1) or (dates[i + 1].year != dates[i].year)
+            if last_bar_of_year:
+                y = dates[i].year
+                due = max(wealth_base - costs.wealth_tax_exempt.get(y, 0.0), 0.0) * costs.wealth_tax.get(y, 0.0)
+                if due > 0:
+                    cash -= due
+                    equity -= due
+                    tax_paid[dates[i]] = tax_paid.get(dates[i], 0.0) + due
+                wealth_base = 0.0
         last_bar_of_month = (i + 1 >= len(dates)) or (dates[i + 1].month != dates[i].month)
         if last_bar_of_month and month_pnl:
             due = 0.0
@@ -374,7 +405,7 @@ def run_backtest(panel: Panel, signals: Signals, rules: PortfolioRules = Portfol
             if due > 0:
                 cash -= due
                 equity -= due
-                tax_paid[dates[i]] = due
+                tax_paid[dates[i]] = tax_paid.get(dates[i], 0.0) + due
             month_pnl = {}
             month_sales = {}
 

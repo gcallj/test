@@ -1,13 +1,15 @@
 """Build the daily page: the strategy, today's recommendations, and a checker for any stock.
 
-    python -m active_rr.dashboard            # writes active_rr/output/dashboard_site/ (index.html + data.json)
-    python -m active_rr.dashboard --refresh  # download fresh prices first
+    python -m active_rr.dashboard               # both markets -> active_rr/output/dashboard_site/
+    python -m active_rr.dashboard --market se   # rebuild only Sweden's data file
+    python -m active_rr.dashboard --refresh     # download fresh prices first
 
-The page reads ``data.json``: today's regime and orders (the same numbers as
-``python -m active_rr.signals``), and for every stock in the universe the last
-year of prices, averages and momentum score, plus each rule of the entry test
-evaluated on the last close. Nothing is computed in the browser except scaling
-the orders to the capital the reader types in.
+The page lists the markets in ``markets.json`` and reads ``data_<market>.json``
+when the reader switches to it: today's regime and orders (the same numbers as
+``python -m active_rr.signals --market ...``), and for every stock in the
+universe the last year of prices, averages and momentum score, plus each rule
+of the entry test evaluated on the last close. Nothing is computed in the
+browser except scaling the orders to the capital the reader types in.
 """
 
 from __future__ import annotations
@@ -20,11 +22,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from dataclasses import replace
+
 from . import backtest as B
+from . import market as M
 from . import strategy as S
 from . import universe as U
 from .data import load_panel, refresh_cache
-from .report import HISTORY_START, OUTPUT_DIR, PERIODS, benchmark_returns
+from .report import OUTPUT_DIR, benchmark_returns
 from .signals import daily_view
 
 TEMPLATE = Path(__file__).resolve().parent / "dashboard_template.html"
@@ -40,12 +45,24 @@ def _series(s: pd.Series, nd: int = 3) -> list:
     return [_num(v, nd) for v in s.values]
 
 
+def market_info(m: M.Market) -> dict:
+    """What the page needs to speak about a market: names, money, labels."""
+    return {"key": m.key, "name": m.name, "name_in": m.name_in, "exchange": m.exchange, "currency": m.currency, "money": m.money,
+            "index_name": m.index_name, "rate_name": m.rate_name, "policy_name": m.policy_name, "suffix": m.suffix,
+            "example": m.example, "headline": m.headline_period, "universe": m.universe_label, "cash": m.cash_label, "after": m.after_label,
+            "tax": m.tax_label, "costs": m.costs_label, "note": m.note, "index_note": m.index_note,
+            "history_start": m.history_start, "min_traded_value": m.min_traded_value,
+            "default_capital": m.default_capital}
+
+
 def build_data(refresh: bool = False) -> dict:
+    """Page data of the active market (``market.current()``)."""
+    m = M.current()
     if refresh:
         refresh_cache()
     panel = load_panel()
-    params, rules, costs = S.Params(), B.PortfolioRules(), B.Costs()
-    view = daily_view(panel, params, rules, costs, start=HISTORY_START)
+    params, rules, costs = m.params(), B.PortfolioRules(), m.costs()
+    view = daily_view(panel, params, rules, costs, start=m.history_start)
     res: B.Result = view["result"]
     cache = S.FactorCache(panel)
     signals = S.build_signals(cache, params)
@@ -64,19 +81,22 @@ def build_data(refresh: bool = False) -> dict:
     book = res.open_positions.set_index("ticker")
     sectors_held = book["sector"].value_counts().to_dict() if len(book) else {}
 
-    # results by period of the reference run, for the strategy panel
-    bench = benchmark_returns(panel, cache, params).loc[res.equity.index]
+    # results by period of the reference run, for the strategy panel; "no_regime" is the same run with the
+    # regime budget always at 100%, to show what the filter did (it is not a candidate rule)
+    bench = benchmark_returns(panel, cache, params, costs, rules.initial_capital, m.history_start).loc[res.equity.index]
+    flat = replace(signals, exposure_cap=pd.Series(1.0, index=signals.exposure_cap.index))
+    no_regime = B.run_backtest(panel, flat, rules, costs, start=m.history_start).returns
     periods = []
-    for name, (a, b) in PERIODS.items():
+    for name, (a, b) in m.periods.items():
         r = res.returns.loc[a:b]
         if len(r) < 60:
             continue
-        row = {"name": name, "strategy": B.perf_stats(r, panel.cdi_daily)}
-        for col in ("cdi_net", "ibovespa"):
-            row[col] = B.perf_stats(bench[col].loc[a:b], panel.cdi_daily)
-        periods.append({"name": name, "strategy": _num(row["strategy"]["cagr"]), "strategy_dd": _num(row["strategy"]["max_dd"]),
-                        "cdi_net": _num(row["cdi_net"]["cagr"]), "ibov": _num(row["ibovespa"]["cagr"]),
-                        "ibov_dd": _num(row["ibovespa"]["max_dd"])})
+        st = {"strategy": B.perf_stats(r, panel.cdi_daily), "no_regime": B.perf_stats(no_regime.loc[a:b], panel.cdi_daily)}
+        for col in ("cash_net", "index"):
+            st[col] = B.perf_stats(bench[col].loc[a:b], panel.cdi_daily)
+        periods.append({"name": name, "from": str(r.index[0].date()), "to": str(r.index[-1].date()),
+                        **{k: _num(v["cagr"]) for k, v in st.items()},
+                        **{k + "_dd": _num(v["max_dd"]) for k, v in st.items()}})
 
     stocks = []
     for t in panel.tickers:
@@ -103,7 +123,7 @@ def build_data(refresh: bool = False) -> dict:
             "sector_held": int(sectors_held.get(U.sector(t), 0)),
         }
         stocks.append({
-            "t": t.replace(".SA", ""), "sector": U.sector(t),
+            "t": t.replace(m.suffix, ""), "sector": U.sector(t),
             "price": _num(panel.raw_close[t].ffill().iloc[-1], 2),
             "c": _series(close[t].loc[window], 3), "s50": _series(sma50[t].loc[window], 3),
             "s200": _series(sma200[t].loc[window], 3), "hi": _series(prior_high[t].loc[window], 3),
@@ -123,10 +143,11 @@ def build_data(refresh: bool = False) -> dict:
     regime = view["regime"]
     orders = []
     for r in view["table"].itertuples():
-        orders.append({"t": r.ticker.replace(".SA", ""), "signal": r.signal, "price": _num(r.entrada, 2), "stop": _num(r.stop, 2),
+        orders.append({"t": r.ticker.replace(m.suffix, ""), "signal": r.signal, "price": _num(r.entrada, 2), "stop": _num(r.stop, 2),
                        "weight": _num(r.peso_pct / 100.0) if r.peso_pct == r.peso_pct else None,
                        "score": _num(r.score, 2), "sector": r.setor, "reason": r.motivo})
     return {
+        "market": market_info(m),
         "date": view["date"], "days": [str(d.date()) for d in window],
         "regime": regime, "equity": _num(view["equity"], 2), "invested": _num(view["invested"]),
         "orders": orders, "stocks": stocks, "periods": periods,
@@ -137,20 +158,43 @@ def build_data(refresh: bool = False) -> dict:
     }
 
 
-def write_site(data: dict, out_dir: Path = OUTPUT_DIR / "dashboard_site") -> dict[str, Path]:
+SITE_DIR = OUTPUT_DIR / "dashboard_site"
+
+
+def write_site(datasets: dict[str, dict], out_dir: Path = SITE_DIR) -> dict[str, Path]:
+    """Write the page, one data file per market in ``datasets`` and the market list.
+
+    Markets not in ``datasets`` keep the data file already in ``out_dir``, so one
+    market can be rebuilt alone.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "index.html").write_text(TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
-    (out_dir / "data.json").write_text(json.dumps(data, separators=(",", ":"), allow_nan=False), encoding="utf-8")
-    return {"index": out_dir / "index.html", "data": out_dir / "data.json"}
+    paths = {"index": out_dir / "index.html"}
+    paths["index"].write_text(TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+    for key, data in datasets.items():
+        paths[key] = out_dir / f"data_{key}.json"
+        paths[key].write_text(json.dumps(data, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+    listed = [{"key": m.key, "name": m.name, "exchange": m.exchange, "currency": m.currency}
+              for m in M.MARKETS.values() if (out_dir / f"data_{m.key}.json").exists()]
+    paths["markets"] = out_dir / "markets.json"
+    paths["markets"].write_text(json.dumps(listed, ensure_ascii=False), encoding="utf-8")
+    (out_dir / "data.json").unlink(missing_ok=True)      # single-market file of earlier versions
+    return paths
 
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Build the daily strategy page.")
+    ap.add_argument("--market", default="all", choices=["all", *sorted(M.MARKETS)], help="market(s) to rebuild")
     ap.add_argument("--refresh", action="store_true", help="download fresh prices first")
     args = ap.parse_args(argv)
-    data = build_data(refresh=args.refresh)
-    paths = write_site(data)
-    print(f"{data['date']}: {len(data['stocks'])} stocks, {len(data['orders'])} rows; data {paths['data'].stat().st_size / 1e3:.0f} KB")
+    keys = list(M.MARKETS) if args.market == "all" else [args.market]
+    datasets = {}
+    for key in keys:
+        with M.using(key):
+            datasets[key] = build_data(refresh=args.refresh)
+    paths = write_site(datasets)
+    for key, data in datasets.items():
+        print(f"{data['market']['name']} {data['date']}: {len(data['stocks'])} stocks, {len(data['orders'])} rows; "
+              f"data {paths[key].stat().st_size / 1e3:.0f} KB")
     for k, v in paths.items():
         print(f"{k}: {v}")
 

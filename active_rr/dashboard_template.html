@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Estratégia B3: recomendações do dia</title>
-<meta name="claude:search" content="Painel diário de uma estratégia de ações da B3 que fica em CDI e só compra em regimes favoráveis. Mostra o orçamento do regime, as ordens para o próximo pregão escaladas ao capital digitado e a lista de observação, e permite testar qualquer ação do universo: cada regra de entrada com sinal de aprovado ou reprovado, gráfico de preço com médias de 200 e 50 dias, score de momentum e histórico de operações. Parecido com um screener ou checklist de swing trade.">
+<title>Estratégia de ações: recomendações do dia</title>
+<meta name="claude:search" content="Painel diário de uma estratégia de ações que fica em caixa e só compra em regimes favoráveis, com seletor de mercado: Brasil (B3, CDI, Ibovespa) e Suécia (Nasdaq Stockholm, STIBOR, OMXS30, conta ISK). Mostra o orçamento do regime, as ordens para o próximo pregão escaladas ao capital digitado e a lista de observação, e permite testar qualquer ação do universo: cada regra de entrada com sinal de aprovado ou reprovado, gráfico de preço com médias de 200 e 50 dias, score de momentum e histórico de operações. Parecido com um screener ou checklist de swing trade.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -100,9 +100,18 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
 .quick button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink); cursor: pointer; }
 .quick button:hover { background: var(--hover); }
 .quick button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-.rules { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.rules { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; max-width: 110ch; }
+.more { margin-top: 8px; }
 .rules b { font-weight: 600; }
 .app { display: contents; }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 6px; }
+.top h1 { margin: 0; }
+.seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--axis); border-radius: 8px; background: var(--surface); }
+.seg button { font: inherit; font-size: 13px; padding: 5px 12px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.seg button:hover { background: var(--hover); color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.seg button span { opacity: 0.75; margin-left: 4px; font-size: 12px; }
+.headline { margin-top: 10px; max-width: 80ch; }
 [hidden] { display: none !important; }
 #status { color: var(--ink-2); padding: 30px 0; text-align: center; }
 @media (max-width: 860px) { .grid2 { grid-template-columns: minmax(0, 1fr); } .regime { grid-template-columns: minmax(0, 1fr); } }
@@ -111,8 +120,12 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
 <body>
 <div class="wrap">
   <header>
-    <h1 id="title">Estratégia B3: recomendações do dia</h1>
-    <p class="lede">O dinheiro fica em CDI por padrão. Ações só entram quando o regime de juros é favorável e uma ação líquida, em tendência forte de alta, rompe a máxima de 20 dias. Cada posição arrisca cerca de 1% do patrimônio e sai quando a tendência quebra. As ordens valem para a abertura do próximo pregão.</p>
+    <div class="top">
+      <h1 id="title">Estratégia de ações: recomendações do dia</h1>
+      <div class="seg" id="markets" role="group" aria-label="Mercado"></div>
+    </div>
+    <p class="lede" id="lede">O dinheiro fica em caixa por padrão. Ações só entram quando o regime de juros é favorável e uma ação líquida, em tendência forte de alta, rompe a máxima de 20 dias.</p>
+    <p class="callout headline" id="headline" hidden></p>
   </header>
   <div id="status" class="panel">Carregando dados…</div>
 
@@ -129,11 +142,12 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     <section class="panel">
       <div class="head">
         <h2>Ordens e carteira para o próximo pregão</h2>
-        <label class="field">Seu capital (R$) <input id="capital" type="number" min="1000" step="1000" value="100000"></label>
+        <label class="field"><span>Seu capital (<span id="cur">R$</span>)</span> <input id="capital" type="number" min="1000" step="1000" value="100000"></label>
       </div>
       <p class="callout" id="ordersSummary" style="margin-bottom:12px"></p>
       <div class="scroll"><table id="orders"></table></div>
-      <p class="note" style="margin-top:10px">Carteira de referência: a que segue as regras desde 2006, com valores escalados ao capital digitado. Quem começa agora parte só de caixa e entra apenas nos próximos sinais de COMPRA. Quantidades arredondadas para baixo; preços são do último fechamento, a ordem executa na abertura.</p>
+      <button type="button" class="link more" id="moreWatch" hidden></button>
+      <p class="note" id="ordersNote" style="margin-top:10px"></p>
     </section>
 
     <section class="panel" id="tester">
@@ -155,7 +169,7 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
             <h3 id="sizingTitle">Se entrar na próxima abertura</h3>
             <div class="kv" id="sizing"></div>
             <p class="note" id="sizingNote" style="margin-top:8px"></p>
-            <h3 style="margin-top:16px">Operações da estratégia nesta ação desde 2006</h3>
+            <h3 style="margin-top:16px">Operações da estratégia nesta ação desde <span id="since"></span></h3>
             <div class="scroll"><table id="trips"></table></div>
           </div>
         </div>
@@ -171,18 +185,12 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     </section>
 
     <section class="panel">
-      <div class="head"><h2>A estratégia e o que ela entregou</h2><span class="sub">após corretagem, emolumentos, slippage e IR</span></div>
-      <div class="grid2">
-        <div>
-          <h3>Regras</h3>
-          <ol class="rules" id="rules"></ol>
-        </div>
-        <div>
-          <h3>Resultado por período (ao ano)</h3>
-          <div class="scroll"><table id="periods"></table></div>
-          <p class="note" style="margin-top:10px">As regras foram desenhadas com 2006 a 2019; é lá que está o ganho grande. Nos anos que elas não tinham visto (2020 em diante), a estratégia ficou perto do CDI líquido de IR e caiu cerca de metade do Ibovespa nos piores momentos. Não há vantagem comprovada sobre o CDI fora da amostra. Não é recomendação de investimento.</p>
-        </div>
-      </div>
+      <div class="head"><h2>A estratégia e o que ela entregou</h2><span class="sub" id="afterLabel"></span></div>
+      <h3>Resultado por período (ao ano)</h3>
+      <div class="scroll"><table id="periods"></table></div>
+      <p class="note" id="periodsNote" style="margin:10px 0 18px; max-width: 110ch"></p>
+      <h3>Regras</h3>
+      <ol class="rules" id="rules"></ol>
     </section>
   </div>
 </div>
@@ -190,7 +198,8 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
 <script>
 "use strict";
 (function () {
-  var DATA, stock = null, hoverP = -1, hoverS = -1;
+  var DATA, MK, stock = null, hoverP = -1, hoverS = -1;
+  var MARKETS = [], CACHE = {}, CAP = {}, wanted = null, showAllWatch = false, WATCH_ROWS = 8;
   var $ = function (id) { return document.getElementById(id); };
   var MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
   function el(tag, cls, text) { var x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; }
@@ -199,14 +208,17 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
   function fmtDate(iso, short) { var p = iso.split("-"); return +p[2] + " " + MESES[+p[1] - 1] + " " + (short ? p[0].slice(2) : p[0]); }
   function num(v, d) { if (v === null || !isFinite(v)) return "–"; var x = Math.abs(v) < Math.pow(10, -d) / 2 ? 0 : v; return Number(x).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }).replace("-", "−"); }
   function snum(v, d) { return v === null || !isFinite(v) ? "–" : (v > 0 ? "+" : "") + num(v, d); }
-  function money(v) { return isFinite(v) && v !== null ? "R$ " + Math.round(v).toLocaleString("pt-BR") : "–"; }
+  function inMoney(txt) { return MK.money.replace("{}", txt); }
+  function money(v) { return isFinite(v) && v !== null ? inMoney(Math.round(v).toLocaleString("pt-BR")) : "–"; }
+  function millions(v) { return v === null || !isFinite(v) ? "–" : inMoney(num(v / 1e6, 1) + " mi"); }
+  function year(iso) { return iso.slice(0, 4); }
   function pct(v, d) { return v === null || !isFinite(v) ? "–" : num(v * 100, d === undefined ? 1 : d).replace("-", "−") + "%"; }
   function spct(v, d) { return v === null || !isFinite(v) ? "–" : (v >= 0 ? "+" : "") + pct(v, d); }
-  function capital() { return Math.max(1000, +$("capital").value || 100000); }
+  function capital() { return Math.max(1000, +$("capital").value || MK.default_capital); }
   function icon(state) { var i = el("span", "ico " + state, state === "on" ? "✓" : state === "off" ? "✕" : state === "wait" ? "…" : "–"); i.setAttribute("aria-hidden", "true"); return i; }
 
   var SIGNAL = { BUY: ["COMPRA", "buy"], SELL: ["VENDA", "sell"], TRIM: ["REDUZIR", "trim"], HOLD: ["MANTER", "hold"], SKIP: ["SEM ESPAÇO", "skip"], WATCH: ["OBSERVAR", "watch"] };
-  var RULE_PT = { ibov_sma200: "Ibovespa acima da média de 200 dias", cdi_cycle: "Selic sem subir nos últimos 6 meses" };
+  function rulePt(c) { return c.name === "ibov_sma200" ? MK.index_name + " acima da média de 200 dias" : c.name === "cdi_cycle" ? "Juros sem alta nos últimos 6 meses (" + MK.policy_name + ")" : c.rule; }
   function reasonPt(o, s) {
     if (o.signal === "BUY") return "nova máxima de 20 dias em tendência de alta; há orçamento";
     if (o.signal === "SKIP") return "entrada válida hoje, mas sem espaço (orçamento, vagas ou limite por setor)";
@@ -216,30 +228,32 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     if (o.signal === "HOLD" && s && s.position) return "aberta há " + s.position.bars + " pregões, " + spct(s.position.ret) + ", " + snum(s.position.r, 1) + "R";
     return o.reason;
   }
-  function bySymbol(t) { t = (t || "").toUpperCase().replace(/\.SA$/, "").trim(); for (var k = 0; k < DATA.stocks.length; k++) if (DATA.stocks[k].t === t) return DATA.stocks[k]; return null; }
+  function bySymbol(t) { t = (t || "").toUpperCase().trim().replace(/\.(SA|ST)$/, ""); for (var k = 0; k < DATA.stocks.length; k++) if (DATA.stocks[k].t === t) return DATA.stocks[k]; return null; }
   function tickerLink(t) { var b = el("button", "link", t); b.type = "button"; b.addEventListener("click", function () { choose(t, true); }); return b; }
 
   /* ------------------------------------------------ regime and orders */
   function renderRegime() {
     var g = DATA.regime;
-    $("regimeSub").textContent = "fechamento de " + fmtDate(DATA.date) + " · CDI " + num(g.cdi_annual_pct, 2) + "% a.a. (" + (g.cdi_change_6m_pp >= 0 ? "+" : "−") + num(Math.abs(g.cdi_change_6m_pp), 2) + " p.p. em 6 meses) · Ibovespa " + (g.ibov_vs_sma200_pct >= 0 ? "+" : "−") + num(Math.abs(g.ibov_vs_sma200_pct), 1) + "% vs média de 200 dias";
+    $("regimeSub").textContent = "fechamento de " + fmtDate(DATA.date) + " · " + MK.rate_name + " " + num(g.cdi_annual_pct, 2) + "% a.a. (" + (g.cdi_change_6m_pp >= 0 ? "+" : "−") + num(Math.abs(g.cdi_change_6m_pp), 2) + " p.p. em 6 meses) · " + MK.index_name + " " + (g.ibov_vs_sma200_pct >= 0 ? "+" : "−") + num(Math.abs(g.ibov_vs_sma200_pct), 1) + "% vs média de 200 dias";
     $("budget").textContent = pct(g.budget, 0);
     var chips = clear($("chips"));
     g.components.forEach(function (c) {
       var row = el("div", "chip"); row.appendChild(icon(c.on ? "on" : "off"));
-      row.appendChild(el("span", "", (RULE_PT[c.name] || c.rule) + (c.on ? ": sim" : ": não") + (c.required ? " (obrigatório)" : ""))); chips.appendChild(row);
+      row.appendChild(el("span", "", rulePt(c) + (c.on ? ": sim" : ": não") + (c.required ? " (obrigatório)" : ""))); chips.appendChild(row);
     });
-    $("budgetNote").textContent = g.budget === 0 ? "Juros subindo: a estratégia não compra ações e fica 100% em CDI até a Selic parar de subir."
-      : g.budget < 1 ? "Juros favoráveis, mas o Ibovespa está abaixo da média de 200 dias: no máximo metade da carteira em ações."
+    $("budgetNote").textContent = g.budget === 0 ? "Juros subindo: a estratégia não compra ações e fica 100% em caixa até os juros (" + MK.policy_name + ") pararem de subir."
+      : g.budget < 1 ? "Juros favoráveis, mas o " + MK.index_name + " está abaixo da média de 200 dias: no máximo metade da carteira em ações."
       : "Juros e mercado favoráveis: até 100% da carteira pode ir para ações, se houver sinais.";
   }
   function renderOrders() {
     var cap = capital(), scale = cap / DATA.equity, tb = clear($("orders"));
     var hd = tb.createTHead().insertRow();
     ["Ação", "Sinal", "Preço", "Stop", "Peso", "Valor", "Qtd.", "Score", "Motivo"].forEach(function (h, k) { var th = el("th", k === 8 ? "wrap-text" : "", h); hd.appendChild(th); });
-    var body = tb.createTBody(), counts = {};
+    var body = tb.createTBody(), counts = {}, watched = 0;
     DATA.orders.forEach(function (o) {
-      var s = bySymbol(o.t), r = body.insertRow(); counts[o.signal] = (counts[o.signal] || 0) + 1;
+      counts[o.signal] = (counts[o.signal] || 0) + 1;
+      if (o.signal === "WATCH" && !showAllWatch && ++watched > WATCH_ROWS) return;   // the list is sorted by score
+      var s = bySymbol(o.t), r = body.insertRow();
       r.insertCell().appendChild(tickerLink(o.t));
       var tag = el("span", "tag " + SIGNAL[o.signal][1], SIGNAL[o.signal][0]); r.insertCell().appendChild(tag);
       r.insertCell().textContent = num(o.price, 2);
@@ -251,13 +265,16 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
       r.insertCell().textContent = num(o.score, 2);
       var why = r.insertCell(); why.className = "wrap-text"; why.textContent = reasonPt(o, s);
     });
-    if (!DATA.orders.length) { var r0 = body.insertRow(), c0 = r0.insertCell(); c0.colSpan = 9; c0.textContent = "Nada em carteira e nada para observar: ficar em CDI."; }
+    if (!DATA.orders.length) { var r0 = body.insertRow(), c0 = r0.insertCell(); c0.colSpan = 9; c0.textContent = "Nada em carteira e nada para observar: ficar em caixa."; }
+    var more = $("moreWatch"), hiddenRows = (counts.WATCH || 0) - WATCH_ROWS;
+    more.hidden = hiddenRows <= 0;
+    more.textContent = showAllWatch ? "Mostrar só as " + WATCH_ROWS + " primeiras em observação" : "Mostrar mais " + hiddenRows + " em observação";
     var act = (counts.BUY || 0) + (counts.SELL || 0) + (counts.TRIM || 0), parts = [];
     if (counts.BUY) parts.push(counts.BUY + (counts.BUY > 1 ? " compras" : " compra"));
     if (counts.SELL) parts.push(counts.SELL + (counts.SELL > 1 ? " vendas" : " venda"));
     if (counts.TRIM) parts.push(counts.TRIM + " redução");
     $("ordersSummary").textContent = (act ? "Ordens para a abertura: " + parts.join(", ") + "." : "Nenhuma ordem para a abertura do próximo pregão.") +
-      " Carteira de referência com " + DATA.n_positions + (DATA.n_positions === 1 ? " posição" : " posições") + ", " + pct(DATA.invested, 0) + " investido e " + pct(1 - DATA.invested, 0) + " em CDI" +
+      " Carteira de referência com " + DATA.n_positions + (DATA.n_positions === 1 ? " posição" : " posições") + ", " + pct(DATA.invested, 0) + " investido e " + pct(1 - DATA.invested, 0) + " em caixa" +
       (counts.WATCH ? "; " + counts.WATCH + " em observação, perto de um sinal." : ".");
   }
 
@@ -274,7 +291,7 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     var fails = [];
     if (!c.eligible) fails.push("liquidez");
     if (!c.trend_ok) fails.push("tendência");
-    if (!c.cash_ok) fails.push("retorno acima do CDI");
+    if (!c.cash_ok) fails.push("retorno acima do caixa");
     if (!c.score_ok) fails.push("score de momentum");
     if (!fails.length && !c.trigger) return ["wait", "Observar", "Está em tendência forte; falta fechar acima da máxima de 20 dias, " + num(c.prior_high, 2) + " (" + pct(-c.dist_high, 1) + " acima do fechamento)." + (g.budget === 0 ? " Mesmo assim, o regime hoje não permite compras." : "")];
     return ["off", "Não compra hoje", "Reprovada em: " + fails.join(", ") + "." + (c.exit_flag ? " Se estivesse em carteira, seria vendida." : "")];
@@ -291,11 +308,11 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     var txt = el("div"); txt.appendChild(el("b", "", s.t + " · " + v[1])); txt.appendChild(el("span", "note", v[2])); box.appendChild(txt);
     var list = clear($("checks"));
     checkItem(list, g.budget > 0 ? "on" : "off", "Regime permite ações", "orçamento de hoje: " + pct(g.budget, 0) + " da carteira", pct(g.budget, 0));
-    checkItem(list, c.eligible ? "on" : "off", "Liquidez", "mediana negociada de 60 pregões ≥ R$ 2 milhões/dia e negociou em 90% do último ano",
-      (c.traded_value === null ? "–" : "R$ " + num(c.traded_value / 1e6, 1) + " mi/dia"));
+    checkItem(list, c.eligible ? "on" : "off", "Liquidez", "mediana negociada de 60 pregões ≥ " + millions(MK.min_traded_value) + "/dia e negociou em 90% do último ano",
+      millions(c.traded_value) + "/dia");
     checkItem(list, c.trend_ok ? "on" : "off", "Tendência de alta", "fechamento acima da média de 200 dias e média de 50 acima da de 200",
       num(c.close, 2) + " · MM50 " + num(c.sma50, 2) + " · MM200 " + num(c.sma200, 2));
-    checkItem(list, c.cash_ok ? "on" : "off", "Retorno de 6 meses acima do CDI", "CDI do mesmo período: " + spct(c.cdi6m), spct(c.mom126));
+    checkItem(list, c.cash_ok ? "on" : "off", "Retorno de 6 meses acima do caixa", MK.rate_name + " do mesmo período: " + spct(c.cdi6m), spct(c.mom126));
     checkItem(list, c.score_ok ? "on" : "off", "Score de momentum ≥ " + num(r.score_min, 1), "retorno de 6 meses dividido pela volatilidade" + (c.rank !== null ? "; " + c.rank + "º entre as líquidas" : ""), num(c.score, 2));
     checkItem(list, c.trigger ? "on" : (c.setup ? "wait" : "off"), "Gatilho: nova máxima de 20 dias", "fechamento acima da máxima dos 20 pregões anteriores (" + num(c.prior_high, 2) + ")",
       c.dist_high === null ? "–" : (c.trigger ? "rompeu, " : "") + spct(c.dist_high));
@@ -334,9 +351,9 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
   }
   function choose(t, scroll) {
     var s = bySymbol(t);
-    if (!s) { $("result").hidden = true; var nf = $("notFound"); nf.hidden = false; nf.textContent = (t ? t.toUpperCase() + " não está no universo da estratégia. " : "") + "O universo são as " + DATA.stocks.length + " ações da lista do ETL deste repositório (FIIs, ETFs e cripto ficam de fora)."; return; }
+    if (!s) { $("result").hidden = true; var nf = $("notFound"); nf.hidden = false; nf.textContent = (t ? t.toUpperCase() + " não está no universo da estratégia " + MK.name_in + ". " : "") + "O universo são as " + DATA.stocks.length + " " + MK.universe + "."; return; }
     stock = s; renderTester();
-    try { history.replaceState(null, "", "#" + s.t); } catch (e) { /* hash optional */ }
+    try { history.replaceState(null, "", "#" + MK.key + "-" + s.t); } catch (e) { /* hash optional */ }
     if (scroll) $("tester").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -392,45 +409,102 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
   /* ------------------------------------------------ strategy panel */
   function renderStrategy() {
     var r = DATA.rules, ol = clear($("rules"));
-    [["Orçamento", "0% de ações se a Selic subiu mais de 0,25 p.p. em 6 meses; 50% se não subiu mas o Ibovespa está abaixo da média de 200 dias; 100% se ambos favoráveis."],
-     ["Universo", "ações da lista do ETL com mediana negociada ≥ R$ 2 milhões/dia."],
-     ["Entrada", "fechamento acima da média de 200 dias, média de 50 acima da de 200, retorno de 6 meses acima do CDI, score ≥ " + num(r.score_min, 1) + " e fechamento acima da máxima dos 20 pregões anteriores. Compra na abertura seguinte."],
+    [["Orçamento", "0% de ações se os juros (" + MK.policy_name + ") subiram mais de 0,25 p.p. em 6 meses; 50% se não subiram mas o " + MK.index_name + " está abaixo da média de 200 dias; 100% se ambos favoráveis."],
+     ["Universo", MK.universe + ", com mediana negociada ≥ " + millions(MK.min_traded_value) + "/dia."],
+     ["Entrada", "fechamento acima da média de 200 dias, média de 50 acima da de 200, retorno de 6 meses acima do caixa, score ≥ " + num(r.score_min, 1) + " e fechamento acima da máxima dos 20 pregões anteriores. Compra na abertura seguinte."],
      ["Tamanho", "stop a 3 ATR(20), entre 4% e 15%; o peso faz o stop custar " + pct(r.risk_per_trade, 0) + " da carteira, até " + pct(r.max_weight, 0) + ". Máximo de " + r.max_positions + " posições e " + r.sector_cap + " por setor."],
      ["Saída", "fechamento abaixo da média de 200 dias, score negativo, stop atingido ou orçamento menor. Posição acima de " + pct(r.drift_cap, 0) + " volta a " + pct(r.max_weight, 0) + ". Sem alvo de lucro."],
-     ["Caixa", "o que não está em ações rende CDI (com 15% de IR)."]].forEach(function (x) { var li = el("li"); li.appendChild(el("b", "", x[0] + ": ")); li.appendChild(document.createTextNode(x[1])); ol.appendChild(li); });
-    var NAMES = { design: "Desenho 2006–2019", validation: "Validação 2020–2022", test: "Teste 2023–2026", unseen: "Nunca vistos 2020–2026", full: "Tudo 2006–2026" };
+     ["Caixa", "o que não está em ações " + MK.cash + "."],
+     ["Custos", MK.costs + "."],
+     ["Impostos", MK.tax + "."]].forEach(function (x) { var li = el("li"); li.appendChild(el("b", "", x[0] + ": ")); li.appendChild(document.createTextNode(x[1])); ol.appendChild(li); });
+    $("afterLabel").textContent = MK.after;
     var tb = clear($("periods")), hd = tb.createTHead().insertRow();
-    ["Período", "Estratégia", "CDI líq.", "Ibovespa", "Pior queda", "Pior queda Ibov."].forEach(function (h) { hd.appendChild(el("th", "", h)); });
+    ["Período", "Estratégia", "Sem filtro de regime", MK.rate_name + " líquido", MK.index_name, "Pior queda da estratégia", "Pior queda do " + MK.index_name].forEach(function (h) { hd.appendChild(el("th", "", h)); });
     var body = tb.createTBody();
     DATA.periods.forEach(function (p) {
-      var row = body.insertRow(), key = p.name.split(" ")[0]; row.insertCell().textContent = NAMES[key] || p.name;
-      [p.strategy, p.cdi_net, p.ibov].forEach(function (v) { row.insertCell().textContent = spct(v); });
-      row.insertCell().textContent = pct(p.strategy_dd, 0); row.insertCell().textContent = pct(p.ibov_dd, 0);
-      if (key === "unseen") row.style.fontWeight = "600";
+      var row = body.insertRow(); row.insertCell().textContent = periodName(p);
+      [p.strategy, p.no_regime, p.cash_net, p.index].forEach(function (v) { row.insertCell().textContent = spct(v); });
+      row.insertCell().textContent = pct(p.strategy_dd, 0); row.insertCell().textContent = pct(p.index_dd, 0);
+      if (p.name === MK.headline) row.style.fontWeight = "600";
     });
+    var h = headlinePeriod();
+    $("periodsNote").textContent = (h ? periodSentence(h) + " " : "") + "“Sem filtro de regime” é a mesma estratégia sempre com orçamento de 100%: mostra o que o filtro fez, não é uma regra alternativa. " +
+      MK.index_note + " " + MK.note + " Não é recomendação de investimento.";
+  }
+  var WORD = { design: "Desenho", history: "Histórico", validation: "Validação", test: "Teste", unseen: "Fora da amostra", full: "Tudo" };
+  function periodName(p) {
+    var key = p.name.split(" ")[0], years = year(p.from) + "–" + year(p.to);
+    var designed = DATA.periods.some(function (q) { return q.name.split(" ")[0] === "design"; });
+    return designed ? WORD[key] + " " + years : years + (key === "full" ? " (tudo)" : "");
+  }
+  function headlinePeriod() { for (var k = 0; k < DATA.periods.length; k++) if (DATA.periods[k].name === MK.headline) return DATA.periods[k]; return null; }
+  function periodSentence(p) {
+    var vs = (p.strategy > p.cash_net ? "acima" : "abaixo") + " do caixa líquido e " + (p.strategy > p.index ? "acima" : "abaixo") + " do " + MK.index_name;
+    return "Em " + year(p.from) + "–" + year(p.to) + ", a estratégia rendeu " + spct(p.strategy) + " ao ano, " + vs + " (" + MK.rate_name + " líquido " + spct(p.cash_net) + ", " + MK.index_name + " " + spct(p.index) +
+      "), com pior queda de " + pct(p.strategy_dd, 0) + " contra " + pct(p.index_dd, 0) + " do índice.";
   }
 
-  /* ------------------------------------------------ boot */
-  function setup() {
-    $("title").textContent = "Estratégia B3: recomendações para o pregão após " + fmtDate(DATA.date);
+  /* ------------------------------------------------ market switch and boot */
+  function renderMarket(t) {
+    stock = null; showAllWatch = false;
+    $("title").textContent = "Estratégia " + MK.exchange + ": recomendações para o pregão após " + fmtDate(DATA.date);
+    $("lede").textContent = "O dinheiro fica em caixa (" + MK.rate_name + ") por padrão. Ações só entram quando o regime de juros é favorável e uma ação líquida, em tendência forte de alta, rompe a máxima de 20 dias. Cada posição arrisca cerca de 1% do patrimônio e sai quando a tendência quebra. As ordens valem para a abertura do próximo pregão.";
+    var h = headlinePeriod(), hl = $("headline");
+    hl.hidden = !h; if (h) hl.textContent = MK.name + ". " + periodSentence(h) + " " + MK.note;
+    $("cur").textContent = MK.money.replace("{}", "").trim();
+    $("capital").value = CAP[MK.key] || MK.default_capital;
+    $("ordersNote").textContent = "Carteira de referência: a que segue as regras desde " + year(MK.history_start) + ", com valores escalados ao capital digitado. Quem começa agora parte só de caixa e entra apenas nos próximos sinais de COMPRA. Quantidades arredondadas para baixo; preços são do último fechamento, a ordem executa na abertura.";
+    $("since").textContent = year(MK.history_start);
     $("testDate").textContent = fmtDate(DATA.date);
-    var dl = $("tickers"); DATA.stocks.slice().sort(function (a, b) { return a.t < b.t ? -1 : 1; }).forEach(function (s) { var o = el("option"); o.value = s.t; dl.appendChild(o); });
-    var quick = clear($("quick")), seen = {};
-    DATA.orders.forEach(function (o) { if (seen[o.t]) return; seen[o.t] = 1; var b = el("button", "", o.t); b.type = "button"; b.addEventListener("click", function () { choose(o.t); }); quick.appendChild(b); });
+    $("ticker").placeholder = "ex.: " + MK.example; $("ticker").value = "";
+    var dl = clear($("tickers")); DATA.stocks.slice().sort(function (a, b) { return a.t < b.t ? -1 : 1; }).forEach(function (s) { var o = el("option"); o.value = s.t; dl.appendChild(o); });
+    var quick = clear($("quick")), seen = {}, n = 0;
+    DATA.orders.forEach(function (o) { if (seen[o.t] || n >= 14) return; seen[o.t] = 1; n++; var b = el("button", "", o.t); b.type = "button"; b.addEventListener("click", function () { choose(o.t); }); quick.appendChild(b); });
+    renderRegime(); renderOrders(); renderStrategy();
+    Array.prototype.forEach.call($("markets").children, function (b) { b.setAttribute("aria-pressed", String(b.dataset.key === MK.key)); });
+    $("status").hidden = true; $("app").hidden = false;
+    choose(bySymbol(t) ? t : (DATA.orders.length ? DATA.orders[0].t : DATA.stocks[0].t));
+  }
+  function parseHash() {
+    var h = decodeURIComponent(location.hash.slice(1)), m = /^([a-z]+)-(.+)$/.exec(h);
+    if (m && MARKETS.some(function (x) { return x.key === m[1]; })) return { key: m[1], t: m[2] };
+    return { key: h ? "br" : null, t: h };              // links from before the switch: #PETR4 is Brazil
+  }
+  function load(key, t) {
+    if (!MARKETS.some(function (x) { return x.key === key; })) key = MARKETS[0].key;
+    wanted = key;
+    if (DATA) CAP[MK.key] = $("capital").value;
+    if (CACHE[key]) { DATA = CACHE[key]; MK = DATA.market; renderMarket(t); return; }
+    var name = MARKETS.filter(function (x) { return x.key === key; })[0].name;
+    $("status").textContent = "Carregando dados de " + name + "…"; $("status").hidden = false; $("app").hidden = true;
+    fetch("data_" + key + ".json").then(function (r) { if (!r.ok) throw new Error("data_" + key + ".json respondeu " + r.status); return r.json(); })
+      .then(function (d) { CACHE[key] = d; if (wanted !== key) return; DATA = d; MK = d.market; renderMarket(t); })
+      .catch(function (e) { if (wanted === key) $("status").textContent = "Não foi possível carregar os dados de " + name + " (" + e.message + "). Recarregue a página; se persistir, gere de novo com: python -m active_rr.dashboard"; });
+  }
+  function boot(list) {
+    MARKETS = list;
+    var seg = clear($("markets"));
+    list.forEach(function (m) {
+      var b = el("button"); b.type = "button"; b.dataset.key = m.key; b.setAttribute("aria-pressed", "false");
+      b.appendChild(document.createTextNode(m.name)); b.appendChild(el("span", "", m.exchange));
+      b.addEventListener("click", function () { if (!MK || MK.key !== m.key) load(m.key, null); });
+      seg.appendChild(b);
+    });
     $("ticker").addEventListener("change", function () { choose($("ticker").value); });
     $("ticker").addEventListener("keydown", function (ev) { if (ev.key === "Enter") choose($("ticker").value); });
-    $("capital").addEventListener("input", function () { renderOrders(); if (stock) renderTester(); });
-    renderRegime(); renderOrders(); renderStrategy();
-    $("status").hidden = true; $("app").hidden = false;
-    var h = decodeURIComponent(location.hash.slice(1));
-    choose(bySymbol(h) ? h : (DATA.orders.length ? DATA.orders[0].t : DATA.stocks[0].t));
-    window.addEventListener("hashchange", function () { var t = decodeURIComponent(location.hash.slice(1)); if (bySymbol(t) && (!stock || stock.t !== t)) choose(t); });
+    $("moreWatch").addEventListener("click", function () { showAllWatch = !showAllWatch; renderOrders(); });
+    $("capital").addEventListener("input", function () { CAP[MK.key] = $("capital").value; renderOrders(); if (stock) renderTester(); });
+    window.addEventListener("hashchange", function () {
+      var h = parseHash(); if (!h.t) return;
+      if (h.key !== MK.key) load(h.key, h.t); else if (bySymbol(h.t) && (!stock || stock.t !== bySymbol(h.t).t)) choose(h.t);
+    });
     window.addEventListener("resize", drawCharts);
     if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawCharts);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawCharts);
+    var h = parseHash(); load(h.key || list[0].key, h.t);
   }
-  fetch("data.json").then(function (r) { if (!r.ok) throw new Error("data.json respondeu " + r.status); return r.json(); })
-    .then(function (d) { DATA = d; setup(); })
+  fetch("markets.json").then(function (r) { if (!r.ok) throw new Error("markets.json respondeu " + r.status); return r.json(); })
+    .then(boot)
     .catch(function (e) { $("status").textContent = "Não foi possível carregar os dados (" + e.message + "). Recarregue a página; se persistir, gere de novo com: python -m active_rr.dashboard"; });
 })();
 </script>

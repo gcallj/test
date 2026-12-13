@@ -1,7 +1,8 @@
 # Próximos passos
 
 Duas frentes: melhorar a estratégia no Brasil sem cair em overfitting, e testar as
-mesmas regras na bolsa sueca. A regra que vale para as duas: **toda mudança é
+mesmas regras na bolsa sueca (feito em dez/2026: não se transferiram; ver abaixo).
+A regra que vale para as duas: **toda mudança é
 decidida só com dados de desenho (2006–2019) e olhada uma única vez fora da
 amostra**. Cada nova variante testada no período 2020–2026 gasta um pouco da
 honestidade desse período.
@@ -98,83 +99,63 @@ backtest do mesmo período e medir o slippage real da abertura.
 
 O valor de testar na Suécia: as regras foram congeladas no Brasil, então rodá-las
 sem ajuste num mercado diferente é um **teste fora da amostra de verdade**, com
-outros ciclos de juros. Isso responde melhor do que qualquer ajuste local se a
-família de regras tem algo de geral.
+outros ciclos de juros.
 
-### Passo 1: separar o que é do mercado do que é da estratégia
+### Feito: as regras congeladas rodaram uma vez (dez/2026)
 
-Hoje o código assume o Brasil em vários lugares. O trabalho é criar uma
-configuração de mercado (`market.py`) e passar essa configuração adiante:
+`market.py` separa o que é do mercado do que é da estratégia; `--market se` vale
+para todos os comandos e o painel do dia tem a troca Brasil/Suécia. O que mudou
+foram só as unidades, fixadas antes da primeira rodada:
 
-| Item | Brasil (hoje) | Suécia |
+| Item | Brasil | Suécia |
 |---|---|---|
-| Tickers | `stock_etl.py`, sufixo `.SA` | Large e Mid Cap da Nasdaq Stockholm, sufixo `.ST` (ex.: `VOLV-B.ST`, `ERIC-B.ST`) |
-| Índice do regime | Ibovespa `^BVSP` | OMX Stockholm 30 `^OMX` ou OMX Stockholm PI `^OMXSPI` |
-| Juros e caixa | CDI (FRED `IRSTCI01BRM156N`) | Riksbank/STIBOR (FRED `IRSTCI01SEM156N`, mesma família de série) |
-| Moeda | BRL | SEK |
-| Liquidez mínima | R$ 2 milhões/dia | a definir em SEK, pelo mesmo percentil do universo (ex.: ~15–25 milhões SEK/dia) |
-| Setores | `ticker_metadata.SECTOR_MAP` | mapa novo (GICS ou setores da Nasdaq Nordic) |
-| Custos | R$ 7 + 0,065% + slippage | corretagem de Avanza/Nordnet (por exemplo 0,069% com mínimo), sem imposto de selo; slippage a medir |
-| Imposto | 15% sobre ganho líquido mensal | ver abaixo |
+| Ações | 79 de `stock_etl.py`, sufixo `.SA` | 116 Large e Mid Cap, uma classe por empresa, sufixo `.ST` |
+| Índice do regime | Ibovespa `^BVSP` | OMXS30 `^OMX` (Yahoo só tem desde 20/11/2008; `^OMXSPI` só desde 2013) |
+| Juros e caixa | CDI (FRED `IRSTCI01BRM156N`) | STIBOR 3 meses (FRED `IR3TIB01SEM156N`; a série `IRSTCI01SEM156N` acaba em 2020), caixa com piso de 0% |
+| Liquidez mínima | R$ 2 milhões/dia | 5 milhões de SEK/dia |
+| Custos | R$ 7 + 0,0325% por ordem, slippage 0,10% | corretagem da Avanza (a classe mais barata em cada ordem), slippage 0,10% |
+| Imposto | 15% sobre ganho líquido mensal | conta ISK: imposto anual sobre o saldo médio, com isenção de 150 mil SEK em 2025 e 300 mil a partir de 2026 |
 
-`universe.py`, `data.py` (sufixo, índice, câmbio, série de juros), `backtest.Costs`
-e `report.py` (nomes dos benchmarks) são os arquivos a mudar. `strategy.py` e as
-regras não mudam.
+Resultado com 100 mil SEK, já com corretagem, slippage e imposto da ISK (detalhes
+no [README](README.md#sweden-the-frozen-rules-on-another-market)):
 
-### Passo 2: o imposto sueco muda a conta
+| Período | Estratégia | Sem filtro de regime | Caixa líquido | OMXS30 (só preço) | Pior queda | Pior queda OMXS30 |
+|---|---|---|---|---|---|---|
+| 2009–2019 | 1,1% a.a. | 2,4% | −0,1% | 7,0% | −38% | −28% |
+| 2020–2026 | 4,8% | 15,8% | 1,2% | 9,3% | −20% | −32% |
+| 2009–2026 | 2,6% | 7,6% | 0,4% | 7,9% | −42% | −32% |
 
-Numa conta **ISK (investeringssparkonto)** não há imposto sobre ganhos. Paga-se
-uma taxa anual sobre o valor da conta. Em 2026 essa taxa é cerca de 1,065% ao ano
-(30% de uma receita presumida de 3,55%), e os primeiros 300.000 SEK por pessoa
-são isentos. Numa conta comum (depå) o ganho é tributado em 30%.
+**As regras não se transferiram.** O filtro de juros custou cerca de 5 pontos ao
+ano (ajudou em 2011, mas cortou o orçamento na alta de 2019 e deixou tudo em caixa
+em 2023), e mesmo sem ele a seleção de ações não bateu o OMXS30 com dividendos
+(cerca de 3 pontos ao ano a mais que o índice de preço). Junto com o Brasil, onde
+fora da amostra a estratégia empatou com o CDI líquido, isso reforça que a
+vantagem dos anos de desenho brasileiros era, em boa parte, ajuste àqueles anos.
 
-Consequências para a estratégia:
+### O que ficou em aberto na Suécia
 
-- Na ISK o giro não gera imposto. Uma estratégia ativa perde menos para o fisco
-  do que no Brasil, onde o IR custou uns 4 pontos ao ano.
-- O imposto incide também sobre o dinheiro parado em caixa, e o juro sueco é
-  baixo. Ficar em caixa custa muito mais em oportunidade do que no Brasil, onde o
-  CDI de dois dígitos é uma alternativa forte. O filtro de regime, que manda para
-  o caixa, tende a valer menos lá.
-- `backtest.Costs` precisa de um modelo de imposto anual sobre o patrimônio
-  (com a faixa isenta), além do modelo atual sobre ganhos.
-
-### Passo 3: dados
-
-- Yahoo tem as ações suecas com `.ST`. Os mesmos defeitos devem aparecer (preços
-  errados, desdobramentos sem ajuste); a limpeza de `data.py` deve funcionar, mas
-  conferir o relatório de limpeza.
-- Muitas empresas têm ações A e B. Usar só a classe mais líquida para não contar
-  a mesma empresa duas vezes.
-- Dividendos suecos costumam ser anuais e grandes, então o índice de retorno
-  total é ainda mais importante.
-- O viés de sobrevivência também existe lá: usar as composições históricas do
-  OMXS30 e da Large Cap, não só a lista de hoje.
-
-### Passo 4: protocolo do teste
-
-1. Rodar as regras **exatamente como estão**, trocando só as unidades (liquidez
-   em SEK, custos, imposto, série de juros). Uma única rodada, resultado
-   registrado no README, seja qual for.
-2. Comparar com: caixa (juros suecos), OMXS30, a cesta do mesmo universo comprada
-   por igual e a mesma estratégia **sem** o filtro de regime.
-3. Só depois disso, se fizer sentido, ajustar algo para a Suécia, usando um
-   período de desenho sueco separado e guardando os anos mais recentes para um
-   teste final.
-
-### Passo 5: se a Suécia for operada a partir do Brasil
-
-O resultado em reais inclui o câmbio SEK/BRL, que pode dominar o retorno. Medir
-em SEK (a estratégia) e em BRL (o investidor) separadamente. Para quem mora na
-Suécia, medir só em SEK.
+1. **Não escolher regras novas com 2020–2026.** Os números sem filtro de regime
+   já foram vistos; uma variante sueca escolhida agora não tem mais período limpo
+   para ser testada. Se houver uma versão sueca, ela deve ser escolhida só com
+   2009–2019 e acompanhada em tempo real (paper trading) daqui para a frente.
+2. **Índice com dividendos.** O OMXS30 GI (ou o SIXRX) dá a comparação justa; o
+   Yahoo não tem a série. Fontes: Nasdaq Nordic (download manual) ou a SIX.
+3. **Viés de sobrevivência.** A lista é a Large e Mid Cap de hoje. As composições
+   históricas do OMXS30 (Nasdaq Nordic publica as revisões semestrais) tirariam o
+   viés da cesta de comparação e da própria estratégia.
+4. **Spin-offs.** O Yahoo não ajusta cisões (Autoliv/Veoneer em 2018 aparece como
+   queda de 27% num dia). Uma lista de eventos corporativos com o valor
+   distribuído, aplicada como dividendo, corrige isso nos dois mercados.
+5. **Resultado em reais.** Para quem investe a partir do Brasil, medir também em
+   BRL, com o câmbio SEK/BRL (`SEK=X` e `BRL=X` já estão no cache).
 
 ## Ordem sugerida
 
 | Ordem | Passo | Por quê |
 |---|---|---|
 | 1 | Paper trading no Brasil (7) | barato, e o tempo corre a favor |
-| 2 | Suécia com regras congeladas (passos 1–4) | o melhor teste disponível de que as regras são gerais |
-| 3 | Viés de sobrevivência no Brasil (1) | diz se a vantagem no desenho é real |
-| 4 | Juros diários e regime (2, 3) | onde a estratégia falhou fora da amostra |
-| 5 | Caixa e imposto (4, 5) | ganho quase certo, pouco risco de overfitting |
-| 6 | Fundamentos (6) | maior esforço e maior risco de ilusão |
+| ~~2~~ | ~~Suécia com regras congeladas~~ | feito: as regras não se transferiram (acima) |
+| 2 | Viés de sobrevivência no Brasil (1) | diz se a vantagem no desenho é real; mais urgente depois do resultado sueco |
+| 3 | Juros diários e regime (2, 3) | o filtro de regime falhou fora da amostra nos dois mercados |
+| 4 | Caixa e imposto (4, 5) | ganho quase certo, pouco risco de overfitting |
+| 5 | Fundamentos (6) | maior esforço e maior risco de ilusão |

@@ -3,6 +3,7 @@
     python -m active_rr.signals --capital 100000            # reference book (running since 2006)
     python -m active_rr.signals --start 2026-01-02          # the book of someone who started on that day
     python -m active_rr.signals --refresh                   # download fresh prices first
+    python -m active_rr.signals --market se                 # Nasdaq Stockholm (amounts in SEK)
 
 The book is path dependent (which names are held depends on when one started),
 so ``--start`` should be the day the user began following the rules. Orders are
@@ -19,10 +20,11 @@ import numpy as np
 import pandas as pd
 
 from . import backtest as B
+from . import market as M
 from . import strategy as S
 from . import universe as U
 from .data import Panel, load_panel, refresh_cache
-from .report import HISTORY_START, OUTPUT_DIR
+from .report import HISTORY_START, OUTPUT_DIR  # noqa: F401  (HISTORY_START kept for callers)
 
 COLUMNS = ["date", "ticker", "signal", "entrada", "stop", "stop_pct", "peso_pct", "valor", "qtd",
            "score", "rank", "setor", "motivo"]
@@ -35,7 +37,8 @@ def regime_state(cache: S.FactorCache, params: S.Params) -> dict:
     return {
         "date": str(mf.index[-1].date()),
         "budget": float(S.regime_exposure(mf, params).iloc[-1]),
-        "components": [{"name": n, "on": bool(tab[n]), "rule": S.REGIME_COMPONENTS[n][0],
+        "components": [{"name": n, "on": bool(tab[n]),
+                        "rule": S.REGIME_COMPONENTS[n][0].replace("Ibovespa", M.current().index_name),
                         "required": n in params.regime_required} for n in params.regime],
         "ibov_vs_sma200_pct": float(last["ibov_vs_sma200"] * 100.0),
         "cdi_annual_pct": float(last["cdi_annual"] * 100.0),
@@ -43,9 +46,17 @@ def regime_state(cache: S.FactorCache, params: S.Params) -> dict:
     }
 
 
-def daily_view(panel: Panel | None = None, params: S.Params = S.Params(), rules: B.PortfolioRules = B.PortfolioRules(),
-               costs: B.Costs = B.Costs(), start: str = HISTORY_START) -> dict:
-    """Everything a person needs after today's close to place tomorrow's orders."""
+def daily_view(panel: Panel | None = None, params: S.Params | None = None,
+               rules: B.PortfolioRules = B.PortfolioRules(), costs: B.Costs | None = None,
+               start: str | None = None) -> dict:
+    """Everything a person needs after today's close to place tomorrow's orders.
+
+    Anything left as None comes from the active market (``market.current()``).
+    """
+    m = M.current()
+    params = params or m.params()
+    costs = costs or m.costs()
+    start = start or m.history_start
     panel = panel or load_panel()
     cache = S.FactorCache(panel)
     signals = S.build_signals(cache, params)
@@ -114,14 +125,15 @@ def daily_view(panel: Panel | None = None, params: S.Params = S.Params(), rules:
 
 def format_view(view: dict, capital: float) -> str:
     rg = view["regime"]
+    m = M.current()
     lines = [f"Active return/risk strategy - close of {view['date']}", ""]
     lines.append(f"Regime budget for stocks: {rg['budget']:.0%}")
     for c in rg["components"]:
         lines.append(f"  [{'x' if c['on'] else ' '}] {c['rule']}" + ("  (required)" if c["required"] else ""))
-    lines.append(f"  CDI {rg['cdi_annual_pct']:.2f}% a year, {rg['cdi_change_6m_pp']:+.2f} pp in six months; "
-                 f"Ibovespa {rg['ibov_vs_sma200_pct']:+.1f}% vs its 200-day average")
-    lines.append(f"Book: {view['invested']:.0%} invested, {1 - view['invested']:.0%} in cash earning CDI "
-                 f"(values scaled to R$ {capital:,.0f})")
+    lines.append(f"  {m.rate_name} {rg['cdi_annual_pct']:.2f}% a year, {rg['cdi_change_6m_pp']:+.2f} pp in six months; "
+                 f"{m.index_name} {rg['ibov_vs_sma200_pct']:+.1f}% vs its 200-day average")
+    lines.append(f"Book: {view['invested']:.0%} invested, {1 - view['invested']:.0%} in cash earning {m.rate_name} "
+                 f"(values scaled to {m.fmt_money(capital)})")
     lines.append("")
     t = view["table"].copy()
     if len(t):
@@ -137,20 +149,25 @@ def format_view(view: dict, capital: float) -> str:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Regime, orders for the next session and watch-list.")
-    ap.add_argument("--capital", type=float, default=100_000.0, help="size the orders for this portfolio value (BRL)")
-    ap.add_argument("--start", default=HISTORY_START, help="day the book started following the rules")
+    ap.add_argument("--market", default="br", choices=sorted(M.MARKETS), help="br = B3, se = Nasdaq Stockholm")
+    ap.add_argument("--capital", type=float, default=100_000.0,
+                    help="size the orders for this portfolio value (local money: BRL or SEK)")
+    ap.add_argument("--start", default=None, help="day the book started following the rules")
     ap.add_argument("--refresh", action="store_true", help="download fresh prices before computing")
     args = ap.parse_args(argv)
+    m = M.use(args.market)
     if args.refresh:
         refresh_cache()
     view = daily_view(start=args.start)
+    print(f"{m.name} ({m.exchange}), {m.currency}")
     print(format_view(view, args.capital))
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir = OUTPUT_DIR if m.key == "br" else OUTPUT_DIR / m.key
+    out_dir.mkdir(parents=True, exist_ok=True)
     scale = args.capital / view["equity"]
     table = view["table"].copy()
     table["valor"] = table["valor"] * scale
     table["qtd"] = np.floor(table["valor"] / table["entrada"])
-    csv_path, json_path = OUTPUT_DIR / "signals_latest.csv", OUTPUT_DIR / "signals_latest.json"
+    csv_path, json_path = out_dir / "signals_latest.csv", out_dir / "signals_latest.json"
     table.to_csv(csv_path, index=False)
     json_path.write_text(json.dumps({"date": view["date"], "regime": view["regime"], "invested": view["invested"],
                                      "orders": json.loads(table.to_json(orient="records"))}, indent=1))

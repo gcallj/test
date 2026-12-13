@@ -25,6 +25,8 @@ if str(ROOT) not in sys.path:
 from active_rr import backtest as B          # noqa: E402
 from active_rr import data as D              # noqa: E402
 from active_rr import factors as F           # noqa: E402
+from active_rr import market as M            # noqa: E402
+from active_rr import report as R            # noqa: E402
 from active_rr import simulator as SIM       # noqa: E402
 from active_rr import strategy as S          # noqa: E402
 from active_rr import universe as U          # noqa: E402
@@ -369,6 +371,95 @@ def test_simulator_page_engine_matches_the_python_backtest():
         assert row["max_rel_diff"] < SIM.PARITY_TOLERANCE, row                             # every day's portfolio value
         assert row["positions_python"] == row["positions_page"], row
     assert rows[0]["positions_python"] >= 10                                               # the comparison is not vacuous
+
+
+# --------------------------------------------------------------------------- markets (Sweden)
+def test_brazil_stays_the_default_market_with_the_original_costs():
+    assert M.current().key == "br" and U.IBOV == "^BVSP" and U.USDBRL == "BRL=X"
+    assert M.BRAZIL.costs() == B.Costs() and M.BRAZIL.params() == S.Params()
+    assert R.PERIODS == M.BRAZIL.periods and R.HISTORY_START == "2006-01-02"
+
+
+def test_market_switch_changes_universe_index_and_cache_and_switches_back():
+    with M.using("se") as m:
+        assert m.name == "Suécia" and U.IBOV == "^OMX" and U.USDBRL == "SEK=X"
+        tickers = U.tradable_tickers()
+        assert len(tickers) > 100 and all(t.endswith(".ST") for t in tickers)
+        assert U.macro_tickers() == ["^OMX", "SEK=X", "^VIX", "^GSPC"]
+        assert U.asset_class("VOLV-B.ST") == "equity" and U.sector("VOLV-B.ST") == "industrials"
+        assert U.sector("ERIC-B.ST") == "tech"
+        assert D.cache_dir() == D.CACHE_DIR / "se"
+        assert m.params().min_traded_value == 5e6 and m.costs().courtage
+    assert M.current().key == "br" and U.IBOV == "^BVSP" and D.cache_dir() == D.CACHE_DIR
+    assert any(t.endswith(".SA") for t in U.tradable_tickers())
+
+
+def test_courtage_charges_the_cheapest_broker_class():
+    costs = B.Costs(brokerage=0.0, fee_rate=0.0, slippage=0.0, courtage=M.AVANZA_COURTAGE)
+    assert costs.order_fee(10_000.0) == approx(25.0)          # 0.25%, above the 1 kr minimum
+    assert costs.order_fee(100_000.0) == approx(69.0)         # the 0.069% class is at its 69 kr minimum
+    assert costs.order_fee(1_000_000.0) == approx(99.0)       # flat 99 kr is cheapest for big orders
+    assert B.Costs().order_fee(10_000.0) == approx(10_000.0 * 0.000325 + 7.0)   # Brazil unchanged
+    assert costs.scaled(2.0).order_fee(10_000.0) == approx(50.0)
+
+
+def test_courtage_is_paid_on_entry_and_exit_and_the_order_fits_the_budget():
+    close = flat_prices(n=20)
+    costs = B.Costs(brokerage=0.0, fee_rate=0.0, slippage=0.0, tax=dict(B.NO_TAX), cash_tax=0.0,
+                    courtage=M.AVANZA_COURTAGE)
+    sig = make_signals(close, {(2, TICKERS[0]): 1.0}, stop=0.10, exits={(10, TICKERS[0]): True})
+    res = B.run_backtest(make_panel(close), sig, RULES, costs)
+    trip = res.trades.iloc[0]
+    budget = 0.10 * 100_000.0                                   # 1% risk / 10% stop = 10% weight
+    assert trip["cost_basis"] <= budget + 1e-9
+    gross = (budget - 25.0)                                     # the fee on the whole budget leaves room for it
+    assert trip["cost_basis"] == approx(gross + costs.order_fee(gross))
+    assert res.equity.iloc[-1] == approx(100_000.0 - costs.order_fee(gross) - costs.order_fee(gross))
+
+
+def test_isk_wealth_tax_is_paid_once_a_year_on_the_average_value_above_the_tax_free_amount():
+    close = pd.DataFrame(10.0, index=pd.bdate_range("2025-01-01", "2026-12-31"), columns=TICKERS)
+    costs = B.Costs(brokerage=0.0, fee_rate=0.0, slippage=0.0, tax=dict(B.NO_TAX), cash_tax=0.0,
+                    wealth_tax={2025: 0.01, 2026: 0.01}, wealth_tax_exempt={2025: 0.0, 2026: 300_000.0})
+    rules = B.PortfolioRules(initial_capital=1_000_000.0)
+    res = B.run_backtest(make_panel(close), make_signals(close, {}), rules, costs)
+    days_2025 = (close.loc["2025"].index[-1] - close.index[0]).days / 365.0     # the first bar opens the account
+    tax_2025 = 1_000_000.0 * days_2025 * 0.01
+    after = 1_000_000.0 - tax_2025
+    days_2026 = (close.index[-1] - close.loc["2025"].index[-1]).days / 365.0
+    tax_2026 = (after * days_2026 - 300_000.0) * 0.01
+    assert list(res.taxes.index) == [close.loc["2025"].index[-1], close.index[-1]]
+    assert res.taxes.iloc[0] == approx(tax_2025) and res.taxes.iloc[1] == approx(tax_2026)
+    assert res.equity.iloc[-1] == approx(after - tax_2026)
+
+
+def test_cash_benchmark_under_isk_matches_a_cash_only_backtest():
+    close = pd.DataFrame(10.0, index=pd.bdate_range("2024-06-03", "2026-12-31"), columns=TICKERS)
+    panel = make_panel(close, cdi_annual=0.03)
+    costs = B.Costs(brokerage=0.0, fee_rate=0.0, slippage=0.0, tax=dict(B.NO_TAX), cash_tax=0.0,
+                    wealth_tax=dict(M.ISK_TAX), wealth_tax_exempt=dict(M.ISK_EXEMPT))
+    res = B.run_backtest(panel, make_signals(close, {}), B.PortfolioRules(initial_capital=400_000.0), costs)
+    bench = R.cash_net_returns(panel, costs, capital=400_000.0)
+    assert 400_000.0 * float((1.0 + bench).prod()) == approx(res.equity.iloc[-1], rel=1e-12)
+    assert len(res.taxes) == 3 and res.taxes.min() > 0                # 2024, 2025 and the part of 2026
+    assert float(R.cash_net_returns(panel, B.Costs()).iloc[5]) == approx(panel.cdi_daily.iloc[5] * 0.85)
+
+
+def test_swedish_calendar_skips_days_most_shares_did_not_trade_and_cash_never_earns_below_zero():
+    names = ["VOLV-B.ST", "ERIC-B.ST", "ABB.ST", "SEB-A.ST"]
+    idx = pd.bdate_range("2019-01-01", periods=400)
+    holiday = idx[350]
+    close = pd.DataFrame(100.0, index=idx, columns=names) * np.linspace(1.0, 1.2, len(idx))[:, None]
+    close.loc[holiday, names[1:]] = np.nan                  # a stale print from one share on a market holiday
+    volume = pd.DataFrame(1e5, index=idx, columns=names).where(close.notna())
+    raw = {"Close": close, "Open": close, "High": close, "Low": close, "Volume": volume}
+    rate = pd.Series(-0.5, index=pd.date_range("2019-01-01", periods=20, freq="MS"))   # STIBOR below zero
+    with M.using("se"):
+        panel = D.build_panel(raw, rate, start="2019-01-01", min_history=300)
+    assert holiday not in panel.dates and len(panel.dates) == len(idx) - 1
+    assert (panel.cdi_daily == 0.0).all()                   # idle cash in a Swedish account earns 0%, not less
+    assert (panel.cdi_annual < 0).all()                     # the regime still sees the market rate
+    assert sorted(panel.tickers) == sorted(names)
 
 
 # --------------------------------------------------------------------------- unittest discovery

@@ -12,6 +12,10 @@ fii      B3 real-estate funds (taxed at 20%, no exemption)
 etf      B3-listed ETFs/BDRs of foreign assets (IVVB11, XPBR31)
 crypto   Yahoo ``*-USD`` pairs, converted to BRL with ``BRL=X``
 macro    indices / FX / commodities: never traded, only used as context
+
+Other markets (see ``market.py``): with ``market.use("se")`` the tradable list
+is Nasdaq Stockholm (``market.SE_STOCKS``, all ``equity``), and ``IBOV`` /
+``USDBRL`` point to that market's index and USD exchange rate.
 """
 
 from __future__ import annotations
@@ -44,9 +48,15 @@ RENAMED = {
     "BCFF11.SA": "BTHF11.SA", # FoF merged into BTG Pactual hedge FII
 }
 
+# Index and USD exchange rate of the active market (``market.use`` rewrites them).
 IBOV = "^BVSP"
 USDBRL = "BRL=X"
 VIX = "^VIX"
+
+
+def _market():
+    from . import market
+    return market.current()
 
 
 @lru_cache(maxsize=1)
@@ -72,6 +82,9 @@ def _dedupe(seq):
 
 def macro_tickers() -> list[str]:
     """Context series (never traded): indices, rates, FX, commodities, macro ETFs."""
+    m = _market()
+    if m.key != "br":
+        return [m.index, m.fx, VIX, "^GSPC"]
     lists = _etl_lists()
     macro = list(lists["global_indices"])
     macro += [t for t in lists["currency_commodity_tickers"] if not t.endswith("-USD")]
@@ -83,7 +96,11 @@ def crypto_tickers() -> list[str]:
 
 
 def tradable_tickers() -> list[str]:
-    """Everything the strategy may buy: B3 equities, FIIs, ETFs and crypto."""
+    """Everything the strategy may buy: B3 equities, FIIs, ETFs and crypto (Brazil), or the market's shares."""
+    m = _market()
+    if m.key != "br":
+        from .market import SE_STOCKS
+        return list(SE_STOCKS)
     lists = _etl_lists()
     b3 = list(lists["ibovespa_tickers"]) + list(lists["fii_tickers"])
     # Add the successor code of renamed tickers so history is not lost.
@@ -100,6 +117,8 @@ def asset_class(ticker: str) -> str:
     lists = _etl_lists()
     if t.endswith("-USD"):
         return "crypto"
+    if t.endswith(".ST"):
+        return "equity"
     if t in ETF_TICKERS:
         return "etf"
     if t in lists["fii_tickers"] or t in ("BTHF11.SA",):
@@ -114,6 +133,9 @@ def sector(ticker: str) -> str:
     cls = asset_class(ticker)
     if cls != "equity":
         return cls
+    if ticker.strip().upper().endswith(".ST"):
+        from .market import SE_STOCKS
+        return SE_STOCKS.get(ticker.strip().upper(), "other_equity")
     try:
         from ticker_metadata import SECTOR_MAP  # repo-level module
     except Exception:  # pragma: no cover - defensive

@@ -32,7 +32,7 @@ import pandas as pd
 
 from . import universe as U
 
-CACHE_DIR = Path(__file__).resolve().parent / "cache"
+CACHE_DIR = Path(__file__).resolve().parent / "cache"     # Brazil; other markets use a subfolder
 START_DATE = "2000-01-01"
 FRED_CDI_SERIES = "IRSTCI01BRM156N"
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series}"
@@ -98,11 +98,19 @@ def download_raw(tickers: list[str] | None = None, start: str = START_DATE,
     return out
 
 
-def download_cdi() -> pd.Series:
-    """Monthly overnight rate (% p.a.) from FRED as a Series indexed by month start."""
-    import requests
+def cache_dir() -> Path:
+    """Cache folder of the active market."""
+    from . import market
+    sub = market.current().cache_subdir
+    return CACHE_DIR / sub if sub else CACHE_DIR
 
-    resp = requests.get(FRED_URL.format(series=FRED_CDI_SERIES), timeout=60)
+
+def download_cdi() -> pd.Series:
+    """Monthly cash rate (% p.a.) of the active market from FRED, indexed by month start."""
+    import requests
+    from . import market
+
+    resp = requests.get(FRED_URL.format(series=market.current().rate_series), timeout=60)
     resp.raise_for_status()
     df = pd.read_csv(io.StringIO(resp.text))
     df.columns = ["date", "rate"]
@@ -112,22 +120,23 @@ def download_cdi() -> pd.Series:
 
 
 def refresh_cache(start: str = START_DATE, verbose: bool = True) -> None:
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_dir().mkdir(parents=True, exist_ok=True)
     raw = download_raw(start=start, verbose=verbose)
     for field, frame in raw.items():
-        frame.to_parquet(CACHE_DIR / f"raw_{field.replace(' ', '_').lower()}.parquet")
+        frame.to_parquet(cache_dir() / f"raw_{field.replace(' ', '_').lower()}.parquet")
     cdi = download_cdi()
-    cdi.to_frame().to_parquet(CACHE_DIR / "cdi_monthly.parquet")
+    cdi.to_frame().to_parquet(cache_dir() / "cdi_monthly.parquet")
     if verbose:
+        from . import market
         close = raw["Close"]
         print(f"[data] cached {close.shape[1]} tickers, {close.index.min().date()} -> {close.index.max().date()}")
-        print(f"[data] CDI {cdi.index.min().date()} -> {cdi.index.max().date()} (last {cdi.iloc[-1]:.2f}% p.a.)")
+        print(f"[data] {market.current().rate_name} {cdi.index.min().date()} -> {cdi.index.max().date()} (last {cdi.iloc[-1]:.2f}% p.a.)")
 
 
 def _load_raw(field: str) -> pd.DataFrame:
-    path = CACHE_DIR / f"raw_{field.replace(' ', '_').lower()}.parquet"
+    path = cache_dir() / f"raw_{field.replace(' ', '_').lower()}.parquet"
     if not path.exists():
-        raise FileNotFoundError(f"{path} missing: run `python -m active_rr.data` first")
+        raise FileNotFoundError(f"{path} missing: run `python -m active_rr.data` first (with --market for other markets)")
     return pd.read_parquet(path)
 
 
@@ -257,11 +266,11 @@ class Panel:
     close: pd.DataFrame
     raw_close: pd.DataFrame     # price as traded (what the user sees on the screen)
     volume: pd.DataFrame
-    traded_value: pd.DataFrame  # raw close * volume, in BRL
+    traded_value: pd.DataFrame  # raw close * volume, in local money (BRL, SEK)
     traded: pd.DataFrame        # bool: the asset actually traded on that bar
-    macro: pd.DataFrame         # context series (close), forward-filled to B3 days
-    cdi_daily: pd.Series        # daily CDI return on B3 trading days
-    cdi_annual: pd.Series       # annualised CDI rate (decimal) on B3 trading days
+    macro: pd.DataFrame         # context series (close), forward-filled to the trading days
+    cdi_daily: pd.Series        # daily return of idle cash (CDI; STIBOR floored at 0 for Sweden)
+    cdi_annual: pd.Series       # annualised market cash rate (decimal), read by the regime
     cleaning_log: pd.DataFrame  # every bad print / level shift / dividend fix
 
     @property
@@ -295,11 +304,19 @@ def build_panel(raw: dict[str, pd.DataFrame], cdi_monthly_pct: pd.Series,
     close, open_, high, low, vol = raw["Close"], raw["Open"], raw["High"], raw["Low"], raw["Volume"]
     dividends = raw.get("Dividends", pd.DataFrame(index=close.index))
 
-    # ---- B3 trading calendar = days on which the index printed --------------
-    ibov = close[U.IBOV].dropna()
-    cal = ibov.index[ibov.index >= pd.Timestamp(start)]
-
     tradable = [t for t in U.tradable_tickers() if t in close.columns]
+
+    # ---- trading calendar ----------------------------------------------------
+    from . import market
+    if market.current().calendar == "index":
+        # B3: days on which the index printed
+        cal = close[U.IBOV].dropna().index
+    else:
+        # days on which most listed shares printed (the index history is too short to define the calendar)
+        n = close[tradable].notna().sum(axis=1)
+        cal = n.index[n >= 0.5 * n.rolling(250, min_periods=1).max()]
+    cal = cal[cal >= pd.Timestamp(start)]
+
     crypto = [t for t in tradable if U.asset_class(t) == "crypto"]
 
     c, o, h, l, v = (df.reindex(columns=tradable).copy() for df in (close, open_, high, low, vol))
@@ -343,6 +360,10 @@ def build_panel(raw: dict[str, pd.DataFrame], cdi_monthly_pct: pd.Series,
     macro_cols = [t for t in U.macro_tickers() if t in close.columns]
     macro = close[macro_cols].ffill().reindex(cal).ffill()
     cdi_daily, cdi_annual = cdi_daily_from_monthly(cdi_monthly_pct, cal)
+    floor = market.current().cash_rate_floor
+    if floor is not None:
+        # what idle cash earns; ``cdi_annual`` keeps the market rate for the regime
+        cdi_daily = cdi_daily.clip(lower=(1.0 + floor) ** (1.0 / TRADING_DAYS) - 1.0)
     log = pd.concat([log_px, log_div], ignore_index=True)
     log = log[log["ticker"].isin(keep)].sort_values(["date", "ticker"]).reset_index(drop=True)
 
@@ -354,7 +375,7 @@ def build_panel(raw: dict[str, pd.DataFrame], cdi_monthly_pct: pd.Series,
 def load_panel(start: str = "2004-01-01", min_history: int = 300) -> Panel:
     """Build the cleaned, aligned panel from the on-disk cache."""
     raw = {f: _load_raw(f) for f in ("Close", "Open", "High", "Low", "Volume", "Dividends")}
-    cdi_m = pd.read_parquet(CACHE_DIR / "cdi_monthly.parquet")["cdi_annual_pct"]
+    cdi_m = pd.read_parquet(cache_dir() / "cdi_monthly.parquet")["cdi_annual_pct"]
     return build_panel(raw, cdi_m, start=start, min_history=min_history)
 
 
@@ -378,9 +399,14 @@ def coverage_report(panel: Panel) -> pd.DataFrame:
 if __name__ == "__main__":
     import argparse
 
-    _ap = argparse.ArgumentParser(description="Download prices and CDI into active_rr/cache/ and print the coverage.")
+    from . import market as _market
+
+    _ap = argparse.ArgumentParser(description="Download prices and the cash rate into active_rr/cache/ and print the coverage.")
     _ap.add_argument("--start", default=START_DATE, help="first day to download")
-    refresh_cache(start=_ap.parse_args().start)
+    _ap.add_argument("--market", default="br", choices=sorted(_market.MARKETS), help="br = B3, se = Nasdaq Stockholm")
+    _args = _ap.parse_args()
+    _market.use(_args.market)
+    refresh_cache(start=_args.start)
     p = load_panel()
     rep = coverage_report(p)
     print(rep.groupby("class").agg(n=("n_days", "size"), first=("first", "min"),
