@@ -27,6 +27,8 @@ from active_rr import data as D              # noqa: E402
 from active_rr import factors as F           # noqa: E402
 from active_rr import market as M            # noqa: E402
 from active_rr import report as R            # noqa: E402
+from active_rr import research_se as RS      # noqa: E402
+from active_rr import rotation as RT         # noqa: E402
 from active_rr import simulator as SIM       # noqa: E402
 from active_rr import strategy as S          # noqa: E402
 from active_rr import universe as U          # noqa: E402
@@ -385,7 +387,7 @@ def test_market_switch_changes_universe_index_and_cache_and_switches_back():
         assert m.name == "Suécia" and U.IBOV == "^OMX" and U.USDBRL == "SEK=X"
         tickers = U.tradable_tickers()
         assert len(tickers) > 100 and all(t.endswith(".ST") for t in tickers)
-        assert U.macro_tickers() == ["^OMX", "SEK=X", "^VIX", "^GSPC"]
+        assert U.macro_tickers() == ["^OMX", "SEK=X", "^VIX", "^GSPC", "XACT-SVERIGE.ST"]
         assert U.asset_class("VOLV-B.ST") == "equity" and U.sector("VOLV-B.ST") == "industrials"
         assert U.sector("ERIC-B.ST") == "tech"
         assert D.cache_dir() == D.CACHE_DIR / "se"
@@ -460,6 +462,109 @@ def test_swedish_calendar_skips_days_most_shares_did_not_trade_and_cash_never_ea
     assert (panel.cdi_daily == 0.0).all()                   # idle cash in a Swedish account earns 0%, not less
     assert (panel.cdi_annual < 0).all()                     # the regime still sees the market rate
     assert sorted(panel.tickers) == sorted(names)
+
+
+# --------------------------------------------------------------------------- Sweden: monthly rotation
+def test_monthly_review_is_the_last_session_and_the_last_bar_counts_only_when_the_month_is_over():
+    days = pd.bdate_range("2024-11-01", "2024-12-30")       # 31/12 and 1/1 are closed: 30/12 ends the month
+    flags = pd.Series(RT.month_ends(days), index=days)
+    assert list(flags[flags].index.strftime("%Y-%m-%d")) == ["2024-11-29", "2024-12-30"]
+    mid = pd.bdate_range("2024-11-01", "2024-12-11")        # the panel stops mid-month: no review today
+    assert list(pd.Series(RT.month_ends(mid), index=mid)[RT.month_ends(mid)].index.strftime("%Y-%m-%d")) == ["2024-11-29"]
+    assert RT.next_review(pd.Timestamp("2026-12-11")) == pd.Timestamp("2026-12-30")
+    assert RT.next_review(pd.Timestamp("2026-12-30")) == pd.Timestamp("2026-12-30")
+    assert RT.next_review(pd.Timestamp("2026-11-30")) == pd.Timestamp("2026-11-30")
+
+
+def test_rotation_signals_only_use_the_past():
+    full, n = random_walk_panel(), 540
+    part = truncate(full, n)
+    for score in ("mom_12_1", "lowvol_252", "mom_lowvol"):
+        p = RT.RotationParams(score=score, n=2, hold_n=4, min_traded_value=1e5)
+        sf, sp = RT.build_rotation_signals(S.FactorCache(full), p), RT.build_rotation_signals(S.FactorCache(part), p)
+        pd.testing.assert_frame_equal(sf.entry_score.iloc[:n], sp.entry_score, check_freq=False, obj=score)
+        pd.testing.assert_frame_equal(sf.exit_flag.iloc[:n], sp.exit_flag, check_freq=False, obj=score)
+
+
+def test_rotation_buys_the_top_names_at_month_end_and_sells_only_below_the_keep_rank():
+    panel = random_walk_panel()
+    days, names = panel.dates, panel.tickers
+    p = RT.RotationParams(n=2, hold_n=4, min_traded_value=1e5, max_sector_positions=0)
+    cache = S.FactorCache(panel)
+    reviews = [i for i in np.flatnonzero(RT.month_ends(days)) if RT.eligible(cache, p).iloc[i].all()]
+    a, b, c = reviews[0], reviews[2], reviews[4]
+    score = pd.DataFrame(np.tile(np.arange(6, 0, -1.0), (len(days), 1)), index=days, columns=names)
+    score.iloc[b - 3:, 0] = 3.5                   # 3rd from review b on: inside the keep rank, still held
+    score.iloc[c - 3:, 0] = 0.0                   # last from review c on: sold at the next open
+    sig = RT.build_rotation_signals(cache, p, score=score)
+    flagged = sig.entry_score.notna().any(axis=1)
+    assert set(np.flatnonzero(flagged)) <= set(np.flatnonzero(RT.month_ends(days)))
+    assert sorted(sig.entry_score.iloc[a].dropna().index) == names[:2]
+    between = sig.exit_flag.iloc[a + 1:c]
+    assert not between[~RT.month_ends(days)[a + 1:c]].any().any()      # exits are only decided at reviews ...
+    assert not between.iloc[:, 0].any() and sig.exit_flag.iloc[c, 0]   # ... and only below the keep rank
+    assert (sig.stop_dist == RT.NO_STOP).all().all()
+    res = B.run_backtest(panel, sig, RT.rotation_rules(p), FREE, start=str(days[a].date()))
+    t = res.trades.set_index("ticker")
+    assert t.loc[names[0], "entry_date"] == days[a + 1] and t.loc[names[0], "exit_date"] == days[c + 1]
+    assert t.loc[names[0], "reason"] == "signal"
+    assert t.loc[names[1], "entry_date"] == days[a + 1] and t.loc[names[1], "reason"] == "open"
+    assert t.loc[names[2], "entry_date"] == days[c + 1]           # the new second name takes the slot
+    assert set(res.trades["reason"]) == {"signal", "open"}        # no stops, no trims
+    assert res.weights.iloc[a + 1].max() == approx(0.5, abs=0.02)
+
+
+def test_dividend_yield_score_is_the_growth_of_close_over_price():
+    idx = pd.bdate_range("2020-01-01", periods=600)
+    price = pd.DataFrame(50.0, index=idx, columns=TICKERS[:2])
+    close = price.copy()
+    close.iloc[300:, 0] *= 1.04                    # a 4% dividend reinvested on bar 300; the other never pays
+    import dataclasses
+    panel = dataclasses.replace(make_panel(close), price=price)
+    dy = RT.scores(S.FactorCache(panel), RT.RotationParams(min_traded_value=1e5))["div_yield_12m"]
+    assert dy.iloc[310, 0] == approx(0.04) and dy.iloc[310, 1] == approx(0.0)
+    assert dy.iloc[300 + D.TRADING_DAYS + 5, 0] == approx(0.0)    # a year later the dividend has dropped out
+    assert dy.iloc[:D.TRADING_DAYS].isna().all().all()
+
+
+def test_negative_cash_sells_a_slice_of_the_largest_holding_when_the_rule_asks_for_it():
+    idx = pd.bdate_range("2025-11-03", "2026-01-30")
+    close = pd.DataFrame(10.0, index=idx, columns=TICKERS[:2])
+    close.iloc[10:, 0] = 11.0                      # the first name grows to the larger holding
+    costs = B.Costs(brokerage=0.0, fee_rate=0.0, slippage=0.0, tax=dict(B.NO_TAX), cash_tax=0.0,
+                    wealth_tax={2025: 0.01, 2026: 0.01}, wealth_tax_exempt={2025: 0.0, 2026: 0.0})
+    sig = make_signals(close, {(2, TICKERS[0]): 2.0, (2, TICKERS[1]): 1.0}, stop=RT.NO_STOP)
+    rules = B.PortfolioRules(max_positions=2, risk_per_trade=1.0, max_weight=0.5, drift_cap=0.0, max_sector_positions=0)
+    year_end = idx.get_loc(close.loc["2025"].index[-1])
+    old = B.run_backtest(make_panel(close), sig, rules, costs)                     # default: drop the weakest name
+    assert old.trades.set_index("ticker").loc[TICKERS[1], "reason"] == "regime"
+    new = B.run_backtest(make_panel(close), sig, replace_rules(rules, trim_for_cash=True), costs)
+    assert new.cash.iloc[year_end] < 0                         # the tax bill left the cash negative ...
+    trims = new.trades[new.trades["reason"] == "trim"]
+    # the tax is booked after the year's last decisions: the slice is decided on the next bar, sold the bar after
+    assert list(trims["ticker"]) == [TICKERS[0]] and trims.iloc[0]["exit_date"] == idx[year_end + 2]
+    assert new.cash.iloc[year_end + 2] == approx(0.005 * new.equity.iloc[year_end + 2], rel=0.02)   # ... and is back
+    assert sorted(new.open_positions["ticker"]) == TICKERS[:2]
+
+
+def replace_rules(rules: B.PortfolioRules, **kw) -> B.PortfolioRules:
+    import dataclasses
+    return dataclasses.replace(rules, **kw)
+
+
+def test_research_pick_is_the_highest_worse_half_sharpe_and_the_first_on_a_tie():
+    table = pd.DataFrame({"candidate": ["a", "b", "c", "d"], "worse_half_sharpe": [0.5, 0.93, 0.95, 0.95]})
+    assert RS.pick(table) == "c"
+    assert len(RS.CANDIDATES) == 13 and len({c["name"] for c in RS.CANDIDATES}) == 13
+
+
+def test_sweden_runs_the_low_volatility_rotation_and_brazil_the_breakout():
+    assert M.BRAZIL.strategy == "breakout" and M.BRAZIL.rules() == B.PortfolioRules()
+    se = M.SWEDEN
+    assert se.strategy == "rotation" and se.rotation_params() == RT.RotationParams(score="lowvol_252", n=10, hold_n=20)
+    r = se.rules()
+    assert (r.max_positions, r.max_weight, r.drift_cap, r.max_sector_positions, r.trim_for_cash) == (10, 0.1, 0.0, 3, True)
+    assert set(RT.SCORE_DISPLAY) == set(RT.SCORES) and RT.SCORE_DISPLAY["lowvol_252"]["sign"] == -1
 
 
 # --------------------------------------------------------------------------- unittest discovery

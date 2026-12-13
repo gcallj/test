@@ -26,6 +26,7 @@ from dataclasses import replace
 
 from . import backtest as B
 from . import market as M
+from . import rotation as RT
 from . import strategy as S
 from . import universe as U
 from .data import load_panel, refresh_cache
@@ -52,106 +53,140 @@ def market_info(m: M.Market) -> dict:
             "example": m.example, "headline": m.headline_period, "universe": m.universe_label, "cash": m.cash_label, "after": m.after_label,
             "tax": m.tax_label, "costs": m.costs_label, "note": m.note, "index_note": m.index_note,
             "history_start": m.history_start, "min_traded_value": m.min_traded_value,
-            "default_capital": m.default_capital}
+            "default_capital": m.default_capital, "fund_name": m.fund_name, "fund_from": m.fund_from}
 
 
 def build_data(refresh: bool = False) -> dict:
-    """Page data of the active market (``market.current()``)."""
+    """Page data of the active market (``market.current()``) and its strategy."""
     m = M.current()
     if refresh:
         refresh_cache()
     panel = load_panel()
-    params, rules, costs = m.params(), B.PortfolioRules(), m.costs()
-    view = daily_view(panel, params, rules, costs, start=m.history_start)
+    costs = m.costs()
+    rotation = m.strategy == "rotation"
+    params = m.params()
+    rules = m.rules()
+    view = daily_view(panel, None if rotation else params, rules, costs, start=m.history_start)
     res: B.Result = view["result"]
     cache = S.FactorCache(panel)
-    signals = S.build_signals(cache, params)
-    opp = S.opportunity_frame(cache, params)
-    f = cache.asset
+    signals = m.signals(cache)
     last = panel.dates[-1]
     window = panel.dates[-HISTORY:]
     close = panel.close.ffill(limit=5)
     sma50, sma200 = cache.sma(50), cache.sma(200)
-    prior_high = panel.high.shift(1).rolling(20, min_periods=12).max()
     med_tv = panel.traded_value.rolling(60, min_periods=40).median()
     traded_frac = panel.traded.astype(float).rolling(252, min_periods=200).mean()
-    cdi_6m = (1.0 + panel.cdi_daily).rolling(126, min_periods=100).apply(np.prod, raw=True) - 1.0
     trips = B.round_trips(res.trades)
     table = view["table"].set_index("ticker")
     book = res.open_positions.set_index("ticker")
     sectors_held = book["sector"].value_counts().to_dict() if len(book) else {}
 
-    # results by period of the reference run, for the strategy panel; "no_regime" is the same run with the
-    # regime budget always at 100%, to show what the filter did (it is not a candidate rule)
+    # results by period of the reference run; "no_regime" is the same run with the budget always at 100%, to
+    # show what the regime did (not a candidate rule); "fund" only where its dividend history is complete
     bench = benchmark_returns(panel, cache, params, costs, rules.initial_capital, m.history_start).loc[res.equity.index]
-    flat = replace(signals, exposure_cap=pd.Series(1.0, index=signals.exposure_cap.index))
-    no_regime = B.run_backtest(panel, flat, rules, costs, start=m.history_start).returns
+    has_regime = (m.rotation_params().regime != "none") if rotation else bool(params.regime)
+    no_regime = None
+    if has_regime:
+        flat = replace(signals, exposure_cap=pd.Series(1.0, index=signals.exposure_cap.index))
+        no_regime = B.run_backtest(panel, flat, rules, costs, start=m.history_start).returns
     periods = []
     for name, (a, b) in m.periods.items():
         r = res.returns.loc[a:b]
         if len(r) < 60:
             continue
-        st = {"strategy": B.perf_stats(r, panel.cdi_daily), "no_regime": B.perf_stats(no_regime.loc[a:b], panel.cdi_daily)}
-        for col in ("cash_net", "index"):
-            st[col] = B.perf_stats(bench[col].loc[a:b], panel.cdi_daily)
+        st = {"strategy": B.perf_stats(r, panel.cdi_daily)}
+        if no_regime is not None:
+            st["no_regime"] = B.perf_stats(no_regime.loc[a:b], panel.cdi_daily)
+        for col in ("cash_net", "index", "fund"):
+            if col in bench and not (col == "fund" and pd.Timestamp(a) < pd.Timestamp(m.fund_from or a)):
+                st[col] = B.perf_stats(bench[col].loc[a:b], panel.cdi_daily)
         periods.append({"name": name, "from": str(r.index[0].date()), "to": str(r.index[-1].date()),
                         **{k: _num(v["cagr"]) for k, v in st.items()},
                         **{k + "_dd": _num(v["max_dd"]) for k, v in st.items()}})
+
+    if rotation:
+        rp = m.rotation_params()
+        score_frame = RT.scores(cache, rp)[rp.score].where(RT.eligible(cache, rp))
+        rank_frame = score_frame.rank(axis=1, ascending=False)
+        cut = score_frame.apply(lambda row: row.nlargest(rp.n).min() if row.notna().sum() >= rp.n else np.nan, axis=1)
+        elig_frame = RT.eligible(cache, rp)
+    else:
+        opp = S.opportunity_frame(cache, params)
+        f = cache.asset
+        prior_high = panel.high.shift(1).rolling(20, min_periods=12).max()
+        cdi_6m = (1.0 + panel.cdi_daily).rolling(126, min_periods=100).apply(np.prod, raw=True) - 1.0
 
     stocks = []
     for t in panel.tickers:
         if U.asset_class(t) != "equity":
             continue
-        sd = float(signals.stop_dist.at[last, t]) if t in signals.stop_dist else float("nan")
-        score = float(opp["score"].at[last, t])
         tr = trips[trips["ticker"] == t] if len(trips) else trips
         held = t in book.index
         sig = table.loc[t] if t in table.index else None
-        checks = {
-            "traded_value": _num(med_tv.at[last, t], 0), "traded_frac": _num(traded_frac.at[last, t], 3),
-            "eligible": bool(opp["eligible"].at[last, t]),
-            "close": _num(close.at[last, t], 2), "sma50": _num(sma50.at[last, t], 2), "sma200": _num(sma200.at[last, t], 2),
-            "trend_ok": bool(opp["trend_ok"].at[last, t]),
-            "mom126": _num(f["mom_126"].at[last, t]), "cdi6m": _num(cdi_6m.loc[last]), "cash_ok": bool(opp["cash_ok"].at[last, t]),
-            "score": _num(score, 3), "score_ok": bool(opp["score"].at[last, t] >= params.score_min) if math.isfinite(score) else False,
-            "rank": _num(opp["rank"].at[last, t], 0),
-            "prior_high": _num(prior_high.at[last, t], 2), "dist_high": _num(f["dist_high_20"].at[last, t]),
-            "trigger": bool(f["breakout_20"].at[last, t] > 0),
-            "setup": bool(opp["setup"].at[last, t]), "entry": bool(opp["entry"].at[last, t]),
-            "exit_flag": bool(signals.exit_flag.at[last, t]),
-            "stop_dist": _num(sd), "weight": _num(min(rules.risk_per_trade / sd, rules.max_weight)) if sd > 0 else None,
-            "sector_held": int(sectors_held.get(U.sector(t), 0)),
-        }
+        common = {"traded_value": _num(med_tv.at[last, t], 0), "traded_frac": _num(traded_frac.at[last, t], 3),
+                  "sector_held": int(sectors_held.get(U.sector(t), 0))}
+        if rotation:
+            score = float(score_frame.at[last, t])
+            rank = float(rank_frame.at[last, t])
+            checks = {**common, "eligible": bool(elig_frame.at[last, t]), "score": _num(score, 4), "rank": _num(rank, 0),
+                      "cut": _num(cut.loc[last], 4), "in_top": bool(rank <= rp.n), "keep": bool(rank <= rp.hold_n),
+                      "exit_flag": bool(signals.exit_flag.at[last, t])}
+            extra = {"score": _series(score_frame[t].loc[window], 4)}
+        else:
+            sd = float(signals.stop_dist.at[last, t]) if t in signals.stop_dist else float("nan")
+            score = float(opp["score"].at[last, t])
+            checks = {
+                **common, "eligible": bool(opp["eligible"].at[last, t]),
+                "close": _num(close.at[last, t], 2), "sma50": _num(sma50.at[last, t], 2), "sma200": _num(sma200.at[last, t], 2),
+                "trend_ok": bool(opp["trend_ok"].at[last, t]),
+                "mom126": _num(f["mom_126"].at[last, t]), "cdi6m": _num(cdi_6m.loc[last]), "cash_ok": bool(opp["cash_ok"].at[last, t]),
+                "score": _num(score, 3), "score_ok": bool(score >= params.score_min) if math.isfinite(score) else False,
+                "rank": _num(opp["rank"].at[last, t], 0),
+                "prior_high": _num(prior_high.at[last, t], 2), "dist_high": _num(f["dist_high_20"].at[last, t]),
+                "trigger": bool(f["breakout_20"].at[last, t] > 0),
+                "setup": bool(opp["setup"].at[last, t]), "entry": bool(opp["entry"].at[last, t]),
+                "exit_flag": bool(signals.exit_flag.at[last, t]),
+                "stop_dist": _num(sd), "weight": _num(min(rules.risk_per_trade / sd, rules.max_weight)) if sd > 0 else None,
+            }
+            extra = {"hi": _series(prior_high[t].loc[window], 3), "score": _series(opp["score"][t].loc[window], 3)}
         stocks.append({
             "t": t.replace(m.suffix, ""), "sector": U.sector(t),
             "price": _num(panel.raw_close[t].ffill().iloc[-1], 2),
             "c": _series(close[t].loc[window], 3), "s50": _series(sma50[t].loc[window], 3),
-            "s200": _series(sma200[t].loc[window], 3), "hi": _series(prior_high[t].loc[window], 3),
-            "score": _series(opp["score"][t].loc[window], 3),
+            "s200": _series(sma200[t].loc[window], 3), **extra,
             "checks": checks,
             "signal": None if sig is None else {"signal": sig["signal"], "stop": _num(sig["stop"], 2), "weight": _num(sig["peso_pct"] / 100.0),
                                                 "reason": sig["motivo"]},
             "position": None if not held else {
                 "entry_date": str(book.at[t, "entry_date"].date()), "entry_px": _num(book.at[t, "entry_px"], 2),
-                "stop_px": _num(book.at[t, "stop_px"], 2), "weight": _num(book.at[t, "weight"]), "ret": _num(book.at[t, "ret"]),
-                "r": _num(book.at[t, "r_multiple"], 2), "bars": int(book.at[t, "bars"])},
+                "stop_px": None if rotation else _num(book.at[t, "stop_px"], 2), "weight": _num(book.at[t, "weight"]),
+                "ret": _num(book.at[t, "ret"]), "r": None if rotation else _num(book.at[t, "r_multiple"], 2),
+                "bars": int(book.at[t, "bars"])},
             "trips": [{"in": str(r.entry_date.date()), "out": None if r.reason == "open" else str(r.exit_date.date()),
-                       "ret": _num(r.ret), "r": _num(r.r_multiple, 2), "reason": r.reason, "bars": int(r.bars)}
+                       "ret": _num(r.ret), "r": None if rotation else _num(r.r_multiple, 2), "reason": r.reason, "bars": int(r.bars)}
                       for r in tr.itertuples()],
         })
 
-    regime = view["regime"]
     orders = []
     for r in view["table"].itertuples():
         orders.append({"t": r.ticker.replace(m.suffix, ""), "signal": r.signal, "price": _num(r.entrada, 2), "stop": _num(r.stop, 2),
                        "weight": _num(r.peso_pct / 100.0) if r.peso_pct == r.peso_pct else None,
-                       "score": _num(r.score, 2), "sector": r.setor, "reason": r.motivo})
+                       "score": _num(r.score, 4 if rotation else 2), "rank": _num(r.rank, 0), "sector": r.setor,
+                       "reason": r.motivo})
+    if rotation:
+        strategy = {"kind": "rotation", "score": rp.score, "score_label": RT.SCORES[rp.score],
+                    **{"score_" + k: v for k, v in RT.SCORE_DISPLAY[rp.score].items()}, "n": rp.n, "hold_n": rp.hold_n,
+                    "regime": rp.regime, "regime_label": RT.REGIMES[rp.regime], "review_today": bool(view["review_today"]),
+                    "next_review": str(RT.next_review(pd.Timestamp(view["date"])).date()),
+                    "cut": _series(cut.loc[window], 4)}
+    else:
+        strategy = {"kind": "breakout"}
     return {
-        "market": market_info(m),
+        "market": market_info(m), "strategy": strategy,
         "date": view["date"], "days": [str(d.date()) for d in window],
-        "regime": regime, "equity": _num(view["equity"], 2), "invested": _num(view["invested"]),
+        "regime": view["regime"], "equity": _num(view["equity"], 2), "invested": _num(view["invested"]),
         "orders": orders, "stocks": stocks, "periods": periods,
-        "rules": {"score_min": params.score_min, "min_traded_value": params.min_traded_value, "risk_per_trade": rules.risk_per_trade,
+        "rules": {"score_min": params.score_min, "min_traded_value": m.min_traded_value, "risk_per_trade": rules.risk_per_trade,
                   "max_weight": rules.max_weight, "max_positions": rules.max_positions, "sector_cap": rules.max_sector_positions,
                   "drift_cap": rules.drift_cap},
         "n_positions": int(len(book)),

@@ -67,6 +67,7 @@ def benchmark_returns(panel: Panel, cache: S.FactorCache, params: S.Params, cost
     cash_net     that rate after the taxes an investor would pay on it
     index        the market index (Ibovespa, OMXS30), price only
     universe_ew  equal-weight basket of the same liquid universe the strategy picks from
+    fund         the market's index ETF with dividends reinvested, when it has one (Sweden: XACT Sverige)
     """
     costs = costs or M.current().costs()
     ret = panel.returns()
@@ -77,13 +78,16 @@ def benchmark_returns(panel: Panel, cache: S.FactorCache, params: S.Params, cost
     out["index"] = panel.macro[U.IBOV].pct_change(fill_method=None).fillna(0.0)
     # membership known the day before
     out["universe_ew"] = ret.where(elig.shift(1).fillna(False).astype(bool)).mean(axis=1).fillna(0.0)
+    fund = M.current().fund
+    if fund and fund in panel.macro:
+        out["fund"] = panel.macro[fund].pct_change(fill_method=None).fillna(0.0)
     return out
 
 
 def series_labels(m: M.Market | None = None) -> dict[str, str]:
     m = m or M.current()
     return {"strategy": "strategy", "cash": m.rate_name, "cash_net": f"{m.rate_name} net",
-            "index": m.index_name, "universe_ew": "equal weight"}
+            "index": m.index_name, "universe_ew": "equal weight", "fund": f"{m.fund_name} w/ dividends"}
 
 
 def _stats(r: pd.Series, cdi: pd.Series, exposure: pd.Series | None = None) -> dict:
@@ -97,16 +101,21 @@ def evaluate(panel: Panel | None = None, params: S.Params | None = None,
              periods: dict | None = None) -> dict:
     """Run the strategy from ``start`` to the last bar and compare it with the yardsticks, period by period.
 
-    Anything left as None comes from the active market (``market.current()``).
+    Anything left as None comes from the active market (``market.current()``), including its strategy:
+    with ``params`` given, the breakout rules run whatever the market's strategy is.
     """
     m = M.current()
+    explicit_params = params
     params = params or m.params()
     costs = costs or m.costs()
     start = start or m.history_start
     periods = periods or m.periods
     panel = panel or load_panel()
     cache = S.FactorCache(panel)
-    signals = S.build_signals(cache, params)
+    if m.strategy == "rotation" and explicit_params is None:
+        signals, rules = m.signals(cache), m.rules(rules.initial_capital)
+    else:
+        signals = S.build_signals(cache, params)
     result = B.run_backtest(panel, signals, rules, costs, start=start)
     bench = benchmark_returns(panel, cache, params, costs, rules.initial_capital, start).loc[result.equity.index]
     trips = B.round_trips(result.trades)
@@ -121,6 +130,8 @@ def evaluate(panel: Panel | None = None, params: S.Params | None = None,
         row.update(B.trade_stats(result.trades[result.trades["pos_id"].isin(t["pos_id"])]) if len(t) else {"n_trades": 0})
         rows.append(row)
         for col in bench.columns:
+            if col == "fund" and pd.Timestamp(a) < pd.Timestamp(m.fund_from or a):
+                continue                  # the fund's dividends are incomplete before fund_from
             rows.append({"period": name, "series": col, **_stats(bench[col].loc[a:b], cdi)})
     table = pd.DataFrame(rows)
     return {"panel": panel, "cache": cache, "signals": signals, "result": result, "benchmarks": bench,

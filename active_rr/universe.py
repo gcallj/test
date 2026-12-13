@@ -84,7 +84,7 @@ def macro_tickers() -> list[str]:
     """Context series (never traded): indices, rates, FX, commodities, macro ETFs."""
     m = _market()
     if m.key != "br":
-        return [m.index, m.fx, VIX, "^GSPC"]
+        return [m.index, m.fx, VIX, "^GSPC"] + ([m.fund] if m.fund else [])
     lists = _etl_lists()
     macro = list(lists["global_indices"])
     macro += [t for t in lists["currency_commodity_tickers"] if not t.endswith("-USD")]

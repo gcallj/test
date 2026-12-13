@@ -7,7 +7,10 @@ position risks about 1% of the book, and it is sold when its trend breaks.
 
 The rules were designed on Brazil. The same frozen rules also run on Nasdaq
 Stockholm (`--market se`) as an out-of-sample test; see [Sweden](#sweden-the-frozen-rules-on-another-market).
-They did not carry over.
+They did not carry over. Sweden now runs a strategy of its own, a monthly
+rotation into the ten least volatile liquid stocks, chosen on 2009-2019 only; see
+[Sweden: a strategy of its own](#sweden-a-strategy-of-its-own). From 2020 on it
+about matched an index ETF: no proven edge over simply holding the fund.
 
 The package is independent of the GA pipeline in this repository. It shares only
 the ticker lists (`stock_etl.py`) and the sector map (`ticker_metadata.py`).
@@ -59,6 +62,17 @@ caixa liquido do imposto da conta ISK, com queda maxima de 42% contra 32% do
 indice. As regras nao se transferiram: o filtro de juros tirou cerca de 5 pontos
 ao ano, e mesmo sem ele a estrategia nao bateu o indice com dividendos.
 
+Por isso a Suecia ganhou uma estrategia propria, escolhida entre 13 candidatas
+usando so 2009-2019 (regra fixada antes: a maior Sharpe na pior metade do
+periodo): uma carteira com as 10 acoes liquidas de menor volatilidade do ultimo
+ano, em pesos iguais, revisada no ultimo pregao de cada mes, vendendo so quem cai
+abaixo da 20a posicao. Em 2009-2019 rendeu 14,5% a.a.; em 2020-2026, visto so
+depois da escolha, 9,5% a.a. contra 10,9% do ETF XACT Sverige com dividendos,
+com oscilacao menor (15,8% contra 18,7%) e queda maxima parecida (31% contra
+32%). Nao ha vantagem comprovada sobre comprar o ETF. A rotacao por dividend
+yield ficou empatada no desenho e rendeu 16,7% em 2020-2026, mas troca-la agora
+seria escolher olhando o teste.
+
 ```bash
 python -m active_rr.data          # baixa precos e CDI (cache local)
 python -m active_rr.signals --refresh --capital 50000 --start 2026-12-14
@@ -66,6 +80,7 @@ python -m active_rr.report        # evidencia por periodo
 python -m active_rr.simulator     # pagina interativa em active_rr/output/simulator.html
 python -m active_rr.dashboard     # painel do dia (Brasil e Suecia): regime, ordens e teste de qualquer acao
 python -m active_rr.data --market se && python -m active_rr.report --market se   # Suecia
+python -m active_rr.research_se   # pesquisa sueca: as 13 candidatas em 2009-2019 e a escolhida
 ```
 
 ## The rules
@@ -127,7 +142,7 @@ since 2006) already holds positions. `--capital` scales the order sizes.
 |---|---|
 | BUY | enter at the next open with the weight, quantity and stop shown |
 | SELL | exit at the next open (trend broke, score negative, or the budget shrank) |
-| TRIM | sell part of a position that grew past the concentration limit |
+| TRIM | sell part of a position that grew past the concentration limit (Sweden: sell a slice when the year-end ISK tax leaves the cash negative) |
 | HOLD | keep; the stop shown is the resting stop |
 | SKIP | a valid setup with no room for it (budget, slots or sector limit) |
 | WATCH | strong uptrend, waiting for a new 20-day closing high |
@@ -177,10 +192,10 @@ What it shows, all as of the last close in the data:
 
 | Section | Content | Source |
 |---|---|---|
-| Regime de hoje | budget for stocks (0/50/100%) and the two switches behind it | `signals.regime_state` |
-| Ordens e carteira | SELL/TRIM/BUY/HOLD/SKIP/WATCH rows; value and quantity scaled to the capital typed in | `signals.daily_view` (reference book since 2006) |
-| Testar uma ação | for any stock of the market (79 in Brazil, 116 in Sweden): a verdict, every entry rule with its value, the stop and size for the typed capital, a year of prices with the 50/200-day averages and the prior 20-session high, the momentum score against the 1.0 cut, and the strategy's past trades in that stock | `strategy.opportunity_frame`, `Signals`, `backtest.round_trips` |
-| A estratégia | the rules, costs and taxes, and results by period against cash after tax, the index and the same run without the regime filter | `Market.periods`, `report.benchmark_returns`, `backtest.perf_stats` |
+| Regime de hoje | budget for stocks (0/50/100%) and the two switches behind it; Sweden has no regime filter and shows the date of the next monthly review | `signals.regime_state`, `signals.rotation_regime_state` |
+| Ordens e carteira | SELL/TRIM/BUY/HOLD/SKIP/WATCH rows; value and quantity scaled to the capital typed in. Sweden shows each stock's place in the ranking and its 1-year volatility instead of the stop and momentum score | `signals.daily_view` (reference book since 2006; Sweden since 2009) |
+| Testar uma ação | for any stock of the market (79 in Brazil, 116 in Sweden): a verdict, every rule with its value, the size for the typed capital, a year of prices with the 50/200-day averages, the score against its cut, and the strategy's past trades in that stock. Brazil adds the stop and the prior 20-session high; Sweden shows the stock's ranking, the volatility of the 10th name each day, and the review date | `strategy.opportunity_frame`, `rotation.scores`, `Signals`, `backtest.round_trips` |
+| A estratégia | the rules, costs and taxes, and results by period against cash after tax, the index, the same run without the regime filter (Brazil), and the XACT Sverige ETF with dividends (Sweden, from 2013) | `Market.periods`, `report.benchmark_returns`, `backtest.perf_stats` |
 
 How to read the verdict:
 
@@ -191,6 +206,12 @@ How to read the verdict:
 | Observar | passed liquidity, trend, cash and score; waiting for a close above the prior 20-session high |
 | Em carteira: manter / Vender / Reduzir | the reference book holds it; the row says what to do at the next open |
 | Não compra hoje | lists the rules it failed |
+
+In Sweden the verdicts follow the rotation: *Em carteira: manter* (held; sold
+only below rank 20 at a review), *Candidata na próxima revisão* (in today's top
+10 but not held; the text says whether the book or the sector is full), *Não
+compra* (outside the top 10), *Fora do ranking* (fails the liquidity floor),
+and *Comprar/Vender na abertura* on a review day.
 
 Notes:
 
@@ -272,6 +293,161 @@ Caveats specific to Sweden:
 ```bash
 python -m active_rr.data --market se            # download Swedish prices and STIBOR into active_rr/cache/se/
 python -m active_rr.report --market se          # the table above
+python -m active_rr.signals --market se --capital 200000
+```
+
+## Sweden: a strategy of its own
+
+After the frozen rules failed, Swedish candidates were compared on Swedish data
+with the same discipline as in Brazil. The protocol is written at the top of
+`research_se.py` and was fixed before any candidate was run:
+
+1. **Thirteen candidates, fixed in advance.** The breakout rules with three
+   regimes (rate and index, index only, none), and a monthly rotation
+   (`rotation.py`) with five scores and two regimes. The rotation uses textbook
+   settings, none tuned: on the last session of each month, rank the liquid
+   stocks by the score, buy the top 10 not yet held at the next open with equal
+   weight, and sell a holding only when it falls below rank 20 at a review (or
+   loses liquidity). No stops, at most 3 per sector. The regime variant holds
+   cash for the whole month while OMXS30 closed the previous month below its
+   200-day average.
+2. **Design years 2009-08 to 2019-12 only**, 100,000 SEK, Avanza courtage,
+   0.10% slippage and the ISK tax.
+3. **The pick is the highest worse-half Sharpe**: the lower of the Sharpe ratios
+   of 2009-08..2015-12 and 2016..2019. A rule has to work in both halves.
+4. **2020 onward is looked at after the pick** and reported whatever it shows.
+
+The holdout is not perfectly clean: the frozen breakout and its no-regime
+variant had already been run on 2020 onward (section above). Both are in the
+list as they were, and nothing was added or dropped because of them.
+
+**Design years** (the scores: 12-month return without the last month; 6-month
+return over volatility; low 1-year volatility; trailing 12-month dividend
+yield; the average rank of momentum and low volatility):
+
+| Candidate | Return a year | Worst fall | Sharpe 2009-15 | Sharpe 2016-19 | Worse half | Trades a year |
+|---|---|---|---|---|---|---|
+| breakout: rate + index (frozen rules) | 1.1% | -38% | 0.47 | -0.60 | -0.60 | 27 |
+| breakout: index only | 2.1% | -25% | 0.41 | -0.30 | -0.30 | 26 |
+| breakout: no regime | 2.4% | -36% | 0.26 | 0.11 | 0.11 | 20 |
+| rotation, 12-1 momentum | 16.4% | -31% | 0.92 | 0.80 | 0.80 | 17 |
+| rotation, 12-1 momentum, index regime | 13.3% | -20% | 1.04 | 0.55 | 0.55 | 18 |
+| rotation, risk-adjusted 6-month momentum | 12.3% | -26% | 0.77 | 0.65 | 0.65 | 25 |
+| rotation, risk-adjusted 6-month momentum, index regime | 9.2% | -20% | 0.85 | 0.25 | 0.25 | 24 |
+| **rotation, low volatility (the pick)** | **14.5%** | **-20%** | **0.95** | **1.09** | **0.95** | **3** |
+| rotation, low volatility, index regime | 9.8% | -16% | 1.10 | 0.44 | 0.44 | 10 |
+| rotation, dividend yield | 16.4% | -22% | 0.99 | 0.93 | 0.93 | 4 |
+| rotation, dividend yield, index regime | 10.4% | -24% | 0.97 | 0.35 | 0.35 | 10 |
+| rotation, momentum + low volatility | 13.6% | -24% | 0.82 | 0.98 | 0.82 | 13 |
+| rotation, momentum + low volatility, index regime | 8.6% | -22% | 0.89 | 0.23 | 0.23 | 16 |
+
+Yardsticks over the same years: cash after the ISK tax -0.1% a year, OMXS30
+(price only) 6.9%, and an equal-weight basket of today's 116 shares 18.5% a
+year (Sharpe 1.06). That basket holds only companies that are still listed
+today, so it carries the full survivorship bias; no candidate beat it.
+
+**A correction after the first look.** The first full run, holdout included,
+used an engine that handled one case badly. When the yearly ISK tax left a fully
+invested book with slightly negative cash (0.3% to 0.8% of the book), it sold
+the weakest *whole* position and recorded the sale as a "regime" exit. Its slot
+then stayed in cash until the next review. That happened 7 times in 2009-2026.
+
+That run picked the dividend-yield rotation (worse half 0.953 against 0.950 for
+low volatility). Its 2020-2026 result was 16.8% a year.
+
+The fault showed up while building the daily page: a strategy with no regime
+filter was listing "regime" exits. It was fixed in the engine for its own sake.
+A shortfall now sells a slice of the largest holding, leaving 0.5% cash
+(`PortfolioRules.trim_for_cash`, used only by the rotation; Brazil is unchanged
+to the cent).
+
+With the fix the two leaders swapped places (0.95 against 0.93), and the
+protocol now picks low volatility. The pick follows the protocol. Keeping the
+dividend rotation after seeing its 2020+ result would be choosing by the test.
+The flip is itself the main finding: the design years cannot tell the two apart.
+
+**2020-01 to 2026-12-11, after the pick:**
+
+| | Return a year | Sharpe | Worst fall | Volatility |
+|---|---|---|---|---|
+| **The pick: low-volatility rotation** | **9.5%** | **0.55** | **-31%** | **15.8%** |
+| XACT Sverige ETF, dividends reinvested | 10.9% | 0.56 | -32% | 18.7% |
+| OMXS30 (price only) | 9.3% | 0.48 | -32% | 18.6% |
+| Equal-weight basket (survivors, no costs) | 11.6% | 0.56 | -39% | 20.5% |
+| Cash after ISK tax | 1.2% | | -1% | 0.6% |
+
+- Pick minus the ETF: -1.7% a year (95% bootstrap interval -7.9 to +4.6;
+  stationary blocks of 21 days, 5,000 draws). Pick minus cash: +9.1% (-2.5 to +19.6).
+- The pick made about what the ETF made, with less volatility. It shows **no
+  edge over simply holding the fund**.
+- It holds banks, investment companies (Investor, Industrivärden,
+  Lundbergföretagen), Telia, Essity and similar steady names. It trades about
+  3 times a year, so costs are about 0.2% a year.
+- Its worst fall was in February-March 2020. With no regime filter, the book
+  stays invested through a crash.
+
+The other candidates over 2020-2026, shown only for transparency (choosing among
+them now would be fitting to the test):
+
+| Candidate | Return a year | Worst fall |
+|---|---|---|
+| breakout: rate + index (frozen) | 4.8% | -20% |
+| breakout: index only | 7.0% | -21% |
+| breakout: no regime | 15.8% | -32% |
+| rotation, 12-1 momentum | 24.1% | -44% |
+| rotation, 12-1 momentum, index regime | 13.4% | -31% |
+| rotation, risk-adjusted 6-month momentum | 13.1% | -39% |
+| rotation, risk-adjusted 6-month momentum, index regime | 5.8% | -31% |
+| rotation, low volatility, index regime | 9.3% | -12% |
+| rotation, dividend yield | 16.7% | -37% |
+| rotation, dividend yield, index regime | 11.8% | -14% |
+| rotation, momentum + low volatility | 11.6% | -32% |
+| rotation, momentum + low volatility, index regime | 11.9% | -14% |
+
+Two patterns stand out.
+
+- **The spread is wide.** The five always-invested rotations ran from 9.5% to
+  24.1% a year (15.0% on average) against 10.9% for the fund. The protocol could
+  not have known in 2019 which would lead.
+- **The index regime cut the falls** for three of the five scores (low
+  volatility, dividend yield, the combined score): from -31% to -37% down to
+  -12% to -14%. In the design years it lowered the Sharpe of every score, so it
+  was not picked.
+
+**Robustness of the pick** (diagnostics, not used to choose). Return a year in
+2020-2026:
+
+| Variant | Return a year |
+|---|---|
+| 5 names, sell below rank 10 | 8.0% |
+| 15 names, sell below 30 | 11.0% |
+| 20 names, sell below 40 | 9.7% |
+| 10 names, sell below 10 (no buffer) | 11.5% |
+| 10 names, sell below 30 | 11.8% |
+| No sector cap | 8.1% |
+| 500,000 SEK | 9.2% |
+| 30,000 SEK | 9.5% |
+| Review 5 sessions before month end | 10.3% |
+| Review 10 sessions before month end | 9.7% |
+| Review 15 sessions before month end | 9.2% |
+
+Nearby settings give 8% to 12% a year: the result is not a lucky setting, and
+it is not better than the fund either.
+
+What to take from it:
+
+- For Swedish shares the bar is a cheap index fund with dividends, not OMXS30.
+  The rotation is a lower-volatility way to hold Swedish equities. It is not a
+  proven improvement on the fund.
+- Every candidate picks from today's list of companies. That flatters all of
+  them, and the equal-weight basket shows by how much.
+- The holdout has now been seen. Any new Swedish rule chosen from these numbers
+  needs fresh data: another Nordic market, or the months after December 2026.
+
+```bash
+python -m active_rr.research_se              # the design table and the pick
+python -m active_rr.research_se --holdout    # adds 2020-now
+python -m active_rr.report --market se       # the pick by period, with the ETF
 python -m active_rr.signals --market se --capital 200000
 ```
 
@@ -374,12 +550,14 @@ index from closes and dividends.
 | `data.py` | download, cleaning, total-return index, the `Panel` |
 | `factors.py` | point-in-time factors per stock and for the market |
 | `strategy.py` | `Params` (the selected rules are the defaults), regime, signals |
+| `rotation.py` | the monthly rotation used in Sweden: scores, month-end reviews, signals and rules |
+| `research_se.py` | the Swedish research: 13 candidates on 2009-2019, the pick, and the 2020-now look (`--holdout`) |
 | `backtest.py` | day-by-day portfolio engine, costs, taxes, statistics |
 | `report.py` | results by research period against the benchmarks |
 | `signals.py` | regime, orders for the next session, watch-list |
 | `simulator.py`, `simulator_template.html` | the interactive replay page |
 | `dashboard.py`, `dashboard_template.html` | the daily page: regime, orders, and a checker for any stock (`python -m active_rr.dashboard`) |
-| `../tests/test_active_rr.py` | 27 tests on synthetic data |
+| `../tests/test_active_rr.py` | 34 tests on synthetic data |
 
 ```bash
 python -m unittest discover -s tests -p 'test_active_rr.py' -v

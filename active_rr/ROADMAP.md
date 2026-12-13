@@ -132,21 +132,53 @@ em 2023), e mesmo sem ele a seleção de ações não bateu o OMXS30 com dividen
 fora da amostra a estratégia empatou com o CDI líquido, isso reforça que a
 vantagem dos anos de desenho brasileiros era, em boa parte, ajuste àqueles anos.
 
+### Estratégia própria da Suécia (feito, dezembro de 2026)
+
+Escolhida só com 2009–2019, entre 13 candidatas fixadas antes, pela maior Sharpe
+na pior metade (`research_se.py`; detalhes no
+[README](README.md#sweden-a-strategy-of-its-own)): rotação mensal nas 10 ações
+líquidas de menor volatilidade de 1 ano, pesos iguais, venda só abaixo da 20ª
+posição, sem stop e sem filtro de regime.
+
+| Período | Rotação escolhida | ETF XACT Sverige (com dividendos) | OMXS30 (só preço) | Pior queda |
+|---|---|---|---|---|
+| 2009–2019 (desenho) | 14,5% a.a. | – | 6,9% | −20% |
+| 2020–2026 (depois da escolha) | 9,5% | 10,9% | 9,3% | −31% (ETF −32%) |
+
+Sem vantagem comprovada sobre o ETF (−1,7% a.a., intervalo de 95% de −7,9 a
++4,6), com oscilação menor. Uma correção no motor (imposto da ISK deixando o
+caixa negativo) trocou a escolhida da rotação por dividendos, que rendeu 16,7%
+em 2020–2026, para a de baixa volatilidade; a escolha seguiu a regra, não o
+teste. Está registrado no README e no próprio `research_se.py`.
+
 ### O que ficou em aberto na Suécia
 
-1. **Não escolher regras novas com 2020–2026.** Os números sem filtro de regime
-   já foram vistos; uma variante sueca escolhida agora não tem mais período limpo
-   para ser testada. Se houver uma versão sueca, ela deve ser escolhida só com
-   2009–2019 e acompanhada em tempo real (paper trading) daqui para a frente.
-2. **Índice com dividendos.** O OMXS30 GI (ou o SIXRX) dá a comparação justa; o
-   Yahoo não tem a série. Fontes: Nasdaq Nordic (download manual) ou a SIX.
-3. **Viés de sobrevivência.** A lista é a Large e Mid Cap de hoje. As composições
+1. **Não escolher regras novas com 2020–2026.** Esse período já foi visto para as
+   13 candidatas. Trocar agora para a rotação por dividendos ou por momentum
+   (16,7% e 24,1% em 2020–2026) seria escolher pelo teste. O próximo dado limpo é
+   o que vier depois de dezembro de 2026: acompanhar a carteira da página em
+   tempo real (paper trading) contra o XACT Sverige, sem mexer nas regras.
+2. **Outro mercado nórdico como teste novo.** Oslo, Copenhague ou Helsinque com as
+   mesmas 13 candidatas e o mesmo protocolo dizem se "baixa volatilidade" e
+   "dividendos" funcionam fora da Suécia, sem tocar no período já visto.
+3. **Combinação decidida antes de olhar.** Uma carteira que divide o dinheiro
+   entre as cinco rotações (ou entre baixa volatilidade e dividendos) evita
+   depender de qual delas lidera; precisa ser fixada agora e julgada só com dados
+   novos (item 1 ou 2).
+4. **Filtro de regime para quem não aguenta −30%.** As versões com filtro do
+   OMXS30 caíram 12% a 14% em 2020–2026 contra 31% a 37% sem filtro, com retorno
+   menor no desenho. É uma escolha de risco da pessoa, não de desempenho; dá para
+   oferecer como opção na página, deixando claro que não foi a escolhida.
+5. **Índice com dividendos.** O OMXS30 GI (ou o SIXRX) dá a comparação justa; o
+   Yahoo não tem a série. O XACT Sverige com dividendos já cobre isso a partir de
+   2013. Fontes para antes: Nasdaq Nordic (download manual) ou a SIX.
+6. **Viés de sobrevivência.** A lista é a Large e Mid Cap de hoje. As composições
    históricas do OMXS30 (Nasdaq Nordic publica as revisões semestrais) tirariam o
    viés da cesta de comparação e da própria estratégia.
-4. **Spin-offs.** O Yahoo não ajusta cisões (Autoliv/Veoneer em 2018 aparece como
+7. **Spin-offs.** O Yahoo não ajusta cisões (Autoliv/Veoneer em 2018 aparece como
    queda de 27% num dia). Uma lista de eventos corporativos com o valor
    distribuído, aplicada como dividendo, corrige isso nos dois mercados.
-5. **Resultado em reais.** Para quem investe a partir do Brasil, medir também em
+8. **Resultado em reais.** Para quem investe a partir do Brasil, medir também em
    BRL, com o câmbio SEK/BRL (`SEK=X` e `BRL=X` já estão no cache).
 
 ## Ordem sugerida
@@ -155,6 +187,8 @@ vantagem dos anos de desenho brasileiros era, em boa parte, ajuste àqueles anos
 |---|---|---|
 | 1 | Paper trading no Brasil (7) | barato, e o tempo corre a favor |
 | ~~2~~ | ~~Suécia com regras congeladas~~ | feito: as regras não se transferiram (acima) |
+| ~~2b~~ | ~~Estratégia própria da Suécia~~ | feito: rotação de baixa volatilidade, empatada com o ETF fora da amostra |
+| 2c | Paper trading da Suécia contra o XACT Sverige, e outro mercado nórdico | os únicos dados limpos que restam para a Suécia |
 | 2 | Viés de sobrevivência no Brasil (1) | diz se a vantagem no desenho é real; mais urgente depois do resultado sueco |
 | 3 | Juros diários e regime (2, 3) | o filtro de regime falhou fora da amostra nos dois mercados |
 | 4 | Caixa e imposto (4, 5) | ganho quase certo, pouco risco de overfitting |

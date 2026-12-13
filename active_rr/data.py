@@ -272,6 +272,7 @@ class Panel:
     cdi_daily: pd.Series        # daily return of idle cash (CDI; STIBOR floored at 0 for Sweden)
     cdi_annual: pd.Series       # annualised market cash rate (decimal), read by the regime
     cleaning_log: pd.DataFrame  # every bad print / level shift / dividend fix
+    price: pd.DataFrame | None = None   # clean close without dividends (close / price = reinvested dividends)
 
     @property
     def dates(self) -> pd.DatetimeIndex:
@@ -359,6 +360,13 @@ def build_panel(raw: dict[str, pd.DataFrame], cdi_monthly_pct: pd.Series,
     keep = [t for t in tradable if c[t].notna().sum() >= min_history]
     macro_cols = [t for t in U.macro_tickers() if t in close.columns]
     macro = close[macro_cols].ffill().reindex(cal).ffill()
+    fund = market.current().fund
+    if fund and fund in close.columns:
+        # the market's index ETF as an investable yardstick: dividends reinvested, fund fees included
+        fc = close[[fund]].reindex(cal)
+        fund_tr, _ = total_return_index(fc, dividends.reindex(columns=[fund]).reindex(cal).fillna(0.0),
+                                        vol.reindex(columns=[fund]).reindex(cal), pd.DataFrame(1.0, index=cal, columns=[fund]))
+        macro[fund] = fund_tr[fund].ffill()
     cdi_daily, cdi_annual = cdi_daily_from_monthly(cdi_monthly_pct, cal)
     floor = market.current().cash_rate_floor
     if floor is not None:
@@ -369,7 +377,7 @@ def build_panel(raw: dict[str, pd.DataFrame], cdi_monthly_pct: pd.Series,
 
     return Panel(open=o[keep], high=h[keep], low=l[keep], close=tr[keep], raw_close=raw_c[keep],
                  volume=v[keep], traded_value=traded_value[keep], traded=traded[keep],
-                 macro=macro, cdi_daily=cdi_daily, cdi_annual=cdi_annual, cleaning_log=log)
+                 macro=macro, cdi_daily=cdi_daily, cdi_annual=cdi_annual, cleaning_log=log, price=c[keep])
 
 
 def load_panel(start: str = "2004-01-01", min_history: int = 300) -> Panel:

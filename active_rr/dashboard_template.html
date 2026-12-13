@@ -162,7 +162,7 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
         <div class="verdict" id="verdict"></div>
         <div class="grid2">
           <div>
-            <h3>As regras de entrada</h3>
+            <h3 id="checksTitle">As regras de entrada</h3>
             <ul class="checks" id="checks"></ul>
           </div>
           <div>
@@ -176,10 +176,10 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
         <div style="margin-top:18px">
           <h3>Preço no último ano <span class="sub">com dividendos reinvestidos</span></h3>
           <div class="legend" id="lgPrice"></div>
-          <div class="chartbox"><canvas id="cPrice" height="280" role="img" aria-label="Preço da ação com médias de 50 e 200 dias e a máxima dos 20 pregões anteriores."></canvas><div class="tip" id="tPrice"></div></div>
-          <h3 style="margin-top:14px">Score de momentum <span class="sub">retorno de 6 meses dividido pela volatilidade; precisa estar em 1,0 ou mais</span></h3>
+          <div class="chartbox"><canvas id="cPrice" height="280" role="img" aria-label="Preço da ação no último ano."></canvas><div class="tip" id="tPrice"></div></div>
+          <h3 style="margin-top:14px"><span id="scoreTitle">Score de momentum</span> <span class="sub" id="scoreSub"></span></h3>
           <div class="legend" id="lgScore"></div>
-          <div class="chartbox"><canvas id="cScore" height="150" role="img" aria-label="Score de momentum da ação no último ano, com a linha de corte em 1,0."></canvas><div class="tip" id="tScore"></div></div>
+          <div class="chartbox"><canvas id="cScore" height="150" role="img" aria-label="Score da ação no último ano."></canvas><div class="tip" id="tScore"></div></div>
         </div>
       </div>
     </section>
@@ -217,9 +217,45 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
   function capital() { return Math.max(1000, +$("capital").value || MK.default_capital); }
   function icon(state) { var i = el("span", "ico " + state, state === "on" ? "✓" : state === "off" ? "✕" : state === "wait" ? "…" : "–"); i.setAttribute("aria-hidden", "true"); return i; }
 
+  function rot() { return DATA.strategy.kind === "rotation"; }
+  function ord(k) { return k === null || k === undefined || !isFinite(k) ? "–" : Math.round(k) + "ª"; }
+  var SETOR = { agro: "agronegócio", commodity_largecap: "commodities", defensives_health: "saúde e defensivas", domestic_cyclicals: "cíclicas domésticas",
+    financials: "financeiro", industrials_exporters: "indústria e exportadoras", other_equity: "outros", tech_growth: "tecnologia e crescimento",
+    utilities_infra: "energia e infraestrutura", consumer: "consumo", health: "saúde", industrials: "indústria", investment_companies: "holdings de investimento",
+    materials: "materiais", real_estate: "imobiliário", staples: "consumo básico", tech: "tecnologia", telecom: "telecom" };
+  function sectorPt(x) { return SETOR[x] || x.replace(/_/g, " "); }
+  function scoreShort() { return DATA.strategy.score_name; }
+  function scoreTitle() { return scoreShort().charAt(0).toUpperCase() + scoreShort().slice(1); }
+  function scoreShown(v) { var st = DATA.strategy; return v === null || !isFinite(v) ? null : v * st.score_sign * (st.score_unit === "%" ? 100 : 1); }
+  function scoreFmt(v) { var x = scoreShown(v); return x === null ? "–" : DATA.strategy.score_unit === "%" ? num(x, 1) + "%" : num(x, 2); }
+  function topPt() { var st = DATA.strategy; return "entre as " + st.n + " de " + st.score_best + " " + scoreShort(); }
+  function rankOf(o, s) { return o && o.rank !== undefined && o.rank !== null ? o.rank : (s ? s.checks.rank : null); }
+  function freeSlots() {   // slots open at the next review if it were today: empty ones plus holdings below the keep line
+    var st = DATA.strategy, out = 0;
+    DATA.orders.forEach(function (o) { if ((o.signal === "HOLD" || o.signal === "SELL") && !(o.rank !== null && o.rank <= st.hold_n)) out++; });
+    return st.n - DATA.n_positions + out;
+  }
+  function watchPt(s, k) {
+    var st = DATA.strategy, why = [];
+    if (freeSlots() <= 0) why.push("a carteira está cheia (nenhuma posição abaixo da " + st.hold_n + "ª)");
+    if (s && s.checks.sector_held >= DATA.rules.sector_cap) why.push("o setor " + sectorPt(s.sector) + " já tem " + DATA.rules.sector_cap + " ações");
+    if (st.review_today) return ord(k) + " hoje, mas não entrou nesta revisão" + (why.length ? ": " + why.join(" e ") : "");
+    return ord(k) + " hoje; entra na revisão de " + fmtDate(st.next_review) + " se continuar entre as " + st.n + (why.length ? ", mas hoje " + why.join(" e ") : " e houver vaga");
+  }
+  function rotationReason(o, s) {
+    var st = DATA.strategy, k = rankOf(o, s);
+    if (o.signal === "BUY") return ord(k) + " do ranking na revisão mensal de hoje: " + topPt() + " e há vaga";
+    if (o.signal === "TRIM") return "o caixa ficou negativo (imposto anual da ISK): vende uma fatia, até " + pct(o.weight, 0) + " da carteira";
+    if (o.signal === "SELL") return s && !s.checks.eligible ? "perdeu a liquidez mínima" : /index|regime/.test(o.reason) ? "o " + MK.index_name + " fechou o mês abaixo da média de 200 dias"
+      : /no trades/.test(o.reason) ? "sem negócios há 10 pregões" : "caiu para a " + ord(k) + " posição na revisão mensal, abaixo da " + st.hold_n + "ª";
+    if (o.signal === "HOLD" && s && s.position) return "na carteira há " + s.position.bars + " pregões, " + spct(s.position.ret) + "; hoje é a " + ord(k) + " (só sai se cair abaixo da " + st.hold_n + "ª numa revisão)";
+    if (o.signal === "WATCH") return watchPt(s, k);
+    return o.reason;
+  }
   var SIGNAL = { BUY: ["COMPRA", "buy"], SELL: ["VENDA", "sell"], TRIM: ["REDUZIR", "trim"], HOLD: ["MANTER", "hold"], SKIP: ["SEM ESPAÇO", "skip"], WATCH: ["OBSERVAR", "watch"] };
   function rulePt(c) { return c.name === "ibov_sma200" ? MK.index_name + " acima da média de 200 dias" : c.name === "cdi_cycle" ? "Juros sem alta nos últimos 6 meses (" + MK.policy_name + ")" : c.rule; }
   function reasonPt(o, s) {
+    if (rot()) return rotationReason(o, s);
     if (o.signal === "BUY") return "nova máxima de 20 dias em tendência de alta; há orçamento";
     if (o.signal === "SKIP") return "entrada válida hoje, mas sem espaço (orçamento, vagas ou limite por setor)";
     if (o.signal === "WATCH") return "tendência e momentum fortes; falta fechar acima da máxima de 20 dias (" + pct(-s.checks.dist_high, 1) + " abaixo)";
@@ -237,10 +273,18 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     $("regimeSub").textContent = "fechamento de " + fmtDate(DATA.date) + " · " + MK.rate_name + " " + num(g.cdi_annual_pct, 2) + "% a.a. (" + (g.cdi_change_6m_pp >= 0 ? "+" : "−") + num(Math.abs(g.cdi_change_6m_pp), 2) + " p.p. em 6 meses) · " + MK.index_name + " " + (g.ibov_vs_sma200_pct >= 0 ? "+" : "−") + num(Math.abs(g.ibov_vs_sma200_pct), 1) + "% vs média de 200 dias";
     $("budget").textContent = pct(g.budget, 0);
     var chips = clear($("chips"));
+    if (!g.components.length) { var row0 = el("div", "chip"); row0.appendChild(icon("na")); row0.appendChild(el("span", "", "Sem filtro de regime: a carteira fica sempre investida")); chips.appendChild(row0); }
     g.components.forEach(function (c) {
       var row = el("div", "chip"); row.appendChild(icon(c.on ? "on" : "off"));
       row.appendChild(el("span", "", rulePt(c) + (c.on ? ": sim" : ": não") + (c.required ? " (obrigatório)" : ""))); chips.appendChild(row);
     });
+    if (rot()) {
+      var st = DATA.strategy, when = st.review_today ? "Hoje é dia de revisão mensal: as trocas abaixo valem para a abertura de amanhã." : "As trocas só acontecem na revisão mensal; a próxima é no fechamento de " + fmtDate(st.next_review) + ".";
+      $("budgetNote").textContent = (!g.components.length ? "A estratégia não olha juros nem tendência do mercado: fica investida nas " + st.n + " ações escolhidas, inclusive em quedas fortes. O caixa que aparece vem só de arredondamento e da variação dos pesos. "
+        : g.budget === 0 ? "O " + MK.index_name + " fechou o último mês abaixo da média de 200 dias: a carteira fica em caixa até um fechamento de mês acima dela. "
+        : "O " + MK.index_name + " fechou o último mês acima da média de 200 dias: carteira investida. ") + when;
+      return;
+    }
     $("budgetNote").textContent = g.budget === 0 ? "Juros subindo: a estratégia não compra ações e fica 100% em caixa até os juros (" + MK.policy_name + ") pararem de subir."
       : g.budget < 1 ? "Juros favoráveis, mas o " + MK.index_name + " está abaixo da média de 200 dias: no máximo metade da carteira em ações."
       : "Juros e mercado favoráveis: até 100% da carteira pode ir para ações, se houver sinais.";
@@ -248,7 +292,8 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
   function renderOrders() {
     var cap = capital(), scale = cap / DATA.equity, tb = clear($("orders"));
     var hd = tb.createTHead().insertRow();
-    ["Ação", "Sinal", "Preço", "Stop", "Peso", "Valor", "Qtd.", "Score", "Motivo"].forEach(function (h, k) { var th = el("th", k === 8 ? "wrap-text" : "", h); hd.appendChild(th); });
+    (rot() ? ["Ação", "Sinal", "Preço", "Ranking", "Peso", "Valor", "Qtd.", scoreTitle(), "Motivo"]
+      : ["Ação", "Sinal", "Preço", "Stop", "Peso", "Valor", "Qtd.", "Score", "Motivo"]).forEach(function (h, k) { var th = el("th", k === 8 ? "wrap-text" : "", h); hd.appendChild(th); });
     var body = tb.createTBody(), counts = {}, watched = 0;
     DATA.orders.forEach(function (o) {
       counts[o.signal] = (counts[o.signal] || 0) + 1;
@@ -257,12 +302,12 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
       r.insertCell().appendChild(tickerLink(o.t));
       var tag = el("span", "tag " + SIGNAL[o.signal][1], SIGNAL[o.signal][0]); r.insertCell().appendChild(tag);
       r.insertCell().textContent = num(o.price, 2);
-      r.insertCell().textContent = o.stop === null ? "–" : num(o.stop, 2);
+      r.insertCell().textContent = rot() ? ord(o.rank) : o.stop === null ? "–" : num(o.stop, 2);
       r.insertCell().textContent = o.weight === null ? "–" : pct(o.weight, 1);
       var val = o.weight === null ? null : o.weight * DATA.equity * scale;
       r.insertCell().textContent = val === null ? "–" : money(val);
       r.insertCell().textContent = val === null ? "–" : Math.floor(val / o.price).toLocaleString("pt-BR");
-      r.insertCell().textContent = num(o.score, 2);
+      r.insertCell().textContent = rot() ? scoreFmt(o.score) : num(o.score, 2);
       var why = r.insertCell(); why.className = "wrap-text"; why.textContent = reasonPt(o, s);
     });
     if (!DATA.orders.length) { var r0 = body.insertRow(), c0 = r0.insertCell(); c0.colSpan = 9; c0.textContent = "Nada em carteira e nada para observar: ficar em caixa."; }
@@ -275,11 +320,24 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     if (counts.TRIM) parts.push(counts.TRIM + " redução");
     $("ordersSummary").textContent = (act ? "Ordens para a abertura: " + parts.join(", ") + "." : "Nenhuma ordem para a abertura do próximo pregão.") +
       " Carteira de referência com " + DATA.n_positions + (DATA.n_positions === 1 ? " posição" : " posições") + ", " + pct(DATA.invested, 0) + " investido e " + pct(1 - DATA.invested, 0) + " em caixa" +
-      (counts.WATCH ? "; " + counts.WATCH + " em observação, perto de um sinal." : ".");
+      (counts.WATCH ? "; " + counts.WATCH + " em observação, " + (rot() ? "entre as " + DATA.strategy.n + " de hoje e fora da carteira." : "perto de um sinal.") : ".") +
+      (rot() && !DATA.strategy.review_today ? " Próxima revisão: fechamento de " + fmtDate(DATA.strategy.next_review) + "." : "");
   }
 
   /* ------------------------------------------------ stock tester */
+  function rotationVerdict(s) {
+    var c = s.checks, sig = s.signal ? s.signal.signal : null, st = DATA.strategy;
+    if (s.position) {
+      if (sig === "SELL") return ["off", "Vender na abertura", reasonPt(s.signal, s) + "."];
+      return ["on", "Em carteira: manter", "Comprada em " + fmtDate(s.position.entry_date) + " a " + num(s.position.entry_px, 2) + "; " + reasonPt({ signal: "HOLD" }, s) + "."];
+    }
+    if (sig === "BUY") return ["on", "Comprar na abertura", "Está entre as " + st.n + " na revisão mensal de hoje e há vaga na carteira."];
+    if (!c.eligible) return ["off", "Fora do ranking", "Não passa no filtro de liquidez, então não concorre a uma vaga."];
+    if (c.in_top) return ["wait", "Candidata na próxima revisão", watchPt(s, c.rank) + "."];
+    return ["off", "Não compra", ord(c.rank) + " do ranking (" + scoreShort() + " " + scoreFmt(c.score) + "); precisa estar " + topPt() + ", e a " + st.n + "ª hoje tem " + scoreFmt(c.cut) + "."];
+  }
   function verdictOf(s) {
+    if (rot()) return rotationVerdict(s);
     var c = s.checks, sig = s.signal ? s.signal.signal : null, g = DATA.regime;
     if (s.position) {
       if (sig === "SELL") return ["off", "Vender na abertura", reasonPt(s.signal, s)];
@@ -307,6 +365,8 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     var v = verdictOf(s), box = clear($("verdict")); box.className = "verdict " + v[0]; box.appendChild(icon(v[0]));
     var txt = el("div"); txt.appendChild(el("b", "", s.t + " · " + v[1])); txt.appendChild(el("span", "note", v[2])); box.appendChild(txt);
     var list = clear($("checks"));
+    $("checksTitle").textContent = rot() ? "As regras da carteira" : "As regras de entrada";
+    if (rot()) { renderRotationTester(s, v); return; }
     checkItem(list, g.budget > 0 ? "on" : "off", "Regime permite ações", "orçamento de hoje: " + pct(g.budget, 0) + " da carteira", pct(g.budget, 0));
     checkItem(list, c.eligible ? "on" : "off", "Liquidez", "mediana negociada de 60 pregões ≥ " + millions(MK.min_traded_value) + "/dia e negociou em 90% do último ano",
       millions(c.traded_value) + "/dia");
@@ -316,7 +376,7 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     checkItem(list, c.score_ok ? "on" : "off", "Score de momentum ≥ " + num(r.score_min, 1), "retorno de 6 meses dividido pela volatilidade" + (c.rank !== null ? "; " + c.rank + "º entre as líquidas" : ""), num(c.score, 2));
     checkItem(list, c.trigger ? "on" : (c.setup ? "wait" : "off"), "Gatilho: nova máxima de 20 dias", "fechamento acima da máxima dos 20 pregões anteriores (" + num(c.prior_high, 2) + ")",
       c.dist_high === null ? "–" : (c.trigger ? "rompeu, " : "") + spct(c.dist_high));
-    checkItem(list, c.sector_held < r.sector_cap ? "on" : "off", "Limite por setor", "no máximo " + r.sector_cap + " ações do mesmo setor (" + (s.sector === "other_equity" ? "outros" : s.sector.replace(/_/g, " ")) + ")", c.sector_held + " de " + r.sector_cap);
+    checkItem(list, c.sector_held < r.sector_cap ? "on" : "off", "Limite por setor", "no máximo " + r.sector_cap + " ações do mesmo setor (" + sectorPt(s.sector) + ")", c.sector_held + " de " + r.sector_cap);
 
     var kv = clear($("sizing")), cap = capital();
     function cell(k, val) { var d = el("div"); d.appendChild(el("span", "", k)); d.appendChild(el("b", "", val)); kv.appendChild(d); }
@@ -345,9 +405,49 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
       if (tot.length) { var f = tb.createTFoot().insertRow(), fc = f.insertCell(); fc.colSpan = 6; fc.className = "note"; fc.style.textAlign = "left";
         fc.textContent = tot.length + " operações encerradas" + (s.trips.length > 8 ? " (mostrando as 8 mais recentes)" : "") + ", " + wins + " com lucro, média de " + snum(tot.reduce(function (a, t) { return a + t.r; }, 0) / tot.length, 2) + "R."; }
     }
+    finishTester(s);
+  }
+  function finishTester(s) {
     $("ticker").value = s.t;
     Array.prototype.forEach.call($("quick").children, function (b) { b.setAttribute("aria-pressed", String(b.textContent === s.t)); });
     hoverP = hoverS = -1; drawCharts();
+  }
+  function renderRotationTester(s, v) {
+    var c = s.checks, st = DATA.strategy, r = DATA.rules, g = DATA.regime, list = $("checks");
+    if (g.components.length) checkItem(list, g.budget > 0 ? "on" : "off", "Regime permite ações", g.components[0].rule, pct(g.budget, 0));
+    checkItem(list, c.eligible ? "on" : "off", "Liquidez", "mediana negociada de 60 pregões ≥ " + millions(MK.min_traded_value) + "/dia e negociou em 90% do último ano", millions(c.traded_value) + "/dia");
+    checkItem(list, c.in_top ? "on" : (s.position ? "na" : "off"), topPt().charAt(0).toUpperCase() + topPt().slice(1), st.score_label + "; a " + st.n + "ª hoje tem " + scoreFmt(c.cut) + (s.position ? " (regra de compra; esta já está na carteira)" : ""), c.rank === null ? "–" : ord(c.rank) + " · " + scoreFmt(c.score));
+    checkItem(list, c.keep ? "on" : "off", "Fica enquanto estiver entre as " + st.hold_n, "quem já está na carteira só é vendido se cair abaixo da " + st.hold_n + "ª numa revisão", ord(c.rank));
+    var sectorOk = s.position || c.sector_held < r.sector_cap;
+    checkItem(list, sectorOk ? "on" : "off", "Limite por setor", "no máximo " + r.sector_cap + " ações do mesmo setor (" + sectorPt(s.sector) + ")", c.sector_held + " de " + r.sector_cap);
+    checkItem(list, st.review_today ? "on" : "wait", "Dia de revisão", "compras e vendas só no último pregão do mês, executadas na abertura seguinte", st.review_today ? "hoje" : fmtDate(st.next_review));
+
+    var kv = clear($("sizing")), cap = capital(), w = 1 / st.n;
+    function cell(k, val) { var d = el("div"); d.appendChild(el("span", "", k)); d.appendChild(el("b", "", val)); kv.appendChild(d); }
+    $("sizingTitle").textContent = s.position ? "Posição na carteira de referência" : "Se entrar na próxima revisão";
+    if (s.position) {
+      cell("Preço de entrada", num(s.position.entry_px, 2)); cell("Desde", fmtDate(s.position.entry_date)); cell("Peso na carteira", pct(s.position.weight, 1)); cell("Resultado", spct(s.position.ret));
+      $("sizingNote").textContent = "Já está na carteira de referência. Não há stop: só sai se cair abaixo da " + st.hold_n + "ª posição numa revisão ou perder liquidez. O peso começa em " + pct(w, 0) + " e depois varia com o preço; não é rebalanceado.";
+    } else {
+      cell("Peso", pct(w, 0)); cell("Valor", money(w * cap)); cell("Quantidade", Math.floor(w * cap / s.price).toLocaleString("pt-BR")); cell("Stop", "nenhum");
+      $("sizingNote").textContent = "Peso igual de 1/" + st.n + " da carteira, sem stop. Valores com seu capital de " + money(cap) + " e preço do último fechamento (" + num(s.price, 2) + ")." + (v[0] === "off" ? " Só vale se a ação estiver entre as " + st.n + " numa revisão mensal." : "");
+    }
+
+    var tb = clear($("trips"));
+    if (!s.trips.length) { var r0 = tb.insertRow(), c0 = r0.insertCell(); c0.className = "note"; c0.textContent = "A estratégia nunca teve esta ação."; }
+    else {
+      var hd = tb.createTHead().insertRow(); ["Entrada", "Saída", "Pregões", "Resultado", "Motivo"].forEach(function (h) { hd.appendChild(el("th", "", h)); });
+      var body = tb.createTBody(), WHY = { signal: "saiu do ranking", regime: "regime", stale: "sem negócios", open: "aberta", trim: "venda parcial (caixa)" };
+      s.trips.slice().reverse().slice(0, 8).forEach(function (t) {
+        var row = body.insertRow(); row.insertCell().textContent = fmtDate(t["in"], true); row.insertCell().textContent = t.out ? fmtDate(t.out, true) : "–";
+        row.insertCell().textContent = t.bars; var rc = row.insertCell(); rc.textContent = spct(t.ret); rc.className = t.ret >= 0 ? "pos" : "neg";
+        row.insertCell().textContent = WHY[t.reason] || t.reason;
+      });
+      var tot = s.trips.filter(function (t) { return t.reason !== "open" && t.reason !== "trim"; }), wins = tot.filter(function (t) { return t.ret > 0; }).length;
+      if (tot.length) { var f = tb.createTFoot().insertRow(), fc = f.insertCell(); fc.colSpan = 5; fc.className = "note"; fc.style.textAlign = "left";
+        fc.textContent = tot.length + (tot.length === 1 ? " posição encerrada" : " posições encerradas") + (s.trips.length > 8 ? " (mostrando as 8 mais recentes)" : "") + ", " + wins + " com lucro, resultado médio de " + spct(tot.reduce(function (a, t) { return a + t.ret; }, 0) / tot.length) + "."; }
+    }
+    finishTester(s);
   }
   function choose(t, scroll) {
     var s = bySymbol(t);
@@ -365,14 +465,14 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     var ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     var font = css("--font"), ink2 = css("--ink-2"), ink3 = css("--ink-3"), line = css("--line"), axis = css("--axis"), surface = css("--surface");
     var n = DATA.days.length, left = 54, right = 12, top = 10, bottom = 24, pw = W - left - right, ph = H - top - bottom;
-    var lo = Infinity, hi = -Infinity;
+    var F = opt.fmt || function (v) { return num(v, 2); }, lo = Infinity, hi = -Infinity;
     series.concat(opt.refs || []).forEach(function (s) { (s.values || [s.value]).forEach(function (v) { if (v !== null && isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }); });
     if (!isFinite(lo)) { lo = 0; hi = 1; } if (hi <= lo) hi = lo + 1;
     var pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
     var X = function (i) { return left + i / (n - 1) * pw; }, Y = function (v) { return top + (1 - (v - lo) / (hi - lo)) * ph; };
     var raw = (hi - lo) / 4, mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 2.5, 5, 10].map(function (k) { return k * mag; }).filter(function (k) { return k >= raw; })[0];
     ctx.font = "11px " + font; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.lineWidth = 1;
-    for (var v = Math.ceil(lo / step) * step; v <= hi; v += step) { var y = Math.round(Y(v)) + 0.5; ctx.strokeStyle = line; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + pw, y); ctx.stroke(); ctx.fillStyle = ink2; ctx.fillText(num(v, step < 1 ? 1 : 0), left - 7, y); }
+    for (var v = Math.ceil(lo / step) * step; v <= hi; v += step) { var y = Math.round(Y(v)) + 0.5; ctx.strokeStyle = line; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + pw, y); ctx.stroke(); ctx.fillStyle = ink2; ctx.fillText(num(v, step < 1 ? 1 : 0) + (opt.unit || ""), left - 7, y); }
     ctx.textAlign = "center"; ctx.textBaseline = "top"; var lastX = -99;
     for (var i = 1; i < n; i++) if (DATA.days[i].slice(5, 7) !== DATA.days[i - 1].slice(5, 7)) { var xx = X(i); if (xx - lastX < 46) continue; lastX = xx; var m = +DATA.days[i].slice(5, 7) - 1; ctx.fillStyle = ink2; ctx.fillText(MESES[m] + (m === 0 ? " " + DATA.days[i].slice(2, 4) : ""), xx, top + ph + 7); }
     ctx.strokeStyle = axis; ctx.beginPath(); ctx.moveTo(left, top + ph + 0.5); ctx.lineTo(left + pw, top + ph + 0.5); ctx.stroke();
@@ -385,18 +485,19 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     if (hover >= 0) { var hx = Math.round(X(hover)) + 0.5; ctx.strokeStyle = ink3; ctx.beginPath(); ctx.moveTo(hx, top); ctx.lineTo(hx, top + ph); ctx.stroke();
       series.forEach(function (s) { var v = s.values[hover]; if (v === null || !isFinite(v)) return; ctx.beginPath(); ctx.arc(X(hover), Y(v), 5, 0, 6.3); ctx.fillStyle = surface; ctx.fill(); ctx.beginPath(); ctx.arc(X(hover), Y(v), 3.5, 0, 6.3); ctx.fillStyle = s.color; ctx.fill(); }); }
     var lg = clear(legend), at = hover >= 0 ? hover : n - 1;
-    series.forEach(function (s) { var it = el("span"), k = el("i", "key" + (s.dash ? " dash" : "")); k.style.borderColor = s.color; it.appendChild(k); it.appendChild(document.createTextNode(s.name + " ")); it.appendChild(el("b", "", num(s.values[at], 2))); lg.appendChild(it); });
+    series.forEach(function (s) { var it = el("span"), k = el("i", "key" + (s.dash ? " dash" : "")); k.style.borderColor = s.color; it.appendChild(k); it.appendChild(document.createTextNode(s.name + " ")); it.appendChild(el("b", "", F(s.values[at]))); lg.appendChild(it); });
     (opt.refs || []).forEach(function (r) { var it = el("span"), k = el("i", "key dash"); k.style.borderColor = ink2; it.appendChild(k); it.appendChild(document.createTextNode(r.name)); lg.appendChild(it); });
     cv.onpointermove = function (ev) {
       var rect = cv.getBoundingClientRect(), x = ev.clientX - rect.left, i = Math.max(0, Math.min(n - 1, Math.round((x - left) / pw * (n - 1))));
       setHover(i); var t = clear(tip); t.appendChild(el("div", "d", fmtDate(DATA.days[i])));
-      series.forEach(function (s) { var r = el("div", "r"), k = el("i", "key" + (s.dash ? " dash" : "")); k.style.borderColor = s.color; r.appendChild(k); r.appendChild(el("b", "", num(s.values[i], 2))); r.appendChild(el("span", "", s.name)); t.appendChild(r); });
+      series.forEach(function (s) { var r = el("div", "r"), k = el("i", "key" + (s.dash ? " dash" : "")); k.style.borderColor = s.color; r.appendChild(k); r.appendChild(el("b", "", F(s.values[i]))); r.appendChild(el("span", "", s.name)); t.appendChild(r); });
       t.style.display = "block"; var l = x + 14; if (l + t.offsetWidth > rect.width - 4) l = x - t.offsetWidth - 14; t.style.left = Math.max(4, l) + "px"; t.style.top = "4px";
     };
     cv.onpointerleave = function () { setHover(-1); tip.style.display = "none"; };
   }
   function drawCharts() {
     if (!stock) return;
+    if (rot()) { drawRotationCharts(); return; }
     drawLine($("cPrice"), $("tPrice"), $("lgPrice"), [
       { name: stock.t, values: stock.c, color: css("--s1") },
       { name: "Média 50 dias", values: stock.s50, color: css("--s2"), width: 1.5 },
@@ -406,29 +507,78 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
       { refs: [{ name: "Corte de entrada (1,0)", value: DATA.rules.score_min }, { name: "", value: 0 }].slice(0, 1) }, hoverS, function (i) { if (i !== hoverS) { hoverS = i; drawCharts(); } });
   }
 
+  function drawRotationCharts() {
+    var st = DATA.strategy, pctUnit = st.score_unit === "%", scale = function (a) { return a.map(scoreShown); };
+    drawLine($("cPrice"), $("tPrice"), $("lgPrice"), [
+      { name: stock.t, values: stock.c, color: css("--s1") },
+      { name: "Média 50 dias", values: stock.s50, color: css("--s2"), width: 1.5 },
+      { name: "Média 200 dias", values: stock.s200, color: css("--ink-3"), width: 1.5 }], {}, hoverP, function (i) { if (i !== hoverP) { hoverP = i; drawCharts(); } });
+    drawLine($("cScore"), $("tScore"), $("lgScore"), [
+      { name: stock.t, values: scale(stock.score), color: css("--s1") },
+      { name: st.n + "ª " + st.score_best + " do dia (corte)", values: scale(st.cut), color: css("--s3"), width: 1.5, dash: true }],
+      pctUnit ? { unit: "%", fmt: function (v) { return v === null || !isFinite(v) ? "–" : num(v, 1) + "%"; } } : {}, hoverS, function (i) { if (i !== hoverS) { hoverS = i; drawCharts(); } });
+  }
+  function chartLabels() {
+    if (rot()) {
+      var st = DATA.strategy;
+      $("scoreTitle").textContent = scoreTitle();
+      $("scoreSub").textContent = st.score_label + "; entra quem está " + topPt() + " (linha tracejada: a " + st.n + "ª de cada dia)";
+      $("cPrice").setAttribute("aria-label", "Preço da ação no último ano, com médias de 50 e 200 dias.");
+      $("cScore").setAttribute("aria-label", scoreTitle() + " da ação no último ano, com a linha da " + st.n + "ª " + st.score_best + " do universo em cada dia.");
+    } else {
+      $("scoreTitle").textContent = "Score de momentum";
+      $("scoreSub").textContent = "retorno de 6 meses dividido pela volatilidade; precisa estar em " + num(DATA.rules.score_min, 1) + " ou mais";
+      $("cPrice").setAttribute("aria-label", "Preço da ação com médias de 50 e 200 dias e a máxima dos 20 pregões anteriores.");
+      $("cScore").setAttribute("aria-label", "Score de momentum da ação no último ano, com a linha de corte em " + num(DATA.rules.score_min, 1) + ".");
+    }
+  }
+
   /* ------------------------------------------------ strategy panel */
-  function renderStrategy() {
-    var r = DATA.rules, ol = clear($("rules"));
-    [["Orçamento", "0% de ações se os juros (" + MK.policy_name + ") subiram mais de 0,25 p.p. em 6 meses; 50% se não subiram mas o " + MK.index_name + " está abaixo da média de 200 dias; 100% se ambos favoráveis."],
+  function rulesList() {
+    var r = DATA.rules;
+    if (rot()) {
+      var st = DATA.strategy;
+      return [["Universo", MK.universe + ", com mediana negociada ≥ " + millions(MK.min_traded_value) + "/dia."],
+        ["Ranking", "no último pregão de cada mês, as ações líquidas são ordenadas por " + scoreShort() + " (" + st.score_label + "), da " + st.score_best + " para a " + (st.score_best === "menor" ? "maior" : "menor") + "."],
+        ["Compra", "as " + st.n + " primeiras do ranking que ainda não estão na carteira, se houver vaga, na abertura seguinte, com peso igual de " + pct(1 / st.n, 0) + " da carteira."],
+        ["Venda", "na revisão, quem caiu abaixo da " + st.hold_n + "ª posição; a qualquer momento, quem perde a liquidez mínima. A folga entre a " + st.n + "ª e a " + st.hold_n + "ª evita trocar por pouca diferença."],
+        ["Sem stop", "a posição fica enquanto estiver entre as " + st.hold_n + ", por mais que caia, e o peso não é rebalanceado entre as revisões. Sem alvo de lucro."],
+        ["Setor", "no máximo " + r.sector_cap + " ações do mesmo setor."],
+        ["Regime", st.regime === "none" ? "nenhum: a carteira fica sempre investida, inclusive em quedas fortes do mercado." : st.regime_label + "."],
+        ["Caixa", "o que não está em ações " + MK.cash + "."],
+        ["Custos", MK.costs + "."],
+        ["Impostos", MK.tax + "."]];
+    }
+    return [["Orçamento", "0% de ações se os juros (" + MK.policy_name + ") subiram mais de 0,25 p.p. em 6 meses; 50% se não subiram mas o " + MK.index_name + " está abaixo da média de 200 dias; 100% se ambos favoráveis."],
      ["Universo", MK.universe + ", com mediana negociada ≥ " + millions(MK.min_traded_value) + "/dia."],
      ["Entrada", "fechamento acima da média de 200 dias, média de 50 acima da de 200, retorno de 6 meses acima do caixa, score ≥ " + num(r.score_min, 1) + " e fechamento acima da máxima dos 20 pregões anteriores. Compra na abertura seguinte."],
      ["Tamanho", "stop a 3 ATR(20), entre 4% e 15%; o peso faz o stop custar " + pct(r.risk_per_trade, 0) + " da carteira, até " + pct(r.max_weight, 0) + ". Máximo de " + r.max_positions + " posições e " + r.sector_cap + " por setor."],
      ["Saída", "fechamento abaixo da média de 200 dias, score negativo, stop atingido ou orçamento menor. Posição acima de " + pct(r.drift_cap, 0) + " volta a " + pct(r.max_weight, 0) + ". Sem alvo de lucro."],
      ["Caixa", "o que não está em ações " + MK.cash + "."],
      ["Custos", MK.costs + "."],
-     ["Impostos", MK.tax + "."]].forEach(function (x) { var li = el("li"); li.appendChild(el("b", "", x[0] + ": ")); li.appendChild(document.createTextNode(x[1])); ol.appendChild(li); });
+     ["Impostos", MK.tax + "."]];
+  }
+  function renderStrategy() {
+    var ol = clear($("rules"));
+    rulesList().forEach(function (x) { var li = el("li"); li.appendChild(el("b", "", x[0] + ": ")); li.appendChild(document.createTextNode(x[1])); ol.appendChild(li); });
     $("afterLabel").textContent = MK.after;
     var tb = clear($("periods")), hd = tb.createTHead().insertRow();
-    ["Período", "Estratégia", "Sem filtro de regime", MK.rate_name + " líquido", MK.index_name, "Pior queda da estratégia", "Pior queda do " + MK.index_name].forEach(function (h) { hd.appendChild(el("th", "", h)); });
+    var has = function (k) { return DATA.periods.some(function (p) { return p[k] !== undefined && p[k] !== null; }); }, noReg = has("no_regime"), fund = has("fund");
+    var cols = [["Estratégia", "strategy"]].concat(noReg ? [["Sem filtro de regime", "no_regime"]] : [], [[MK.rate_name + " líquido", "cash_net"], [MK.index_name, "index"]],
+      fund ? [[MK.fund_name + " com dividendos", "fund"]] : []);
+    var dds = [["Pior queda da estratégia", "strategy_dd"], ["Pior queda do " + MK.index_name, "index_dd"]].concat(fund ? [["Pior queda do " + MK.fund_name, "fund_dd"]] : []);
+    ["Período"].concat(cols.map(function (c) { return c[0]; }), dds.map(function (c) { return c[0]; })).forEach(function (h) { hd.appendChild(el("th", "", h)); });
     var body = tb.createTBody();
     DATA.periods.forEach(function (p) {
       var row = body.insertRow(); row.insertCell().textContent = periodName(p);
-      [p.strategy, p.no_regime, p.cash_net, p.index].forEach(function (v) { row.insertCell().textContent = spct(v); });
-      row.insertCell().textContent = pct(p.strategy_dd, 0); row.insertCell().textContent = pct(p.index_dd, 0);
+      cols.forEach(function (c) { row.insertCell().textContent = p[c[1]] === undefined ? "–" : spct(p[c[1]]); });
+      dds.forEach(function (c) { row.insertCell().textContent = p[c[1]] === undefined ? "–" : pct(p[c[1]], 0); });
       if (p.name === MK.headline) row.style.fontWeight = "600";
     });
     var h = headlinePeriod();
-    $("periodsNote").textContent = (h ? periodSentence(h) + " " : "") + "“Sem filtro de regime” é a mesma estratégia sempre com orçamento de 100%: mostra o que o filtro fez, não é uma regra alternativa. " +
+    $("periodsNote").textContent = (h ? periodSentence(h) + " " : "") +
+      (noReg ? "“Sem filtro de regime” é a mesma estratégia sempre com orçamento de 100%: mostra o que o filtro fez, não é uma regra alternativa. " : "") +
+      (fund ? "O " + MK.fund_name + " é um ETF que dá para comprar: é a comparação mais justa, com os dividendos reinvestidos; o Yahoo só tem os dividendos dele desde " + year(MK.fund_from) + ", por isso ele só aparece nos períodos que começam depois. " : "") +
       MK.index_note + " " + MK.note + " Não é recomendação de investimento.";
   }
   var WORD = { design: "Desenho", history: "Histórico", validation: "Validação", test: "Teste", unseen: "Fora da amostra", full: "Tudo" };
@@ -438,9 +588,14 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     return designed ? WORD[key] + " " + years : years + (key === "full" ? " (tudo)" : "");
   }
   function headlinePeriod() { for (var k = 0; k < DATA.periods.length; k++) if (DATA.periods[k].name === MK.headline) return DATA.periods[k]; return null; }
+  function joinPt(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " e " + a[a.length - 1]; }
   function periodSentence(p) {
-    var vs = (p.strategy > p.cash_net ? "acima" : "abaixo") + " do caixa líquido e " + (p.strategy > p.index ? "acima" : "abaixo") + " do " + MK.index_name;
-    return "Em " + year(p.from) + "–" + year(p.to) + ", a estratégia rendeu " + spct(p.strategy) + " ao ano, " + vs + " (" + MK.rate_name + " líquido " + spct(p.cash_net) + ", " + MK.index_name + " " + spct(p.index) +
+    var refs = [["caixa líquido", MK.rate_name + " líquido", p.cash_net], [MK.index_name, MK.index_name, p.index]];
+    if (p.fund !== undefined && p.fund !== null) refs.push([MK.fund_name + " com dividendos", MK.fund_name, p.fund]);
+    var above = refs.filter(function (r) { return p.strategy > r[2]; }).map(function (r) { return "do " + r[0]; }),
+        below = refs.filter(function (r) { return p.strategy <= r[2]; }).map(function (r) { return "do " + r[0]; });
+    var vs = [above.length ? "acima " + joinPt(above) : "", below.length ? "abaixo " + joinPt(below) : ""].filter(Boolean).join(" e ");
+    return "Em " + year(p.from) + "–" + year(p.to) + ", a estratégia rendeu " + spct(p.strategy) + " ao ano, " + vs + " (" + refs.map(function (r) { return r[1] + " " + spct(r[2]); }).join(", ") +
       "), com pior queda de " + pct(p.strategy_dd, 0) + " contra " + pct(p.index_dd, 0) + " do índice.";
   }
 
@@ -448,19 +603,25 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
   function renderMarket(t) {
     stock = null; showAllWatch = false;
     $("title").textContent = "Estratégia " + MK.exchange + ": recomendações para o pregão após " + fmtDate(DATA.date);
-    $("lede").textContent = "O dinheiro fica em caixa (" + MK.rate_name + ") por padrão. Ações só entram quando o regime de juros é favorável e uma ação líquida, em tendência forte de alta, rompe a máxima de 20 dias. Cada posição arrisca cerca de 1% do patrimônio e sai quando a tendência quebra. As ordens valem para a abertura do próximo pregão.";
+    var st = DATA.strategy;
+    $("lede").textContent = rot() ? "Carteira com as " + st.n + " ações líquidas de " + st.score_best + " " + scoreShort() + ", em pesos iguais. O ranking é refeito no último pregão de cada mês: entra quem está entre as " + st.n +
+      " primeiras e sai só quem cai abaixo da " + st.hold_n + "ª ou perde liquidez. Sem stop" + (st.regime === "none" ? " e sem filtro de regime: a carteira fica sempre investida." : "; " + st.regime_label + ".") + " As ordens valem para a abertura seguinte à revisão."
+      : "O dinheiro fica em caixa (" + MK.rate_name + ") por padrão. Ações só entram quando o regime de juros é favorável e uma ação líquida, em tendência forte de alta, rompe a máxima de 20 dias. Cada posição arrisca cerca de 1% do patrimônio e sai quando a tendência quebra. As ordens valem para a abertura do próximo pregão.";
     var h = headlinePeriod(), hl = $("headline");
     hl.hidden = !h; if (h) hl.textContent = MK.name + ". " + periodSentence(h) + " " + MK.note;
     $("cur").textContent = MK.money.replace("{}", "").trim();
     $("capital").value = CAP[MK.key] || MK.default_capital;
-    $("ordersNote").textContent = "Carteira de referência: a que segue as regras desde " + year(MK.history_start) + ", com valores escalados ao capital digitado. Quem começa agora parte só de caixa e entra apenas nos próximos sinais de COMPRA. Quantidades arredondadas para baixo; preços são do último fechamento, a ordem executa na abertura.";
+    $("ordersNote").textContent = "Carteira de referência: a que segue as regras desde " + year(MK.history_start) + ", com valores escalados ao capital digitado. " +
+      (rot() ? "Quem começa agora pode montar a carteira na próxima revisão com as " + st.n + " primeiras do ranking (até " + DATA.rules.sector_cap + " por setor), em pesos iguais. "
+        : "Quem começa agora parte só de caixa e entra apenas nos próximos sinais de COMPRA. ") +
+      "Quantidades arredondadas para baixo; preços são do último fechamento, a ordem executa na abertura.";
     $("since").textContent = year(MK.history_start);
     $("testDate").textContent = fmtDate(DATA.date);
     $("ticker").placeholder = "ex.: " + MK.example; $("ticker").value = "";
     var dl = clear($("tickers")); DATA.stocks.slice().sort(function (a, b) { return a.t < b.t ? -1 : 1; }).forEach(function (s) { var o = el("option"); o.value = s.t; dl.appendChild(o); });
     var quick = clear($("quick")), seen = {}, n = 0;
     DATA.orders.forEach(function (o) { if (seen[o.t] || n >= 14) return; seen[o.t] = 1; n++; var b = el("button", "", o.t); b.type = "button"; b.addEventListener("click", function () { choose(o.t); }); quick.appendChild(b); });
-    renderRegime(); renderOrders(); renderStrategy();
+    chartLabels(); renderRegime(); renderOrders(); renderStrategy();
     Array.prototype.forEach.call($("markets").children, function (b) { b.setAttribute("aria-pressed", String(b.dataset.key === MK.key)); });
     $("status").hidden = true; $("app").hidden = false;
     choose(bySymbol(t) ? t : (DATA.orders.length ? DATA.orders[0].t : DATA.stocks[0].t));

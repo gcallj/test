@@ -10,8 +10,11 @@ costs and the tax model.
     market.current().name     # "Suécia"
 
 The Brazilian market is the default and is exactly the setup the rules were
-designed on. Sweden is a test of the frozen rules on data they never saw: only
-the units below changed, and they were fixed before the first Swedish run.
+designed on. On Sweden the Brazilian rules were first run unchanged and failed
+(README, Sweden section); Sweden now uses its own strategy, a monthly rotation
+into the ten least volatile liquid stocks (``rotation.py``), chosen on 2009-2019
+only by the protocol in ``research_se.py``. On 2020 onward it about matched the
+XACT Sverige ETF: no proven edge over simply holding the fund.
 """
 
 from __future__ import annotations
@@ -135,15 +138,41 @@ class Market:
     cash_label: str = ""         # what idle cash earns, after tax
     after_label: str = ""        # what the results are net of
     index_note: str = ""         # caveat on the index as a yardstick
+    fund: str = ""               # Yahoo ticker of an index ETF to compare with (dividends reinvested)
+    fund_name: str = ""
+    fund_from: str = ""          # first day the fund's dividend history is complete in the data
     cash_rate_floor: float | None = None   # idle cash never earns less than this (a retail account pays no
                                            # negative rate); the regime still reads the market rate itself
+    strategy: str = "breakout"   # "breakout" (strategy.py) or "rotation" (rotation.py)
+    rotation: dict = field(default_factory=dict)   # RotationParams fields when strategy == "rotation"
 
     def fmt_money(self, v: float) -> str:
         return self.money.format(f"{v:,.0f}")
 
     def params(self):
+        """Breakout parameters (also the liquidity floor used by the yardsticks)."""
         from . import strategy as S
         return S.Params(min_traded_value=self.min_traded_value)
+
+    def rotation_params(self):
+        from . import rotation as RT
+        return RT.RotationParams(**{"min_traded_value": self.min_traded_value, **self.rotation})
+
+    def signals(self, cache):
+        """Signals of this market's strategy."""
+        from . import rotation as RT
+        from . import strategy as S
+        if self.strategy == "rotation":
+            return RT.build_rotation_signals(cache, self.rotation_params())
+        return S.build_signals(cache, self.params())
+
+    def rules(self, initial_capital: float = 100_000.0):
+        """Portfolio rules of this market's strategy."""
+        from . import backtest as B
+        from . import rotation as RT
+        if self.strategy == "rotation":
+            return RT.rotation_rules(self.rotation_params(), initial_capital)
+        return B.PortfolioRules(initial_capital=initial_capital)
 
     def costs(self, exempt_small_sales: bool = False):
         from . import backtest as B
@@ -180,12 +209,18 @@ SWEDEN = Market(
     tax_label="conta ISK: cerca de 0,4% a 1,1% ao ano sobre o valor da conta, sem IR sobre ganhos; "
               "isenção de 150 mil kr em 2025 e 300 mil kr a partir de 2026",
     costs_label="corretagem da Avanza (a classe mais barata para cada ordem) e slippage de 0,10% por lado",
-    periods={"history 2009-2019": ("2009-08-03", "2019-12-31"), "validation 2020-2022": ("2020-01-01", "2022-12-31"),
-             "test 2023-now": ("2023-01-01", None), "unseen 2020-now": ("2020-01-01", None),
+    # chosen on 2009-2019 by the rule in research_se.py; 2020 onward was looked at only after the choice
+    periods={"design 2009-2019": ("2009-08-03", "2019-12-31"), "test 2020-now": ("2020-01-01", None),
              "full 2009-now": ("2009-08-03", None)},
-    note="Nenhum dado sueco foi usado para escolher as regras: todo o período é fora da amostra.",
+    note="A regra foi escolhida entre 13 candidatas usando só 2009 a 2019; 2020 em diante só foi visto depois da "
+         "escolha. Variações razoáveis da mesma regra (número de ações, folga para vender, dia da revisão) renderam "
+         "de 8% a 12% ao ano em 2020–2026, perto do ETF XACT Sverige: não há vantagem comprovada sobre comprar o ETF, "
+         "só oscilação um pouco menor. A lista de ações é a de hoje, o que favorece qualquer estratégia que escolhe "
+         "dentro dela.",
+    strategy="rotation", rotation={"score": "lowvol_252", "n": 10, "hold_n": 20, "regime": "none"},
+    fund="XACT-SVERIGE.ST", fund_name="XACT Sverige", fund_from="2013-01-01",   # Yahoo has no dividends before 2013
     cash_rate_floor=0.0,   # STIBOR was below zero in 2015-2021; Swedish savings accounts paid 0%, not less
-    policy_name="STIBOR 3m", example="VOLV-B", headline_period="full 2009-now",
+    policy_name="STIBOR 3m", example="VOLV-B", headline_period="test 2020-now",
     universe_label="ações Large e Mid Cap da Nasdaq Stockholm de uma lista fixa do pacote (uma classe por empresa)",
     cash_label="rende a STIBOR de 3 meses, nunca abaixo de 0%; a conta ISK paga o imposto anual sobre o saldo",
     after_label="após corretagem, slippage e imposto da conta ISK",

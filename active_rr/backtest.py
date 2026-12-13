@@ -91,6 +91,9 @@ class PortfolioRules:
     trim_on_cap: bool = True          # sell weakest names when the regime budget drops below exposure
     trim_only_when_off: bool = False  # ... but only when the cap is zero (regime fully off)
     stale_exit: int = 10              # force-close after N bars without a print (delisting guard)
+    trim_for_cash: bool = False       # if cash goes negative (a year-end wealth tax while fully invested),
+                                      # sell a slice of the largest holding instead of the weakest whole name
+    cash_cushion: float = 0.005       # ... leaving this much of equity in cash after the slice
 
 
 @dataclass
@@ -323,6 +326,14 @@ def run_backtest(panel: Panel, signals: Signals, rules: PortfolioRules = Portfol
                 if pos_val[a] > rules.drift_cap * equity:
                     pending_trim[a] = rules.max_weight
                     pos_val[a] = rules.max_weight * equity      # weight after the trim, for sizing below
+        if rules.trim_for_cash and keep and equity > 0:
+            short = float(pos_val[keep].sum()) - equity         # = -(cash + value of names leaving tomorrow)
+            if short > 0:
+                big = max(keep, key=lambda a: pos_val[a])
+                keep_val = max(pos_val[big] - short - rules.cash_cushion * equity, 0.0)
+                pos_val = pos_val.copy()
+                pos_val[big] = keep_val
+                pending_trim[big] = keep_val / equity
         local_expo = float(pos_val[[a for a in keep if is_local[a]]].sum()) / equity if keep and equity > 0 else 0.0
 
         if (rules.trim_on_cap and local_expo > cap[i] + 1e-9 and keep
