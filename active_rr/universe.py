@@ -99,8 +99,7 @@ def tradable_tickers() -> list[str]:
     """Everything the strategy may buy: B3 equities, FIIs, ETFs and crypto (Brazil), or the market's shares."""
     m = _market()
     if m.key != "br":
-        from .market import SE_STOCKS
-        return list(SE_STOCKS)
+        return list(m.stocks)
     lists = _etl_lists()
     b3 = list(lists["ibovespa_tickers"]) + list(lists["fii_tickers"])
     # Add the successor code of renamed tickers so history is not lost.
@@ -117,7 +116,7 @@ def asset_class(ticker: str) -> str:
     lists = _etl_lists()
     if t.endswith("-USD"):
         return "crypto"
-    if t.endswith(".ST"):
+    if t.endswith((".ST", ".OL", ".CO", ".HE")):
         return "equity"
     if t in ETF_TICKERS:
         return "etf"
@@ -133,9 +132,10 @@ def sector(ticker: str) -> str:
     cls = asset_class(ticker)
     if cls != "equity":
         return cls
-    if ticker.strip().upper().endswith(".ST"):
-        from .market import SE_STOCKS
-        return SE_STOCKS.get(ticker.strip().upper(), "other_equity")
+    from .market import stock_sector
+    other = stock_sector(ticker)
+    if other is not None:
+        return other
     try:
         from ticker_metadata import SECTOR_MAP  # repo-level module
     except Exception:  # pragma: no cover - defensive

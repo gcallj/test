@@ -30,6 +30,7 @@ SCORES = {
     "lowvol_252": "desvio-padrão anualizado dos retornos diários do último ano",
     "div_yield_12m": "dividendos pagos nos últimos 12 meses sobre o preço",
     "mom_lowvol": "média das posições em momentum (12 meses) e em baixa volatilidade",
+    "multi3": "média das posições em momentum (12 meses), baixa volatilidade e dividend yield",
 }
 # how the page shows a score: its name, the sign that turns the score into the number shown (low volatility is
 # ranked on minus the volatility), the unit, and whether the book holds the largest or the smallest numbers
@@ -39,6 +40,7 @@ SCORE_DISPLAY = {
     "lowvol_252": {"name": "volatilidade de 1 ano", "sign": -1, "unit": "%", "best": "menor"},
     "div_yield_12m": {"name": "dividend yield", "sign": 1, "unit": "%", "best": "maior"},
     "mom_lowvol": {"name": "nota combinada", "sign": 1, "unit": "", "best": "maior"},
+    "multi3": {"name": "nota combinada", "sign": 1, "unit": "", "best": "maior"},
 }
 REGIMES = {
     "none": "sempre investido",
@@ -104,6 +106,9 @@ def scores(cache: FactorCache, p: RotationParams | None = None) -> dict[str, pd.
     m = f["mom_12_1"].where(elig).rank(axis=1, pct=True)
     lv = (-vol).where(elig).rank(axis=1, pct=True)
     out["mom_lowvol"] = (m + lv) / 2.0
+    if "div_yield_12m" in out:
+        dy = out["div_yield_12m"].where(elig).rank(axis=1, pct=True)
+        out["multi3"] = (m + lv + dy) / 3.0
     return out
 
 

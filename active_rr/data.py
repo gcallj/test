@@ -411,7 +411,7 @@ if __name__ == "__main__":
 
     _ap = argparse.ArgumentParser(description="Download prices and the cash rate into active_rr/cache/ and print the coverage.")
     _ap.add_argument("--start", default=START_DATE, help="first day to download")
-    _ap.add_argument("--market", default="br", choices=sorted(_market.MARKETS), help="br = B3, se = Nasdaq Stockholm")
+    _ap.add_argument("--market", default="br", choices=sorted(_market.MARKETS), help="br = B3, se = Nasdaq Stockholm; no, dk, fi = research-only markets")
     _args = _ap.parse_args()
     _market.use(_args.market)
     refresh_cache(start=_args.start)

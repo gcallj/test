@@ -230,7 +230,7 @@ def format_view(view: dict, capital: float) -> str:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Regime, orders for the next session and watch-list.")
-    ap.add_argument("--market", default="br", choices=sorted(M.MARKETS), help="br = B3, se = Nasdaq Stockholm")
+    ap.add_argument("--market", default="br", choices=sorted(M.MARKETS), help="br = B3, se = Nasdaq Stockholm; no, dk, fi = research-only markets")
     ap.add_argument("--capital", type=float, default=100_000.0,
                     help="size the orders for this portfolio value (local money: BRL or SEK)")
     ap.add_argument("--start", default=None, help="day the book started following the rules")

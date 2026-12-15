@@ -168,7 +168,7 @@ def write_outputs(ev: dict, out_dir: Path = OUTPUT_DIR) -> dict[str, Path]:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Backtest the selected strategy and print the evidence by period.")
-    ap.add_argument("--market", default="br", choices=sorted(M.MARKETS), help="br = B3, se = Nasdaq Stockholm")
+    ap.add_argument("--market", default="br", choices=sorted(M.MARKETS), help="br = B3, se = Nasdaq Stockholm; no, dk, fi = research-only markets")
     ap.add_argument("--start", default=None, help="first day of the run (default: the market's history start)")
     ap.add_argument("--capital", type=float, default=100_000.0, help="initial capital in local money")
     ap.add_argument("--exempt-20k", action="store_true",

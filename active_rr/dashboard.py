@@ -194,6 +194,7 @@ def build_data(refresh: bool = False) -> dict:
 
 
 SITE_DIR = OUTPUT_DIR / "dashboard_site"
+PAGE_MARKETS = [k for k, m in M.MARKETS.items() if not m.research_only]
 
 
 def write_site(datasets: dict[str, dict], out_dir: Path = SITE_DIR) -> dict[str, Path]:
@@ -209,7 +210,7 @@ def write_site(datasets: dict[str, dict], out_dir: Path = SITE_DIR) -> dict[str,
         paths[key] = out_dir / f"data_{key}.json"
         paths[key].write_text(json.dumps(data, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     listed = [{"key": m.key, "name": m.name, "exchange": m.exchange, "currency": m.currency}
-              for m in M.MARKETS.values() if (out_dir / f"data_{m.key}.json").exists()]
+              for m in M.MARKETS.values() if not m.research_only and (out_dir / f"data_{m.key}.json").exists()]
     paths["markets"] = out_dir / "markets.json"
     paths["markets"].write_text(json.dumps(listed, ensure_ascii=False), encoding="utf-8")
     (out_dir / "data.json").unlink(missing_ok=True)      # single-market file of earlier versions
@@ -218,10 +219,10 @@ def write_site(datasets: dict[str, dict], out_dir: Path = SITE_DIR) -> dict[str,
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Build the daily strategy page.")
-    ap.add_argument("--market", default="all", choices=["all", *sorted(M.MARKETS)], help="market(s) to rebuild")
+    ap.add_argument("--market", default="all", choices=["all", *PAGE_MARKETS], help="market(s) to rebuild")
     ap.add_argument("--refresh", action="store_true", help="download fresh prices first")
     args = ap.parse_args(argv)
-    keys = list(M.MARKETS) if args.market == "all" else [args.market]
+    keys = PAGE_MARKETS if args.market == "all" else [args.market]
     datasets = {}
     for key in keys:
         with M.using(key):

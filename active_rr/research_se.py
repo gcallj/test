@@ -72,7 +72,7 @@ def _candidates() -> list[dict]:
          "params": S.Params(min_traded_value=floor, regime=("ibov_sma200",), regime_required=())},
         {"name": "breakout: sem regime", "kind": "breakout", "params": S.Params(min_traded_value=floor, regime=())},
     ]
-    for score in RT.SCORES:
+    for score in ("mom_12_1", "mom_126_voladj", "lowvol_252", "div_yield_12m", "mom_lowvol"):   # the list as run
         for regime in RT.REGIMES:
             out.append({"name": f"rotação {score}: {'sem regime' if regime == 'none' else 'índice'}", "kind": "rotation",
                         "params": RT.RotationParams(score=score, regime=regime, min_traded_value=floor)})

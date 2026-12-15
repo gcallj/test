@@ -73,6 +73,66 @@ SE_STOCKS: dict[str, str] = {
 }
 
 
+# --------------------------------------------------------------------------- #
+# Fresh markets for the cross-market check (research_v2.py): never used to
+# design anything. Today's large and mid caps, one share class per company,
+# written from memory: a ticker Yahoo no longer has simply drops out.
+# --------------------------------------------------------------------------- #
+NO_STOCKS: dict[str, str] = {
+    "EQNR.OL": "energy", "AKRBP.OL": "energy", "SUBC.OL": "energy", "TGS.OL": "energy", "AKSO.OL": "energy",
+    "DNO.OL": "energy", "BWO.OL": "energy", "VAR.OL": "energy",
+    "DNB.OL": "financials", "GJF.OL": "financials", "STB.OL": "financials", "MING.OL": "financials",
+    "NONG.OL": "financials", "PROT.OL": "financials", "ABG.OL": "financials", "SB1NO.OL": "financials",
+    "TEL.OL": "telecom",
+    "NHY.OL": "materials", "YAR.OL": "materials", "ELK.OL": "materials", "BRG.OL": "materials", "NSKOG.OL": "materials",
+    "MOWI.OL": "staples", "SALM.OL": "staples", "LSG.OL": "staples", "BAKKA.OL": "staples", "AUSS.OL": "staples",
+    "GSF.OL": "staples", "ORK.OL": "staples",
+    "KOG.OL": "industrials", "TOM.OL": "industrials", "VEI.OL": "industrials", "AFG.OL": "industrials",
+    "NEL.OL": "industrials", "HEX.OL": "industrials", "MULTI.OL": "industrials", "WWI.OL": "industrials",
+    "FRO.OL": "shipping", "GOGL.OL": "shipping", "BWLPG.OL": "shipping", "HAFNI.OL": "shipping", "MPCC.OL": "shipping",
+    "WAWI.OL": "shipping", "ODF.OL": "shipping", "SNI.OL": "shipping",
+    "SCHA.OL": "consumer", "KID.OL": "consumer", "EPR.OL": "consumer", "XXL.OL": "consumer", "SATS.OL": "consumer",
+    "NAS.OL": "consumer",
+    "NOD.OL": "tech", "ATEA.OL": "tech", "CRAYN.OL": "tech", "BOUV.OL": "tech", "KIT.OL": "tech", "AUTO.OL": "tech",
+    "RECSI.OL": "tech",
+    "ENTRA.OL": "real_estate", "OLT.OL": "real_estate",
+    "AKER.OL": "investment_companies", "BONHR.OL": "investment_companies",
+    "SCATC.OL": "utilities",
+}
+DK_STOCKS: dict[str, str] = {
+    "NOVO-B.CO": "health", "COLO-B.CO": "health", "GMAB.CO": "health", "DEMANT.CO": "health", "AMBU-B.CO": "health",
+    "BAVA.CO": "health", "ALK-B.CO": "health", "ZEAL.CO": "health", "GN.CO": "health",
+    "MAERSK-B.CO": "industrials", "DSV.CO": "industrials", "VWS.CO": "industrials", "FLS.CO": "industrials",
+    "ISS.CO": "industrials", "NKT.CO": "industrials", "DFDS.CO": "industrials", "SCHO.CO": "industrials",
+    "SOLAR-B.CO": "industrials", "PAAL-B.CO": "industrials", "NTG.CO": "industrials", "DNORD.CO": "industrials",
+    "PER.CO": "industrials",
+    "CARL-B.CO": "staples", "RBREW.CO": "staples", "STG.CO": "staples",
+    "DANSKE.CO": "financials", "JYSK.CO": "financials", "SYDB.CO": "financials", "TRYG.CO": "financials",
+    "RILBA.CO": "financials", "ALMB.CO": "financials",
+    "PNDORA.CO": "consumer", "MATAS.CO": "consumer", "BO.CO": "consumer",
+    "ORSTED.CO": "utilities",
+    "NSIS-B.CO": "materials", "ROCK-B.CO": "materials", "HH.CO": "materials",
+    "NETC.CO": "tech",
+}
+FI_STOCKS: dict[str, str] = {
+    "NOKIA.HE": "tech", "TIETO.HE": "tech", "QTCOM.HE": "tech", "VAIAS.HE": "tech", "DIGIA.HE": "tech",
+    "ENENTO.HE": "tech", "GOFORE.HE": "tech",
+    "SAMPO.HE": "financials", "AKTIA.HE": "financials", "CAPMAN.HE": "financials", "EQV1V.HE": "financials",
+    "KNEBV.HE": "industrials", "WRT1V.HE": "industrials", "VALMT.HE": "industrials", "KCR.HE": "industrials",
+    "METSO.HE": "industrials", "YIT.HE": "industrials", "PON1V.HE": "industrials", "ASPO.HE": "industrials",
+    "UPM.HE": "materials", "STERV.HE": "materials", "HUH1V.HE": "materials", "OUT1V.HE": "materials",
+    "KEMIRA.HE": "materials", "METSB.HE": "materials",
+    "FORTUM.HE": "utilities", "NESTE.HE": "energy",
+    "ELISA.HE": "telecom",
+    "KESKOB.HE": "staples", "OLVAS.HE": "staples", "RAIVV.HE": "staples",
+    "ORNBV.HE": "health", "TTALO.HE": "health", "REG1V.HE": "health", "OKDBV.HE": "health",
+    "TYRES.HE": "consumer", "FSKRS.HE": "consumer", "ALMA.HE": "consumer", "SANOMA.HE": "consumer",
+    "TOKMAN.HE": "consumer", "HARVIA.HE": "consumer", "MEKKO.HE": "consumer", "STOCKA.HE": "consumer",
+    "PUUILO.HE": "consumer",
+    "CTY1S.HE": "real_estate", "KOJAMO.HE": "real_estate",
+}
+
+
 def _isk_rates() -> dict[int, float]:
     """Swedish ISK tax as a share of the account per year: 30% of a notional yield.
 
@@ -145,6 +205,8 @@ class Market:
                                            # negative rate); the regime still reads the market rate itself
     strategy: str = "breakout"   # "breakout" (strategy.py) or "rotation" (rotation.py)
     rotation: dict = field(default_factory=dict)   # RotationParams fields when strategy == "rotation"
+    stocks: dict = field(default_factory=dict)     # ticker -> sector (every market but Brazil)
+    research_only: bool = False  # a fresh market for checks: no daily page, no recommendations
 
     def fmt_money(self, v: float) -> str:
         return self.money.format(f"{v:,.0f}")
@@ -179,6 +241,10 @@ class Market:
         if self.key == "se":
             return B.Costs(brokerage=0.0, fee_rate=0.0, courtage=AVANZA_COURTAGE, slippage=0.001,
                            tax=dict(B.NO_TAX), cash_tax=0.0, wealth_tax=dict(ISK_TAX), wealth_tax_exempt=dict(ISK_EXEMPT))
+        if self.research_only:
+            # one cost model for every fresh market and every candidate: 0.15% courtage and 0.10% slippage per
+            # side, no tax (tax rules differ by country and account; the check compares rules, not countries)
+            return B.Costs(brokerage=0.0, fee_rate=0.0015, slippage=0.001, tax=dict(B.NO_TAX), cash_tax=0.0)
         return B.Costs(equity_exempt_sales=20_000.0 if exempt_small_sales else 0.0)
 
 
@@ -220,6 +286,7 @@ SWEDEN = Market(
     strategy="rotation", rotation={"score": "lowvol_252", "n": 10, "hold_n": 20, "regime": "none"},
     fund="XACT-SVERIGE.ST", fund_name="XACT Sverige", fund_from="2013-01-01",   # Yahoo has no dividends before 2013
     cash_rate_floor=0.0,   # STIBOR was below zero in 2015-2021; Swedish savings accounts paid 0%, not less
+    stocks=SE_STOCKS,
     policy_name="STIBOR 3m", example="VOLV-B", headline_period="test 2020-now",
     universe_label="ações Large e Mid Cap da Nasdaq Stockholm de uma lista fixa do pacote (uma classe por empresa)",
     cash_label="rende a STIBOR de 3 meses, nunca abaixo de 0%; a conta ISK paga o imposto anual sobre o saldo",
@@ -227,7 +294,36 @@ SWEDEN = Market(
     index_note="O OMXS30 é um índice de preço: não inclui os dividendos, que somam cerca de 3% ao ano.",
 )
 
-MARKETS = {m.key: m for m in (BRAZIL, SWEDEN)}
+
+def _fresh(key: str, name: str, exchange: str, currency: str, index: str, index_name: str, fx: str, rate: str,
+           suffix: str, start: str, floor: float, stocks: dict) -> Market:
+    return Market(key=key, name=name, name_in=name, exchange=exchange, currency=currency, money="{} " + currency,
+                  index=index, index_name=index_name, fx=fx, rate_series=rate, rate_name="3-month interbank",
+                  suffix=suffix, cache_subdir=key, calendar="stocks", history_start=start, min_traded_value=floor,
+                  default_capital=100_000.0, tax_label="no tax", costs_label="0.15% courtage, 0.10% slippage per side",
+                  periods={"full": (start, None)}, cash_rate_floor=0.0, stocks=stocks, research_only=True)
+
+
+# Liquidity floors are about 5 million SEK a day in local money. Each run starts once the index has a
+# 200-day average and a year of liquidity history exists (Yahoo's Danish indices start in March 2013).
+NORWAY = _fresh("no", "Norway", "Oslo Børs", "NOK", "OBX.OL", "OBX", "NOK=X", "IR3TIB01NOM156N", ".OL",
+                "2006-06-01", 5e6, NO_STOCKS)
+DENMARK = _fresh("dk", "Denmark", "Nasdaq Copenhagen", "DKK", "^OMXCGI", "OMX Copenhagen GI", "DKK=X",
+                 "IR3TIB01DKM156N", ".CO", "2014-01-02", 3.5e6, DK_STOCKS)
+FINLAND = _fresh("fi", "Finland", "Nasdaq Helsinki", "EUR", "^OMXHPI", "OMX Helsinki PI", "EUR=X",
+                 "IR3TIB01FIM156N", ".HE", "2006-06-01", 5e5, FI_STOCKS)
+
+MARKETS = {m.key: m for m in (BRAZIL, SWEDEN, NORWAY, DENMARK, FINLAND)}
+SUFFIX_MARKET = {m.suffix: m for m in MARKETS.values() if m.key != "br"}
+
+
+def stock_sector(ticker: str) -> str | None:
+    """Sector of a non-Brazilian share from its market's list (None if it is not one)."""
+    t = ticker.strip().upper()
+    for suffix, m in SUFFIX_MARKET.items():
+        if t.endswith(suffix.upper()):
+            return m.stocks.get(t, "other_equity")
+    return None
 _current = BRAZIL
 
 
@@ -236,7 +332,7 @@ def current() -> Market:
 
 
 def use(key: str) -> Market:
-    """Switch every module to ``key`` ("br" or "se")."""
+    """Switch every module to ``key`` ("br", "se", or a research-only market: "no", "dk", "fi")."""
     global _current
     if key not in MARKETS:
         raise ValueError(f"unknown market {key!r}; choose from {sorted(MARKETS)}")
