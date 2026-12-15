@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estratégia de ações: recomendações do dia</title>
-<meta name="claude:search" content="Painel diário de uma estratégia de ações que fica em caixa e só compra em regimes favoráveis, com seletor de mercado: Brasil (B3, CDI, Ibovespa) e Suécia (Nasdaq Stockholm, STIBOR, OMXS30, conta ISK). Mostra o orçamento do regime, as ordens para o próximo pregão escaladas ao capital digitado e a lista de observação, e permite testar qualquer ação do universo: cada regra de entrada com sinal de aprovado ou reprovado, gráfico de preço com médias de 200 e 50 dias, score de momentum e histórico de operações. Parecido com um screener ou checklist de swing trade.">
+<meta name="claude:search" content="Painel diário de estratégias de ações com seletor de mercado: Brasil (B3, CDI, Ibovespa; rompimentos em tendência com filtro de juros) e Suécia (Nasdaq Stockholm, rotação mensal por momentum, conta ISK). A pessoa marca as ações que tem e vê, para cada ação, se deve comprar, manter ou vender, com um plano de compras escalado ao capital digitado. Mostra também a carteira de referência, as ordens do próximo pregão e um teste de qualquer ação com cada regra, gráficos e histórico de operações. Parecido com um screener ou checklist de investimento.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -97,6 +97,20 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
 .picker { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
 .picker input { width: 180px; text-transform: uppercase; }
 .quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+.tools input[type="search"] { width: 170px; text-transform: uppercase; }
+.tall { max-height: 560px; overflow-y: auto; border-top: 1px solid var(--line); }
+.tall thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; padding-top: 8px; }
+td.act, th.act, td.tk, th.tk { text-align: left; }
+td.act .why { display: block; white-space: normal; font-size: 12px; color: var(--ink-2); margin-top: 2px; min-width: 180px; }
+input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--s1); cursor: pointer; vertical-align: middle; }
+tr.held td { background: var(--hover); }
+.plan { display: flex; flex-direction: column; gap: 8px; }
+.plan .row { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.plan .row > span:first-child { font-weight: 600; }
+.plan .items { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.plan .items span { white-space: nowrap; }
+@media (max-width: 600px) { .plan .row { grid-template-columns: minmax(0, 1fr); gap: 2px; } .tall { max-height: 70vh; } }
 .quick button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink); cursor: pointer; }
 .quick button:hover { background: var(--hover); }
 .quick button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
@@ -139,10 +153,30 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
       <p class="note" id="budgetNote" style="margin-top:12px"></p>
     </section>
 
+    <section class="panel" id="mine">
+      <div class="head">
+        <h2>O que fazer com cada ação, tendo ou não</h2>
+        <label class="field"><span>Seu capital total (<span id="cur">R$</span>)</span> <input id="capital" type="number" min="1000" step="1000" value="100000"></label>
+      </div>
+      <p class="note" id="mineIntro" style="margin-bottom:12px; max-width: 110ch"></p>
+      <div class="callout plan" id="plan" style="margin-bottom:14px"></div>
+      <div class="tools">
+        <div class="seg" id="mineFilter" role="group" aria-label="Quais ações mostrar">
+          <button type="button" data-f="buy" aria-pressed="true">Para comprar</button>
+          <button type="button" data-f="mine" aria-pressed="false">Minhas</button>
+          <button type="button" data-f="all" aria-pressed="false">Todas</button>
+        </div>
+        <input id="mineSearch" type="search" placeholder="buscar ação" autocomplete="off" spellcheck="false" aria-label="Buscar ação">
+        <button class="link" id="mineClear" type="button">Desmarcar todas</button>
+      </div>
+      <div class="scroll tall"><table id="mineTable"></table></div>
+      <p class="note" id="mineNote" style="margin-top:10px; max-width: 110ch"></p>
+    </section>
+
     <section class="panel">
       <div class="head">
-        <h2>Ordens e carteira para o próximo pregão</h2>
-        <label class="field"><span>Seu capital (<span id="cur">R$</span>)</span> <input id="capital" type="number" min="1000" step="1000" value="100000"></label>
+        <h2>Carteira de referência: ordens para o próximo pregão</h2>
+        <span class="sub">a carteira que segue as regras desde o início do histórico</span>
       </div>
       <p class="callout" id="ordersSummary" style="margin-bottom:12px"></p>
       <div class="scroll"><table id="orders"></table></div>
@@ -200,6 +234,7 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
 (function () {
   var DATA, MK, stock = null, hoverP = -1, hoverS = -1;
   var MARKETS = [], CACHE = {}, CAP = {}, wanted = null, showAllWatch = false, WATCH_ROWS = 8;
+  var HOLD = {}, mineFilter = "buy";
   var $ = function (id) { return document.getElementById(id); };
   var MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
   function el(tag, cls, text) { var x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; }
@@ -248,7 +283,8 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     if (o.signal === "TRIM") return "o caixa ficou negativo (imposto anual da ISK): vende uma fatia, até " + pct(o.weight, 0) + " da carteira";
     if (o.signal === "SELL") return s && !s.checks.eligible ? "perdeu a liquidez mínima" : /index|regime/.test(o.reason) ? "o " + MK.index_name + " fechou o mês abaixo da média de 200 dias"
       : /no trades/.test(o.reason) ? "sem negócios há 10 pregões" : "caiu para a " + ord(k) + " posição na revisão mensal, abaixo da " + st.hold_n + "ª";
-    if (o.signal === "HOLD" && s && s.position) return "na carteira há " + s.position.bars + " pregões, " + spct(s.position.ret) + "; hoje é a " + ord(k) + " (só sai se cair abaixo da " + st.hold_n + "ª numa revisão)";
+    if (o.signal === "HOLD" && s && s.position) return "na carteira há " + s.position.bars + " pregões, " + spct(s.position.ret) + "; hoje é a " + ord(k) +
+      (k !== null && k > st.hold_n ? ", abaixo da " + st.hold_n + "ª: sai na revisão de " + fmtDate(st.next_review) + " se continuar assim" : " (só sai se cair abaixo da " + st.hold_n + "ª numa revisão)");
     if (o.signal === "WATCH") return watchPt(s, k);
     return o.reason;
   }
@@ -322,6 +358,124 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
       " Carteira de referência com " + DATA.n_positions + (DATA.n_positions === 1 ? " posição" : " posições") + ", " + pct(DATA.invested, 0) + " investido e " + pct(1 - DATA.invested, 0) + " em caixa" +
       (counts.WATCH ? "; " + counts.WATCH + " em observação, " + (rot() ? "entre as " + DATA.strategy.n + " de hoje e fora da carteira." : "perto de um sinal.") : ".") +
       (rot() && !DATA.strategy.review_today ? " Próxima revisão: fechamento de " + fmtDate(DATA.strategy.next_review) + "." : "");
+  }
+
+  /* ------------------------------------------------ what to do with each stock, held or not */
+  function holdKey() { return "active_rr_holdings_" + MK.key; }
+  function loadHold() {
+    try { HOLD = JSON.parse(localStorage.getItem(holdKey()) || "{}") || {}; } catch (e) { HOLD = {}; }
+    Object.keys(HOLD).forEach(function (t) { if (!bySymbol(t)) delete HOLD[t]; });       // a stock that left the list
+    mineFilter = Object.keys(HOLD).length ? "mine" : "buy";
+  }
+  function saveHold() { try { localStorage.setItem(holdKey(), JSON.stringify(HOLD)); } catch (e) { /* not kept between visits */ } }
+  // [state, label, why]: state "on" buy/keep, "wait" not yet, "off" do not buy / sell
+  function adviceBreakout(s) {
+    var c = s.checks, g = DATA.regime, stopPx = c.stop_dist ? s.price * (1 - c.stop_dist) : null, nb, hb, fails = [];
+    if (!c.eligible) fails.push("liquidez"); if (!c.trend_ok) fails.push("tendência"); if (!c.cash_ok) fails.push("retorno acima do caixa"); if (!c.score_ok) fails.push("score");
+    if (g.budget === 0) nb = ["off", "Não comprar", "juros subindo: a estratégia está toda em caixa"];
+    else if (c.entry) nb = ["on", "Comprar", "rompeu a máxima de 20 dias em tendência de alta" + (stopPx ? "; stop em " + num(stopPx, 2) : "")];
+    else if (!fails.length) nb = ["wait", "Esperar", "falta fechar acima de " + num(c.prior_high, 2) + " (" + pct(-c.dist_high, 1) + " acima)"];
+    else nb = ["off", "Não comprar", "reprovada em " + fails.join(", ")];
+    if (g.budget === 0) hb = ["off", "Vender", "juros subindo: a estratégia vende tudo e fica em caixa"];
+    else if (c.exit_flag) hb = ["off", "Vender", !c.eligible ? "perdeu a liquidez mínima" : c.close < c.sma200 ? "fechou abaixo da média de 200 dias (" + num(c.close, 2) + " contra " + num(c.sma200, 2) + ")"
+      : c.score !== null && c.score < 0 ? "momentum negativo (score " + num(c.score, 2) + ")" : "saiu das regras de permanência"];
+    else if (s.position && s.position.stop_px) hb = ["on", "Manter", "stop em " + num(s.position.stop_px, 2) + " (o da carteira de referência)"];
+    else hb = ["on", "Manter", "tendência ainda de pé" + (stopPx ? "; stop sugerido em " + num(stopPx, 2) + " (3 ATR abaixo do fechamento)" : "")];
+    return { buy: nb, hold: hb, key: -(c.score === null ? -99 : c.score) };
+  }
+  function adviceRotation(s) {
+    var c = s.checks, st = DATA.strategy, g = DATA.regime, when = st.review_today ? "" : "; a regra troca na revisão de " + fmtDate(st.next_review), nb, hb;
+    if (!c.eligible) nb = ["off", "Não comprar", "abaixo da liquidez mínima"];
+    else if (g.budget === 0) nb = ["off", "Não comprar", "regime: carteira em caixa"];
+    else if (c.in_top) nb = ["on", "Comprar", ord(c.rank) + " do ranking, entre as " + st.n + (st.review_today ? "" : "; a regra compra na revisão de " + fmtDate(st.next_review) + ", e comprar já muda pouco")];
+    else nb = ["off", "Não comprar", ord(c.rank) + " do ranking; precisa estar entre as " + st.n];
+    if (!c.eligible) hb = ["off", "Vender", "perdeu a liquidez mínima"];
+    else if (g.budget === 0) hb = ["off", "Vender", "regime: carteira em caixa"];
+    else if (!c.keep) hb = ["off", "Vender", ord(c.rank) + " do ranking, abaixo da " + st.hold_n + "ª" + when];
+    else hb = ["on", "Manter", ord(c.rank) + " do ranking; só sai abaixo da " + st.hold_n + "ª"];
+    return { buy: nb, hold: hb, key: c.rank === null ? 999 : c.rank };
+  }
+  function advice(s) { return rot() ? adviceRotation(s) : adviceBreakout(s); }
+  function weightFor(s) { return rot() ? 1 / DATA.strategy.n : (s.checks.weight || 0); }
+  function myPlan() {
+    var r = DATA.rules, all = DATA.stocks.map(function (s) { return { s: s, a: advice(s) }; });
+    var held = all.filter(function (x) { return HOLD[x.s.t]; });
+    var sell = held.filter(function (x) { return x.a.hold[0] === "off"; }), keep = held.filter(function (x) { return x.a.hold[0] !== "off"; });
+    var sectors = {}; keep.forEach(function (x) { sectors[x.s.sector] = (sectors[x.s.sector] || 0) + 1; });
+    var slots = Math.max(0, r.max_positions - keep.length), buy = [], full = [], cap = capital(), used = 0;
+    var budget = DATA.regime.budget;
+    all.filter(function (x) { return !HOLD[x.s.t] && x.a.buy[0] === "on"; }).sort(function (a, b) { return a.a.key - b.a.key; }).forEach(function (x) {
+      var w = weightFor(x.s);
+      if (buy.length >= slots || !w) return;
+      if (r.sector_cap && (sectors[x.s.sector] || 0) >= r.sector_cap) { full.push(x); return; }
+      if (!rot() && keep.length === 0 && used + w > budget + 1e-9) return;      // an empty book: respect the regime budget
+      sectors[x.s.sector] = (sectors[x.s.sector] || 0) + 1; used += w;
+      buy.push({ s: x.s, w: w, value: w * cap, qty: Math.floor(w * cap / x.s.price) });
+    });
+    return { sell: sell, keep: keep, buy: buy, sectorFull: full, slots: slots };
+  }
+  function renderPlan() {
+    var box = clear($("plan")), plan = myPlan(), n = Object.keys(HOLD).filter(function (t) { return HOLD[t]; }).length;
+    function row(label, items, empty) {
+      var d = el("div", "row"); d.appendChild(el("span", "", label)); var it = el("div", "items");
+      if (!items.length) it.appendChild(el("span", "note", empty)); else items.forEach(function (x) { it.appendChild(x); });
+      d.appendChild(it); box.appendChild(d);
+    }
+    function name(x, extra) { var sp = el("span"); sp.appendChild(tickerLink(x.t)); if (extra) sp.appendChild(document.createTextNode(" " + extra)); return sp; }
+    box.appendChild(el("div", "", n ? "Seu plano para a próxima abertura, com as " + n + " ações que você marcou como suas e capital total de " + money(capital()) + ":"
+      : "Você ainda não marcou nenhuma ação como sua. Começando do zero com " + money(capital()) + ", o plano é este (marque na tabela o que você já tem):"));
+    if (n) {
+      row("Vender", plan.sell.map(function (x) { return name(x.s); }), "nada");
+      row("Manter", plan.keep.map(function (x) { return name(x.s); }), "nada");
+    }
+    row("Comprar", plan.buy.map(function (b) { return name(b.s, money(b.value) + " (" + b.qty.toLocaleString("pt-BR") + " ações)"); }),
+      plan.slots === 0 ? "nenhuma: a carteira já tem " + DATA.rules.max_positions + " ações" : DATA.regime.budget === 0 ? "nenhuma: o regime manda ficar em caixa" : "nenhuma ação passa nas regras hoje");
+    var notes = [];
+    if (plan.sectorFull.length) notes.push("Ficaram de fora por já haver " + DATA.rules.sector_cap + " ações do mesmo setor: " + plan.sectorFull.map(function (x) { return x.s.t; }).join(", ") + ".");
+    if (rot()) notes.push("Cada compra é " + pct(1 / DATA.strategy.n, 0) + " do capital total; no máximo " + DATA.rules.max_positions + " ações.");
+    else notes.push("Cada compra arrisca " + pct(DATA.rules.risk_per_trade, 0) + " do capital até o stop (peso até " + pct(DATA.rules.max_weight, 0) + "); no máximo " + DATA.rules.max_positions + " ações" +
+      (DATA.regime.budget < 1 && DATA.regime.budget > 0 ? "; com o regime de hoje, no máximo " + pct(DATA.regime.budget, 0) + " do capital em ações" : "") + ".");
+    if (notes.length) box.appendChild(el("div", "note", notes.join(" ")));
+  }
+  function renderMine() {
+    var tb = clear($("mineTable")), q = ($("mineSearch").value || "").toUpperCase().trim();
+    var hd = tb.createTHead().insertRow();
+    [["Tenho", ""], ["Ação", "tk"], ["Preço", ""], ["Se você não tem", "act"], ["Se você tem", "act"]].forEach(function (h) { hd.appendChild(el("th", h[1], h[0])); });
+    var rows = DATA.stocks.map(function (s) { return { s: s, a: advice(s), mine: !!HOLD[s.t] }; });
+    rows = rows.filter(function (x) {
+      if (q && x.s.t.indexOf(q) < 0) return false;
+      if (q) return true;
+      if (mineFilter === "buy") return !x.mine && x.a.buy[0] !== "off";
+      if (mineFilter === "mine") return x.mine;
+      return true;
+    });
+    var rank = function (x) { return x.mine ? (x.a.hold[0] === "off" ? 0 : 1) : x.a.buy[0] === "on" ? 2 : x.a.buy[0] === "wait" ? 3 : 4; };
+    rows.sort(function (a, b) { return rank(a) - rank(b) || a.a.key - b.a.key; });
+    var body = tb.createTBody();
+    rows.forEach(function (x) {
+      var r = body.insertRow(); if (x.mine) r.className = "held";
+      var cb = el("input"); cb.type = "checkbox"; cb.checked = x.mine; cb.setAttribute("aria-label", "Tenho " + x.s.t);
+      cb.addEventListener("change", function () { if (cb.checked) HOLD[x.s.t] = true; else delete HOLD[x.s.t]; saveHold(); renderMine(); });
+      r.insertCell().appendChild(cb);
+      var tk = r.insertCell(); tk.className = "tk"; tk.appendChild(tickerLink(x.s.t));
+      r.insertCell().textContent = num(x.s.price, 2);
+      [x.a.buy, x.a.hold].forEach(function (a, k) {
+        var c = r.insertCell(); c.className = "act";
+        var tag = el("span", "tag " + (a[0] === "on" ? "buy" : a[0] === "off" ? (k ? "sell" : "") : "watch"), a[1]); c.appendChild(tag);
+        if ((k === 0 && !x.mine) || (k === 1 && x.mine)) c.appendChild(el("span", "why", a[2]));   // the reason that applies to you
+      });
+    });
+    if (!rows.length) { var r0 = body.insertRow(), c0 = r0.insertCell(); c0.colSpan = 5; c0.className = "note";
+      c0.textContent = q ? q + " não está no universo da estratégia " + MK.name_in + "." : mineFilter === "mine" ? "Marque na lista “Todas” as ações que você tem." : "Nenhuma ação para comprar hoje pelas regras."; }
+    Array.prototype.forEach.call($("mineFilter").children, function (b) { b.setAttribute("aria-pressed", String(b.dataset.f === mineFilter)); });
+    renderPlan();
+  }
+  function mineTexts() {
+    $("mineIntro").textContent = "Marque as ações que você tem. Para cada ação da lista, a coluna “Se você não tem” diz se é para comprar, e “Se você tem” diz se é para manter ou vender, pelas mesmas regras da estratégia; o motivo aparece na coluna que vale para você. " +
+      "As marcas ficam só neste navegador.";
+    $("mineNote").textContent = rot()
+      ? "Quem tem uma ação fora das " + DATA.strategy.n + " primeiras não precisa vender: a regra só vende abaixo da " + DATA.strategy.hold_n + "ª posição, para não trocar por pouca diferença. Ações que não estão na lista (FIIs, ETFs, outras bolsas) ficam fora da estratégia."
+      : "Para quem já tem a ação, o stop sugerido fica 3 ATR abaixo do último fechamento; se a ação está na carteira de referência, vale o stop dela. Ações que não estão na lista (FIIs, ETFs, cripto) ficam fora da estratégia.";
   }
 
   /* ------------------------------------------------ stock tester */
@@ -621,7 +775,7 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     var dl = clear($("tickers")); DATA.stocks.slice().sort(function (a, b) { return a.t < b.t ? -1 : 1; }).forEach(function (s) { var o = el("option"); o.value = s.t; dl.appendChild(o); });
     var quick = clear($("quick")), seen = {}, n = 0;
     DATA.orders.forEach(function (o) { if (seen[o.t] || n >= 14) return; seen[o.t] = 1; n++; var b = el("button", "", o.t); b.type = "button"; b.addEventListener("click", function () { choose(o.t); }); quick.appendChild(b); });
-    chartLabels(); renderRegime(); renderOrders(); renderStrategy();
+    loadHold(); mineTexts(); chartLabels(); renderRegime(); renderMine(); renderOrders(); renderStrategy();
     Array.prototype.forEach.call($("markets").children, function (b) { b.setAttribute("aria-pressed", String(b.dataset.key === MK.key)); });
     $("status").hidden = true; $("app").hidden = false;
     choose(bySymbol(t) ? t : (DATA.orders.length ? DATA.orders[0].t : DATA.stocks[0].t));
@@ -654,7 +808,10 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
     $("ticker").addEventListener("change", function () { choose($("ticker").value); });
     $("ticker").addEventListener("keydown", function (ev) { if (ev.key === "Enter") choose($("ticker").value); });
     $("moreWatch").addEventListener("click", function () { showAllWatch = !showAllWatch; renderOrders(); });
-    $("capital").addEventListener("input", function () { CAP[MK.key] = $("capital").value; renderOrders(); if (stock) renderTester(); });
+    $("capital").addEventListener("input", function () { CAP[MK.key] = $("capital").value; renderOrders(); renderPlan(); if (stock) renderTester(); });
+    Array.prototype.forEach.call($("mineFilter").children, function (b) { b.addEventListener("click", function () { mineFilter = b.dataset.f; renderMine(); }); });
+    $("mineSearch").addEventListener("input", renderMine);
+    $("mineClear").addEventListener("click", function () { HOLD = {}; saveHold(); renderMine(); });
     window.addEventListener("hashchange", function () {
       var h = parseHash(); if (!h.t) return;
       if (h.key !== MK.key) load(h.key, h.t); else if (bySymbol(h.t) && (!stock || stock.t !== bySymbol(h.t).t)) choose(h.t);

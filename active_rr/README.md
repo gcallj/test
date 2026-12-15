@@ -7,10 +7,13 @@ position risks about 1% of the book, and it is sold when its trend breaks.
 
 The rules were designed on Brazil. The same frozen rules also run on Nasdaq
 Stockholm (`--market se`) as an out-of-sample test; see [Sweden](#sweden-the-frozen-rules-on-another-market).
-They did not carry over. Sweden now runs a strategy of its own, a monthly
-rotation into the ten least volatile liquid stocks, chosen on 2009-2019 only; see
-[Sweden: a strategy of its own](#sweden-a-strategy-of-its-own). From 2020 on it
-about matched an index ETF: no proven edge over simply holding the fund.
+They did not carry over. Sweden got a strategy of its own, a monthly rotation
+([Sweden: a strategy of its own](#sweden-a-strategy-of-its-own)). In December 2026
+both markets' rules were checked on three markets never used before (Oslo,
+Copenhagen, Helsinki) under a protocol committed before the run
+([Cross-market check](#cross-market-check-oslo-copenhagen-helsinki)). Brazil's
+breakout rules did best there and stay. Sweden moved from the low-volatility
+rotation to the 12-1 momentum rotation, by a margin too small to call proven.
 
 The package is independent of the GA pipeline in this repository. It shares only
 the ticker lists (`stock_etl.py`) and the sector map (`ticker_metadata.py`).
@@ -72,6 +75,18 @@ com oscilacao menor (15,8% contra 18,7%) e queda maxima parecida (31% contra
 32%). Nao ha vantagem comprovada sobre comprar o ETF. A rotacao por dividend
 yield ficou empatada no desenho e rendeu 16,7% em 2020-2026, mas troca-la agora
 seria escolher olhando o teste.
+
+Em dezembro de 2026 as regras dos dois mercados foram conferidas em tres bolsas
+nunca usadas (Oslo, Copenhague, Helsinque), com o protocolo registrado no git
+antes de rodar. As regras do Brasil tiveram a melhor Sharpe media nelas (0,67) e
+as menores quedas (17% a 20%, com 2008 incluido), entao ficam. A Suecia passou
+para a rotacao por momentum de 12 meses, que ganhou da de baixa volatilidade por
+muito pouco (0,61 contra 0,59): na pratica um empate. E uma carteira agressiva:
++103% em 2020, -24% em 2022 e -65% em 2008 nas bolsas novas.
+
+O painel do dia agora diz, para cada acao, o que fazer se voce tem e se nao tem,
+e monta um plano com as acoes que voce marcar. O simulador permite rodar as
+regras numa acao so, comparando com simplesmente segurar a acao.
 
 ```bash
 python -m active_rr.data          # baixa precos e CDI (cache local)
@@ -167,12 +182,50 @@ and test years. The start date, capital, risk per trade, number of positions,
 regime filter, costs and taxes can be changed, and the run is recomputed in the
 browser.
 
+**One stock alone.** "Stocks" picks a single stock (any of the 80 that gave at
+least one buy signal since 2006). The rules then trade only that stock, and the
+rest of the book stays in cash. "Position size" chooses between the rule's
+sizing (risk per trade at the stop) and the whole book on each entry. A
+buy-and-hold line of the same stock (dividends reinvested, no costs) is added to
+the value and drawdown charts, the tiles and the tables.
+
+This is a close-up of how the rules trade one stock, not a strategy. For
+example, PETR4 alone from 2006 made 9.3% a year with the rule's sizing (mostly
+CDI) and 10.4% with the whole book. Holding it made 12.5% a year with a 90%
+worst fall; the rules' worst fall was 6% and 48% respectively.
+
 The page carries its own JavaScript copy of the backtest engine. `--check` runs
 that copy in Node against `backtest.run_backtest` on the same inputs and fails if
 any day's portfolio value differs by more than 1e-9 (in practice they agree to
-the last floating-point digit). The test suite repeats the check on synthetic data.
+the last floating-point digit). Two of the six checked settings are single-stock
+runs. The test suite repeats the check on synthetic data.
 
 ## The daily page
+
+The first panel after the regime, **O que fazer com cada ação, tendo ou não**,
+answers "what do I do with this stock" for anyone, not only for the reference
+book. Each stock gets two answers:
+
+- **Se você não tem** (if you don't have it): *Comprar*, *Esperar* or *Não comprar*.
+- **Se você tem** (if you have it): *Manter* or *Vender*.
+
+The reason that applies to you is shown under the matching answer.
+
+Tick the stocks you own and the panel turns into a plan for the next open: what
+to sell, what to keep, and what to buy with the capital typed in. Buys follow
+the same limits as the strategy: at most 10 stocks, 3 per sector, the regime
+budget in Brazil, and 10% each in Sweden. They come with a value and a quantity.
+The ticks are kept in the browser (localStorage) and never leave it.
+
+- **Brazil, if you have it.** Sell when the close is under the 200-day average,
+  the momentum score is negative, the stock lost liquidity, or the rate regime
+  is at 0%. Otherwise keep, with a suggested stop 3 ATR under the last close
+  (the reference book's own stop when it holds the stock).
+- **Sweden, if you have it.** Keep while the stock ranks in the top 20; sell
+  below that (the rule acts at the monthly review). If you don't have it, buy
+  when it is in the top 10. The rule buys only at month-end reviews; buying
+  mid-month changed little in the tests (reviews 5 to 15 sessions early gave
+  similar results).
 
 `python -m active_rr.dashboard` writes `active_rr/output/dashboard_site/`:
 `index.html`, `markets.json` (the list for the market switch) and one data file
@@ -297,6 +350,10 @@ python -m active_rr.signals --market se --capital 200000
 ```
 
 ## Sweden: a strategy of its own
+
+> Superseded in December 2026: the cross-market check below moved Sweden to the
+> 12-1 momentum rotation. This section is the record of how the low-volatility
+> rotation was chosen.
 
 After the frozen rules failed, Swedish candidates were compared on Swedish data
 with the same discipline as in Brazil. The protocol is written at the top of
@@ -451,6 +508,110 @@ python -m active_rr.report --market se       # the pick by period, with the ETF
 python -m active_rr.signals --market se --capital 200000
 ```
 
+## Cross-market check: Oslo, Copenhagen, Helsinki
+
+By December 2026 both home markets had been seen end to end, holdouts included,
+so any new rule chosen from them could not be tested on them again. Three
+markets never used for anything became the test. The protocol is at the top of
+`research_v2.py`. It was committed and pushed (commit 10401dc) before any
+candidate ran on them; only their data coverage had been checked.
+
+**Protocol**
+
+1. Nine candidates, fixed in advance:
+   - breakout, rate + index regime (Brazil's rule);
+   - breakout, no regime;
+   - rotation, low volatility (Sweden's rule at the time);
+   - rotation, low volatility with the index regime;
+   - rotation, dividend yield;
+   - rotation, 12-1 momentum;
+   - rotation, momentum + low volatility;
+   - rotation, momentum + low volatility + dividend yield (new);
+   - the same three-score rotation with the index regime.
+
+   The rotations keep the Swedish settings: 10 names, sell below 20, month-end
+   reviews, 3 per sector.
+2. Training: Brazil and Sweden, with each market's own costs and taxes, in four
+   stretches: Brazil 2006-2019 and 2020-now, Sweden 2009-2019 and 2020-now.
+3. Pick: the highest *worst* Sharpe over the four stretches.
+4. Fresh check: Norway (57 stocks) and Finland (43) from June 2006, Denmark (37)
+   from 2014, when Yahoo's Danish index starts. One cost model for all: 0.15%
+   courtage and 0.10% slippage per side, no tax.
+5. Decision: a home market's rule is replaced only if the pick has the higher
+   average Sharpe over the three fresh markets.
+
+**Training** (Sharpe over the market's own cash, return a year in brackets):
+
+| Candidate | Brazil 2006-19 | Brazil 2020-26 | Sweden 2009-19 | Sweden 2020-26 | Worst |
+|---|---|---|---|---|---|
+| breakout, rate + index regime | 0.70 (20.9%) | -0.01 (9.4%) | 0.11 (1.1%) | 0.28 (4.8%) | -0.01 |
+| breakout, no regime | 0.53 (19.0%) | -0.02 (7.8%) | 0.21 (2.4%) | 0.79 (15.8%) | -0.02 |
+| rotation, low volatility | 0.14 (11.6%) | -0.09 (6.3%) | 1.00 (14.5%) | 0.55 (9.5%) | -0.09 |
+| rotation, low volatility, index regime | 0.19 (12.5%) | -0.30 (5.9%) | 0.89 (9.8%) | 0.76 (9.3%) | -0.30 |
+| rotation, dividend yield | 0.28 (14.9%) | -0.22 (1.5%) | 0.96 (16.4%) | 0.86 (16.7%) | -0.22 |
+| **rotation, 12-1 momentum** | **0.39 (18.5%)** | **0.10 (8.9%)** | **0.87 (16.4%)** | **0.85 (24.1%)** | **0.10** |
+| rotation, momentum + low volatility | 0.33 (16.0%) | -0.08 (6.3%) | 0.87 (13.6%) | 0.62 (11.6%) | -0.08 |
+| rotation, three scores | 0.43 (18.6%) | -0.09 (6.2%) | 0.95 (14.2%) | 0.69 (12.4%) | -0.09 |
+| rotation, three scores, index regime | 0.49 (17.9%) | -0.32 (4.7%) | 0.85 (10.0%) | 0.80 (10.6%) | -0.32 |
+
+The momentum rotation is the only candidate with a positive Sharpe in all four
+stretches, so it is the pick.
+
+**Fresh markets** (whole run; Sharpe, return a year, worst fall):
+
+| Candidate | Norway 2006-26 | Denmark 2014-26 | Finland 2006-26 | Average Sharpe |
+|---|---|---|---|---|
+| **breakout, rate + index regime** | 0.82, 11.9%, -17% | 0.64, 8.7%, -18% | 0.54, 6.2%, -20% | **0.67** |
+| breakout, no regime | 0.63, 11.6%, -27% | 0.78, 12.4%, -20% | 0.49, 7.2%, -29% | 0.63 |
+| rotation, low volatility | 0.41, 9.5%, -65% | 0.91, 14.8%, -33% | 0.44, 8.0%, -54% | 0.59 |
+| rotation, low volatility, index regime | 0.53, 9.0%, -26% | 0.77, 9.9%, -26% | 0.52, 5.9%, -22% | 0.60 |
+| rotation, dividend yield | 0.53, 13.1%, -65% | 0.84, 14.2%, -24% | 0.50, 9.4%, -59% | 0.63 |
+| **rotation, 12-1 momentum (the pick)** | 0.52, 13.2%, -65% | 0.92, 19.5%, -34% | 0.39, 7.5%, -65% | **0.61** |
+| rotation, momentum + low volatility | 0.45, 10.3%, -66% | 0.83, 14.0%, -28% | 0.41, 7.4%, -60% | 0.56 |
+| rotation, three scores | 0.48, 10.9%, -65% | 0.74, 11.3%, -29% | 0.51, 9.6%, -59% | 0.58 |
+| rotation, three scores, index regime | 0.53, 9.4%, -32% | 0.91, 12.1%, -26% | 0.57, 6.8%, -27% | 0.67 |
+
+Yardsticks over the same runs: OBX 9.3% a year (worst fall -65%), the OMX
+Copenhagen GI 10.5% (-42%), the OMX Helsinki price index 1.8% (-68%). Equal-weight
+baskets of today's lists, which carry survivorship bias and no costs: 14.8%,
+15.0% and 9.5%.
+
+**Decision**
+
+- **Brazil keeps the breakout rules.** The pick averaged 0.61 against 0.67 for
+  the current rule.
+- **Sweden moves to the momentum rotation.** It averaged 0.61 against 0.59 for
+  the low-volatility rotation.
+
+**What it says**
+
+- **The Brazilian rule travelled better than the Swedish test suggested.** On
+  the fresh markets it had the best average Sharpe and by far the smallest worst
+  falls (17% to 20%, with 2008 included). Sweden's own history starts in August
+  2009, after the 2008 crash, which is exactly when the regime filter earns its
+  keep. Its failure in Sweden came from a window without a long bear market.
+- **Sweden's change is a coin flip on the evidence.** 0.61 against 0.59 is far
+  inside the noise of three markets. The protocol said to switch, so it switched.
+  The momentum rotation is also the most aggressive candidate:
+  - in Sweden, +103% in 2020 and -24% in 2022;
+  - on the fresh markets, -65% in 2008.
+
+  It trades about 18 times a year against 3.
+- **Always-invested rotations need a crash plan.** Every rotation without the
+  index regime fell 54% to 66% in Norway and Finland in 2008. With the regime
+  they fell 22% to 32%. On the fresh markets the three-score rotation with the
+  regime tied the Brazilian rule (0.67). It was not the pick because Brazil
+  2020-2026 was its worst stretch. Someone who cannot sit through a 50% fall
+  should prefer a regime variant, as a risk choice, not a performance claim.
+- **Nothing here beats the survivor baskets.** Today's company lists flatter
+  every candidate and every basket the same way.
+
+```bash
+python -m active_rr.data --market no             # likewise dk, fi: research-only markets, no page
+python -m active_rr.research_v2                  # the training table and the pick
+python -m active_rr.research_v2 --fresh          # adds the fresh markets and the decision
+```
+
 ## How the rules were chosen
 
 **Protocol.** Design on 2006-2019 only. Validation on 2020-2022, looked at once,
@@ -552,12 +713,13 @@ index from closes and dividends.
 | `strategy.py` | `Params` (the selected rules are the defaults), regime, signals |
 | `rotation.py` | the monthly rotation used in Sweden: scores, month-end reviews, signals and rules |
 | `research_se.py` | the Swedish research: 13 candidates on 2009-2019, the pick, and the 2020-now look (`--holdout`) |
+| `research_v2.py` | the cross-market check: 9 candidates trained on Brazil and Sweden, judged on Norway, Denmark and Finland (`--fresh`) |
 | `backtest.py` | day-by-day portfolio engine, costs, taxes, statistics |
 | `report.py` | results by research period against the benchmarks |
 | `signals.py` | regime, orders for the next session, watch-list |
 | `simulator.py`, `simulator_template.html` | the interactive replay page |
 | `dashboard.py`, `dashboard_template.html` | the daily page: regime, orders, and a checker for any stock (`python -m active_rr.dashboard`) |
-| `../tests/test_active_rr.py` | 34 tests on synthetic data |
+| `../tests/test_active_rr.py` | 37 tests on synthetic data |
 
 ```bash
 python -m unittest discover -s tests -p 'test_active_rr.py' -v

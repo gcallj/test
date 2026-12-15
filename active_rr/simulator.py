@@ -149,12 +149,13 @@ const SimEngine = new Function(src + "; return SimEngine;")();
 const D = SimEngine.decode(JSON.parse(fs.readFileSync(process.argv[3], "utf8")));
 const d = D.meta.defaults;
 const out = JSON.parse(process.argv[4]).map(c => {
+  const only = c.only ? D.assets.findIndex(x => x.name === c.only) : -1, allIn = only >= 0 && c.all_in;
   const r = SimEngine.simulate(D, {
-    start: c.start, capital: c.capital, riskPerTrade: c.risk, maxPositions: c.npos, maxWeight: +(1.5 / c.npos).toFixed(4),
-    driftCap: +(2 / c.npos).toFixed(4), sectorCap: d.sector_cap, minOrder: d.min_order, minFill: d.min_fill,
+    start: c.start, capital: c.capital, only: only, riskPerTrade: allIn ? 1 : c.risk, maxPositions: allIn ? 1 : c.npos,
+    maxWeight: allIn ? 1 : +(1.5 / c.npos).toFixed(4), driftCap: allIn ? 0 : +(2 / c.npos).toFixed(4), sectorCap: d.sector_cap, minOrder: d.min_order, minFill: d.min_fill,
     staleExit: d.stale_exit, trimOnCap: d.trim_on_cap, regimeOn: c.regime, costsOn: c.costs, taxOn: c.tax, exempt: c.exempt,
     brokerage: d.brokerage, feeRate: d.fee_rate, slippage: d.slippage, tax: d.tax, cashTax: d.cash_tax });
-  return { equity: Array.from(r.equity.slice(c.start)), trades: r.trips.length, taxes: r.taxes };
+  return { equity: Array.from(r.equity.slice(c.start)), trades: r.trips.length, taxes: r.taxes, only: only };
 });
 process.stdout.write(JSON.stringify(out));
 """
@@ -165,18 +166,23 @@ PARITY_CASES = [
     {"at": 0.675, "capital": 30_000, "risk": 0.02, "npos": 5, "regime": True, "costs": True, "tax": True, "exempt": True},
     {"at": 0.193, "capital": 250_000, "risk": 0.005, "npos": 15, "regime": False, "costs": False, "tax": False, "exempt": False},
     {"at": 0.81, "capital": 100_000, "risk": 0.015, "npos": 8, "regime": False, "costs": True, "tax": True, "exempt": False},
+    # one stock alone: with the rule's sizing, and with the whole book on each entry
+    {"at": 0.0, "capital": 100_000, "risk": 0.01, "npos": 10, "regime": True, "costs": True, "tax": True, "exempt": False,
+     "only": "PETR4"},
+    {"at": 0.3, "capital": 50_000, "risk": 0.01, "npos": 10, "regime": False, "costs": True, "tax": True, "exempt": True,
+     "only": "VALE3", "all_in": True},
 ]
 PARITY_TOLERANCE = 1e-9
 
 
 def check_parity(paths: dict[str, Path], panel: Panel | None = None, params: S.Params = S.Params(),
-                 start: str = HISTORY_START) -> list[dict]:
+                 start: str = HISTORY_START, cases: list[dict] | None = None) -> list[dict]:
     """Run the page's JavaScript engine in Node and compare it with the Python backtest, day by day."""
     import subprocess
 
     panel = panel or load_panel()
     p, sig = page_equivalent(panel, S.build_signals(S.FactorCache(panel), params), start)
-    cases = [{**c, "start": int(c["at"] * len(p.dates))} for c in PARITY_CASES]
+    cases = [{**c, "start": int(c["at"] * len(p.dates))} for c in (cases or PARITY_CASES)]
     runner = paths["site_index"].parent / "_parity_runner.js"
     runner.write_text(_NODE_RUNNER)
     try:
@@ -187,15 +193,24 @@ def check_parity(paths: dict[str, Path], panel: Panel | None = None, params: S.P
     rows = []
     for case, js in zip(cases, json.loads(raw)):
         n = case["npos"]
-        rules = B.PortfolioRules(initial_capital=case["capital"], risk_per_trade=case["risk"], max_positions=n,
-                                 max_weight=round(1.5 / n, 4), drift_cap=round(2.0 / n, 4))
+        if case.get("only") and js["only"] < 0:
+            raise ValueError(f"{case['only']} is not in the simulator's data")
+        if case.get("all_in"):
+            rules = B.PortfolioRules(initial_capital=case["capital"], risk_per_trade=1.0, max_positions=1, max_weight=1.0,
+                                     drift_cap=0.0)
+        else:
+            rules = B.PortfolioRules(initial_capital=case["capital"], risk_per_trade=case["risk"], max_positions=n,
+                                     max_weight=round(1.5 / n, 4), drift_cap=round(2.0 / n, 4))
         base = B.Costs() if case["costs"] else B.Costs(brokerage=0.0, fee_rate=0.0, slippage=0.0)
         costs = replace(base, equity_exempt_sales=20_000.0 if case["exempt"] else 0.0) if case["tax"] \
             else replace(base, tax=dict(B.NO_TAX), cash_tax=0.0)
         s = sig if case["regime"] else replace(sig, exposure_cap=pd.Series(1.0, index=sig.exposure_cap.index))
+        if case.get("only"):                     # one stock alone: every other entry signal is dropped
+            keep = s.entry_score.columns == case["only"] + ".SA"
+            s = replace(s, entry_score=s.entry_score.where(np.broadcast_to(keep, s.entry_score.shape)))
         res = B.run_backtest(p, s, rules, costs, start=str(p.dates[case["start"]].date()))
         diff = np.abs(np.array(js["equity"]) / res.equity.values - 1.0)
-        rows.append({"start": str(p.dates[case["start"]].date()), "final_python": float(res.equity.iloc[-1]),
+        rows.append({"start": str(p.dates[case["start"]].date()), "only": case.get("only", ""), "final_python": float(res.equity.iloc[-1]),
                      "final_page": js["equity"][-1], "max_rel_diff": float(diff.max()),
                      "positions_python": int(B.round_trips(res.trades)["pos_id"].nunique()), "positions_page": js["trades"]})
     return rows

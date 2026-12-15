@@ -151,6 +151,24 @@ caixa negativo) trocou a escolhida da rotação por dividendos, que rendeu 16,7%
 em 2020–2026, para a de baixa volatilidade; a escolha seguiu a regra, não o
 teste. Está registrado no README e no próprio `research_se.py`.
 
+### Conferência em bolsas novas (feito, dezembro de 2026)
+
+`research_v2.py`: 9 candidatas treinadas no Brasil e na Suécia e conferidas em
+Oslo, Copenhague e Helsinque, que nunca tinham sido usadas, com o protocolo
+publicado no git antes de rodar. Resultado: o Brasil mantém o rompimento (melhor
+Sharpe média nas bolsas novas, 0,67, e quedas de 17% a 20% com 2008 incluído); a
+Suécia passou para a rotação por momentum de 12 meses (0,61 contra 0,59 da baixa
+volatilidade, um empate na prática). Detalhes no
+[README](README.md#cross-market-check-oslo-copenhagen-helsinki).
+
+O que isso deixa em aberto:
+
+- As bolsas novas agora também foram vistas. A próxima conferência limpa é o
+  tempo real (paper trading), nos dois mercados, a partir de dezembro de 2026.
+- Uma versão "com proteção" para a Suécia (rotação com filtro do índice, que caiu
+  22% a 32% em 2008 contra 54% a 66% sem filtro) pode ser oferecida como opção de
+  risco na página, deixando claro que não foi a escolhida.
+
 ### O que ficou em aberto na Suécia
 
 1. **Não escolher regras novas com 2020–2026.** Esse período já foi visto para as
@@ -188,7 +206,8 @@ teste. Está registrado no README e no próprio `research_se.py`.
 | 1 | Paper trading no Brasil (7) | barato, e o tempo corre a favor |
 | ~~2~~ | ~~Suécia com regras congeladas~~ | feito: as regras não se transferiram (acima) |
 | ~~2b~~ | ~~Estratégia própria da Suécia~~ | feito: rotação de baixa volatilidade, empatada com o ETF fora da amostra |
-| 2c | Paper trading da Suécia contra o XACT Sverige, e outro mercado nórdico | os únicos dados limpos que restam para a Suécia |
+| ~~2c~~ | ~~Outro mercado nórdico~~ | feito: Oslo, Copenhague e Helsinque (acima) |
+| 2d | Paper trading nos dois mercados, guardando as ordens do painel | o único dado limpo que resta |
 | 2 | Viés de sobrevivência no Brasil (1) | diz se a vantagem no desenho é real; mais urgente depois do resultado sueco |
 | 3 | Juros diários e regime (2, 3) | o filtro de regime falhou fora da amostra nos dois mercados |
 | 4 | Caixa e imposto (4, 5) | ganho quase certo, pouco risco de overfitting |

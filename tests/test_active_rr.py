@@ -28,6 +28,7 @@ from active_rr import factors as F           # noqa: E402
 from active_rr import market as M            # noqa: E402
 from active_rr import report as R            # noqa: E402
 from active_rr import research_se as RS      # noqa: E402
+from active_rr import research_v2 as V       # noqa: E402
 from active_rr import rotation as RT         # noqa: E402
 from active_rr import simulator as SIM       # noqa: E402
 from active_rr import strategy as S          # noqa: E402
@@ -366,13 +367,18 @@ def test_simulator_page_engine_matches_the_python_backtest():
     if shutil.which("node") is None:
         raise unittest.SkipTest("node is needed to run the page's JavaScript engine")
     with tempfile.TemporaryDirectory() as tmp:
-        panel, params, _, paths = simulator_fixture(Path(tmp))
-        rows = SIM.check_parity(paths, panel, params)
+        panel, params, records, paths = simulator_fixture(Path(tmp))
+        busiest = max(records[1:], key=lambda r: len(r["e"]))["t"]          # one stock alone: the one with most signals
+        cases = [c if not c.get("only") else {**c, "only": busiest} for c in SIM.PARITY_CASES]
+        rows = SIM.check_parity(paths, panel, params, cases=cases)
     assert len(rows) == len(SIM.PARITY_CASES)
     for row in rows:
         assert row["max_rel_diff"] < SIM.PARITY_TOLERANCE, row                             # every day's portfolio value
         assert row["positions_python"] == row["positions_page"], row
     assert rows[0]["positions_python"] >= 10                                               # the comparison is not vacuous
+    single = [r for r in rows if r["only"]]
+    assert len(single) == 2 and all(r["positions_python"] >= 1 for r in single)
+    assert single[0]["positions_python"] < rows[0]["positions_python"]                     # really one stock only
 
 
 # --------------------------------------------------------------------------- markets (Sweden)
@@ -558,13 +564,53 @@ def test_research_pick_is_the_highest_worse_half_sharpe_and_the_first_on_a_tie()
     assert len(RS.CANDIDATES) == 13 and len({c["name"] for c in RS.CANDIDATES}) == 13
 
 
-def test_sweden_runs_the_low_volatility_rotation_and_brazil_the_breakout():
+def test_sweden_runs_the_momentum_rotation_and_brazil_the_breakout():
     assert M.BRAZIL.strategy == "breakout" and M.BRAZIL.rules() == B.PortfolioRules()
     se = M.SWEDEN
-    assert se.strategy == "rotation" and se.rotation_params() == RT.RotationParams(score="lowvol_252", n=10, hold_n=20)
+    assert se.strategy == "rotation" and se.rotation_params() == RT.RotationParams(score="mom_12_1", n=10, hold_n=20)
     r = se.rules()
     assert (r.max_positions, r.max_weight, r.drift_cap, r.max_sector_positions, r.trim_for_cash) == (10, 0.1, 0.0, 3, True)
     assert set(RT.SCORE_DISPLAY) == set(RT.SCORES) and RT.SCORE_DISPLAY["lowvol_252"]["sign"] == -1
+
+
+# --------------------------------------------------------------------------- cross-market research (v2)
+def test_research_v2_picks_the_best_worst_case_and_replaces_a_rule_only_when_fresh_markets_agree():
+    table = pd.DataFrame({"candidate": ["a", "b", "c"], "worst_sharpe": [0.1, 0.3, 0.3]})
+    assert V.pick(table) == "b"                                            # a tie goes to the earlier candidate
+    cur = V.CURRENT
+    fresh = pd.DataFrame({"candidate": [cur["br"], cur["se"], "new"], "mean_sharpe": [0.67, 0.59, 0.61]})
+    d = V.decide("new", fresh)
+    assert not d["br"]["changed"] and d["br"]["rule"] == cur["br"]         # 0.61 is not above 0.67
+    assert d["se"]["changed"] and d["se"]["rule"] == "new"                 # 0.61 is above 0.59
+    assert not V.decide(cur["se"], fresh)["se"]["changed"]
+    assert len(V.CANDIDATES) == 9 and set(V.CURRENT.values()) <= {c["name"] for c in V.CANDIDATES}
+
+
+def test_fresh_markets_are_research_only_with_their_own_lists_and_one_cost_model():
+    from active_rr import dashboard as DB
+    assert DB.PAGE_MARKETS == ["br", "se"]
+    for key, suffix in (("no", ".OL"), ("dk", ".CO"), ("fi", ".HE")):
+        m = M.MARKETS[key]
+        assert m.research_only and m.stocks and all(t.endswith(suffix) for t in m.stocks)
+        c = m.costs()
+        assert c.tax == dict(B.NO_TAX) and c.cash_tax == 0.0 and c.fee_rate == 0.0015 and not c.wealth_tax
+        with M.using(key):
+            assert U.tradable_tickers() == list(m.stocks) and U.IBOV == m.index
+    assert U.sector("EQNR.OL") == "energy" and U.sector("NOVO-B.CO") == "health" and U.sector("NOKIA.HE") == "tech"
+    assert U.asset_class("NOKIA.HE") == "equity" and U.sector("VOLV-B.ST") == "industrials"
+
+
+def test_composite_score_averages_the_three_ranks():
+    import dataclasses
+    panel = random_walk_panel(n=620, n_assets=6, seed=5)
+    panel = dataclasses.replace(panel, price=panel.close * 0.97)            # no dividends: the yield is zero everywhere
+    p = RT.RotationParams(min_traded_value=1e5)
+    sc = RT.scores(S.FactorCache(panel), p)
+    elig = RT.eligible(S.FactorCache(panel), p)
+    ranks = [sc[k].where(elig).rank(axis=1, pct=True) for k in ("mom_12_1", "lowvol_252", "div_yield_12m")]
+    expected = (ranks[0] + ranks[1] + ranks[2]) / 3.0
+    pd.testing.assert_frame_equal(sc["multi3"], expected, check_freq=False)
+    assert "multi3" in RT.SCORE_DISPLAY and "multi3" in RT.SCORES
 
 
 # --------------------------------------------------------------------------- unittest discovery

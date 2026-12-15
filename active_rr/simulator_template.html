@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>B3 strategy simulator</title>
-<meta name="claude:search" content="Interactive simulator that replays a rule-based stock strategy for the Brazilian exchange (B3) day by day from 2006 to 2026. Choose a start date, capital and risk settings, press play, and watch the portfolio value against CDI and the Ibovespa, the share invested versus the regime budget, drawdowns, the open positions and every trade. A backtest replay dashboard with line charts, tables and a results scoreboard split into design, validation and test years.">
+<meta name="claude:search" content="Interactive simulator that replays a rule-based stock strategy for the Brazilian exchange (B3) day by day from 2006 to 2026. Choose a start date, capital and risk settings, or a single stock to see how the rules trade it alone against simply holding it, then press play and watch the portfolio value against CDI and the Ibovespa, the share invested versus the regime budget, drawdowns, the open positions and every trade. A backtest replay dashboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -119,7 +119,7 @@ details[open] summary { margin-bottom: 10px; }
 <div class="wrap">
   <header>
     <h1>B3 strategy simulator</h1>
-    <p class="lede">Replays the rule set selected in this repository, one trading day at a time. Money sits in cash earning CDI. Stocks are bought only while interest rates are not rising, and only when a liquid stock in a strong uptrend closes at a new 20-day high. The rules were designed on 2006 to 2019 and most of the gain comes from those years, so judge them by the shaded years that came after.</p>
+    <p class="lede">Replays the rule set selected in this repository, one trading day at a time. Money sits in cash earning CDI. Stocks are bought only while interest rates are not rising, and only when a liquid stock in a strong uptrend closes at a new 20-day high. The rules were designed on 2006 to 2019 and most of the gain comes from those years, so judge them by the shaded years that came after. Pick one stock under “Stocks” to replay the rules on it alone, next to simply holding it.</p>
   </header>
 
   <div id="status" class="panel">Loading prices and signals…</div>
@@ -127,6 +127,11 @@ details[open] summary { margin-bottom: 10px; }
   <div id="app" hidden>
     <div class="wrap" style="padding:0;max-width:none">
     <form class="panel" id="controls" autocomplete="off">
+      <div class="row" style="margin-bottom:10px">
+        <label class="field"><span>Stocks</span><select id="only"><option value="-1">All the strategy's stocks</option></select></label>
+        <label class="field"><span>Position size</span><select id="sizing" disabled><option value="rule">The rule: risk per trade</option><option value="all">Whole book on each entry</option></select></label>
+        <p class="note" id="onlyNote" style="align-self:center;max-width:60ch"></p>
+      </div>
       <div class="row">
         <label class="field"><span>Start year</span><select id="startYear"></select></label>
         <label class="field"><span>Start month</span><select id="startMonth"></select></label>
@@ -246,7 +251,7 @@ var SimEngine = (function () {
   }
 
   function simulate(D, opt) {
-    var n = D.n, A = D.assets, m = A.length, i0 = opt.start | 0;
+    var n = D.n, A = D.assets, m = A.length, i0 = opt.start | 0, only = opt.only === undefined ? -1 : opt.only;
     var brokerage = opt.costsOn ? opt.brokerage : 0, feeRate = opt.costsOn ? opt.feeRate : 0, slippage = opt.costsOn ? opt.slippage : 0;
     var taxRate = opt.taxOn ? opt.tax : 0, cashTax = opt.taxOn ? opt.cashTax : 0, exempt = opt.taxOn && opt.exempt ? 20000 : 0;
     var cash = opt.capital, nextId = 0;
@@ -369,6 +374,7 @@ var SimEngine = (function () {
           if (slots <= 0 || room <= 1e-6) break;
           var c = cand[k];
           if (shares[c.a] > 0) continue;
+          if (only >= 0 && c.a !== only) continue;                 // single-stock run: every other signal is ignored
           if (opt.sectorCap && sectorN[A[c.a].sec] >= opt.sectorCap) continue;
           var want = Math.min(opt.riskPerTrade / c.stop, opt.maxWeight), w = Math.min(want, room, roomLocal);
           if (w < opt.minFill * want || w * equity < opt.minOrder) continue;
@@ -399,12 +405,18 @@ var SimEngine = (function () {
 
   function finish(D, out) {
     var n = D.n, i0 = out.i0, opt = out.opt, net = opt.taxOn ? 1 - opt.cashTax : 1;
-    var names = ["bCdi", "bIbov", "bEw", "dd", "ddIbov", "nClosed", "nWins", "sumR"];
+    var names = ["bCdi", "bIbov", "bEw", "bHold", "dd", "ddIbov", "ddHold", "nClosed", "nWins", "sumR"];
     names.forEach(function (k) { out[k] = new Float64Array(n).fill(NaN); });
     var c = opt.capital, b = opt.capital, e = opt.capital, prev = i0 > 0 ? D.ibov[i0 - 1] : D.ibovPrev, peak = 0, peakB = 0;
     var closed = out.trips.filter(function (t) { return t.exitI >= 0; }).sort(function (x, y) { return x.exitI - y.exitI; });
-    var p = 0, wins = 0, sumR = 0;
+    var p = 0, wins = 0, sumR = 0, only = opt.only === undefined ? -1 : opt.only, hc = only >= 0 ? D.assets[only].c : null, base = NaN, last = NaN, h = opt.capital, peakH = 0;
+    if (hc) for (var j = Math.max(i0 - 1, 0); j < n && !isFinite(base); j++) if (isFinite(hc[j])) base = hc[j];
     for (var i = i0; i < n; i++) {
+      if (hc) {   // the same stock bought on the first day and held, dividends reinvested, no costs or tax
+        if (isFinite(hc[i])) last = hc[i];
+        if (isFinite(last) && isFinite(base)) h = opt.capital * last / base;
+        out.bHold[i] = h; peakH = Math.max(peakH, h); out.ddHold[i] = h / peakH - 1;
+      }
       c *= 1 + D.cdi[i] * net;
       if (isFinite(D.ibov[i]) && prev > 0) { b *= D.ibov[i] / prev; prev = D.ibov[i]; }
       e *= 1 + (isFinite(D.ew[i]) ? D.ew[i] : 0);
@@ -453,14 +465,21 @@ if (typeof module !== "undefined") module.exports = SimEngine;
     var d = D.meta.defaults, npos = +$("npos").value, y = +$("startYear").value, mo = +$("startMonth").value, start = 0;
     while (start < D.n - 1 && (D.year[start] < y || (D.year[start] === y && (D.month[start] % 12) < mo))) start++;
     start = Math.min(start, D.n - 64);
-    var capital = Math.max(5000, +$("capital").value || d.capital);
-    return { start: start, capital: capital, riskPerTrade: +$("risk").value, maxPositions: npos, maxWeight: +(1.5 / npos).toFixed(4), driftCap: +(2 / npos).toFixed(4),
+    var capital = Math.max(5000, +$("capital").value || d.capital), only = +$("only").value, allIn = only >= 0 && $("sizing").value === "all";
+    return { start: start, capital: capital, only: only, allIn: allIn, riskPerTrade: allIn ? 1 : +$("risk").value, maxPositions: allIn ? 1 : npos,
+             maxWeight: allIn ? 1 : +(1.5 / npos).toFixed(4), driftCap: allIn ? 0 : +(2 / npos).toFixed(4),
              sectorCap: d.sector_cap, minOrder: d.min_order, minFill: d.min_fill, staleExit: d.stale_exit, trimOnCap: d.trim_on_cap, regimeOn: $("regime").checked,
              costsOn: $("costs").checked, taxOn: $("tax").checked, exempt: $("exempt").checked, brokerage: d.brokerage, feeRate: d.fee_rate, slippage: d.slippage,
              tax: d.tax, cashTax: d.cash_tax };
   }
+  function holdName() { return run.opt.only >= 0 ? "Buy and hold " + D.assets[run.opt.only].name : ""; }
   function rerun() {
     $("exempt").disabled = !$("tax").checked;
+    var one = +$("only").value >= 0, allIn = one && $("sizing").value === "all";
+    $("sizing").disabled = !one; $("risk").disabled = allIn; $("npos").disabled = one; $("showEw").disabled = one;
+    $("onlyNote").textContent = !one ? "Pick one stock to replay the rules on it alone; the rest of the book stays in cash."
+      : allIn ? "Each entry uses the whole book (up to the regime budget); the stop and the sell rules stay the same. Compared with simply holding the stock from the start date."
+      : "Each entry risks the chosen share of the book at the stop, as in the full strategy, so most of the money stays in cash. Compared with simply holding the stock from the start date.";
     run = SimEngine.simulate(D, readOptions());
     cur = D.n - 1; pinned = -1; setPlaying(false);
     $("scrub").min = run.i0; $("scrub").max = D.n - 1;
@@ -633,6 +652,11 @@ if (typeof module !== "undefined") module.exports = SimEngine;
     tile(yearPlus ? "Return per year" : "Return so far", yearPlus ? signedPct(rs) : signedPct(total), yearPlus ? "total " + signedPct(total, 0) : "less than a year in");
     var diff = yearPlus ? (rs - rc) * 100 : (run.equity[i] / run.bCdi[i] - 1) * 100;
     tile("Against " + cdiName, signed(diff, 1, " pp") + (yearPlus ? " a year" : ""), cdiName + (yearPlus ? " made " + pct(rc) + " a year" : " made " + signedPct(run.bCdi[i] / cap - 1)), diff);
+    if (run.opt.only >= 0) {
+      var rh = cagr(run.bHold[i], cap, days), dh = yearPlus ? (rs - rh) * 100 : (run.equity[i] / run.bHold[i] - 1) * 100, minH = 0;
+      for (k = run.i0; k <= i; k++) if (run.ddHold[k] < minH) minH = run.ddHold[k];
+      tile("Against holding " + D.assets[run.opt.only].name, signed(dh, 1, " pp") + (yearPlus ? " a year" : ""), "holding it made " + (yearPlus ? pct(rh) + " a year" : signedPct(run.bHold[i] / cap - 1)) + ", worst fall " + pct(minH, 0), dh);
+    }
     tile("Worst fall so far", pct(minDd, 0), "the Ibovespa's was " + pct(minDdB, 0));
     tile("In stocks now", pct(run.invested[i], 0), run.npos[i] + (run.npos[i] === 1 ? " position, " : " positions, ") + pct(1 - run.invested[i], 0) + " in cash");
     tile("Closed trades", String(nC), nC ? pct(run.nWins[i] / nC, 0) + " winners, average " + signed(run.sumR[i] / nC, 2, "R") : "none yet");
@@ -732,16 +756,18 @@ if (typeof module !== "undefined") module.exports = SimEngine;
   function worst(values, a, z) { var peak = a > run.i0 ? values[a - 1] : run.opt.capital, w = 0; for (var i = a; i <= z; i++) { if (values[i] > peak) peak = values[i]; var d = values[i] / peak - 1; if (d < w) w = d; } return w; }
   function renderScore() {
     var tb = clear($("score")), cdiName = run.opt.taxOn ? "CDI after tax" : "CDI";
-    var hd = tb.createTHead().insertRow(); ["Stretch", "Strategy", cdiName, "Strategy against cash", "Ibovespa", "Strategy's worst fall", "Ibovespa's worst fall", "Average in stocks"].forEach(function (h) { hd.appendChild(el("th", "", h)); });
+    var hd = tb.createTHead().insertRow(), one = run.opt.only >= 0;
+    ["Stretch", "Strategy", cdiName, "Strategy against cash", "Ibovespa"].concat(one ? [holdName()] : [], ["Strategy's worst fall", "Ibovespa's worst fall"], one ? ["Holding's worst fall"] : [], ["Average in stocks"]).forEach(function (h) { hd.appendChild(el("th", "", h)); });
     var body = tb.createTBody(), rows = periodRows(), d0 = D.meta.defaults, o = run.opt, by = {};
     rows.forEach(function (r) { by[r.key] = r; });
-    var selected = run.i0 === 0 && o.capital === d0.capital && o.riskPerTrade === d0.risk_per_trade && o.maxPositions === d0.max_positions && o.regimeOn && o.costsOn && o.taxOn && !o.exempt;
+    var selected = !one && run.i0 === 0 && o.capital === d0.capital && o.riskPerTrade === d0.risk_per_trade && o.maxPositions === d0.max_positions && o.regimeOn && o.costsOn && o.taxOn && !o.exempt;
     if (selected && by.test && by.design) {
       var t = by.test, g = by.design;
       $("scoreNote").textContent = "With the selected rules the strategy made " + signedPct(stretch(run.equity, t.a, t.z)) + " a year in the test years, against " + signedPct(stretch(run.bCdi, t.a, t.z)) +
         " for cash after tax and " + signedPct(stretch(run.bIbov, t.a, t.z)) + " for the Ibovespa; its worst fall there was " + pct(-worst(run.equity, t.a, t.z), 0) + " against the index's " + pct(-worst(run.bIbov, t.a, t.z), 0) +
         ". In the design years it had made " + signedPct(stretch(run.equity, g.a, g.z)) + " a year.";
-    } else $("scoreNote").textContent = "These are not the selected settings. A different start date, account size or tax situation is a fair question to ask, but a setting picked because its number looks better here has been chosen with hindsight.";
+    } else if (one) $("scoreNote").textContent = "One stock alone is a close-up of how the rules trade it, not a strategy: the rules were chosen for a book of up to ten stocks, and picking the stock that looks best here is choosing with hindsight.";
+    else $("scoreNote").textContent = "These are not the selected settings. A different start date, account size or tax situation is a fair question to ask, but a setting picked because its number looks better here has been chosen with hindsight.";
     rows.forEach(function (r) {
       var row = body.insertRow(), s = stretch(run.equity, r.a, r.z), c = stretch(run.bCdi, r.a, r.z), sum = 0;
       for (var i = r.a; i <= r.z; i++) sum += run.invested[i];
@@ -751,20 +777,23 @@ if (typeof module !== "undefined") module.exports = SimEngine;
       var ic = el("span", "ico " + state, state === "on" ? "✓" : state === "off" ? "✕" : "="); ic.setAttribute("aria-hidden", "true"); pill.appendChild(ic);
       pill.appendChild(document.createTextNode((state === "on" ? "Ahead by " : state === "off" ? "Behind by " : "Level, ") + Math.abs(d).toFixed(1) + (r.short ? " pp" : " pp a year"))); cell.appendChild(pill);
       row.insertCell().textContent = signedPct(stretch(run.bIbov, r.a, r.z));
+      if (one) row.insertCell().textContent = signedPct(stretch(run.bHold, r.a, r.z));
       row.insertCell().textContent = pct(worst(run.equity, r.a, r.z), 0); row.insertCell().textContent = pct(worst(run.bIbov, r.a, r.z), 0);
+      if (one) row.insertCell().textContent = pct(worst(run.bHold, r.a, r.z), 0);
       row.insertCell().textContent = pct(sum / (r.z - r.a + 1), 0);
     });
   }
   function renderYears() {
     var tb = clear($("years")), cdiName = run.opt.taxOn ? "CDI after tax" : "CDI";
-    var hd = tb.createTHead().insertRow(); ["Year", "Strategy", cdiName, "Ibovespa", "Strategy's worst fall", "Ibovespa's worst fall", "Average in stocks", "Trades closed"].forEach(function (h) { hd.appendChild(el("th", "", h)); });
+    var hd = tb.createTHead().insertRow(), one = run.opt.only >= 0;
+    ["Year", "Strategy", cdiName, "Ibovespa"].concat(one ? [holdName()] : [], ["Strategy's worst fall", "Ibovespa's worst fall", "Average in stocks", "Trades closed"]).forEach(function (h) { hd.appendChild(el("th", "", h)); });
     var body = tb.createTBody(), a = run.i0;
     while (a < D.n) {
       var z = a; while (z + 1 < D.n && D.year[z + 1] === D.year[a]) z++;
       var ret = function (v) { return v[z] / (a > run.i0 ? v[a - 1] : run.opt.capital) - 1; }, sum = 0;
       for (var i = a; i <= z; i++) sum += run.invested[i];
       var row = body.insertRow(); row.insertCell().textContent = String(D.year[a]);
-      [run.equity, run.bCdi, run.bIbov].forEach(function (v) { row.insertCell().textContent = signedPct(ret(v)); });
+      [run.equity, run.bCdi, run.bIbov].concat(one ? [run.bHold] : []).forEach(function (v) { row.insertCell().textContent = signedPct(ret(v)); });
       row.insertCell().textContent = pct(worst(run.equity, a, z), 0); row.insertCell().textContent = pct(worst(run.bIbov, a, z), 0);
       row.insertCell().textContent = pct(sum / (z - a + 1), 0);
       row.insertCell().textContent = String(run.nClosed[z] - (a > run.i0 ? run.nClosed[a - 1] : 0));
@@ -795,13 +824,16 @@ if (typeof module !== "undefined") module.exports = SimEngine;
     for (var y = D.year[0]; y <= D.year[D.n - 1]; y++) years.push(y);
     years.forEach(function (y) { var o = el("option", "", String(y)); o.value = y; $("startYear").appendChild(o); });
     MONTHS.forEach(function (mn, k) { var o = el("option", "", mn); o.value = k; $("startMonth").appendChild(o); });
-    function defaults() { $("startYear").value = D.year[0]; $("startMonth").value = 0; $("capital").value = d.capital; $("risk").value = String(d.risk_per_trade); $("npos").value = String(d.max_positions); $("regime").checked = true; $("costs").checked = true; $("tax").checked = true; $("exempt").checked = false; }
+    D.assets.map(function (x, a) { return { a: a, name: x.name }; }).sort(function (x, y) { return x.name < y.name ? -1 : 1; })
+      .forEach(function (x) { var o = el("option", "", x.name); o.value = x.a; $("only").appendChild(o); });
+    function defaults() { $("only").value = "-1"; $("sizing").value = "rule"; $("startYear").value = D.year[0]; $("startMonth").value = 0; $("capital").value = d.capital; $("risk").value = String(d.risk_per_trade); $("npos").value = String(d.max_positions); $("regime").checked = true; $("costs").checked = true; $("tax").checked = true; $("exempt").checked = false; }
     defaults();
     var money2 = function (v) { return compact(v); }, pc0 = function (v) { return pct(v, 0); };
     charts.push(new Chart($("cValue"), $("tValue"), $("lgValue"), function () {
       var cdiName = run.opt.taxOn ? "CDI after tax" : "CDI";
       var s = [{ name: "Strategy", color: css("--s1"), values: run.equity, width: 2.5 }, { name: cdiName, color: css("--s2"), values: run.bCdi }, { name: "Ibovespa", color: css("--s3"), values: run.bIbov }];
-      if ($("showEw").checked) s.push({ name: "Same stocks, equal weight, no costs", color: css("--s4"), values: run.bEw });
+      if (run.opt.only >= 0) s.push({ name: holdName() + " (dividends in, no costs)", color: css("--s4"), values: run.bHold });
+      else if ($("showEw").checked) s.push({ name: "Same stocks, equal weight, no costs", color: css("--s4"), values: run.bEw });
       return { x0: run.i0, x1: D.n - 1, cur: cur, series: s, log: true, tick: money2, fmt: money, bands: bands(true) };
     }));
     charts.push(new Chart($("cExpo"), $("tExpo"), $("lgExpo"), function () {
@@ -811,7 +843,10 @@ if (typeof module !== "undefined") module.exports = SimEngine;
                domain: [0, 1], tick: pc0, fmt: pc0, bands: bands(false) };
     }));
     charts.push(new Chart($("cDd"), $("tDd"), $("lgDd"), function () {
-      return { x0: run.i0, x1: D.n - 1, cur: cur, series: [{ name: "Ibovespa", color: css("--s3"), values: run.ddIbov, width: 1.5 }, { name: "Strategy", color: css("--s1"), values: run.dd, area: true }],
+      var s = [{ name: "Ibovespa", color: css("--s3"), values: run.ddIbov, width: 1.5 }];
+      if (run.opt.only >= 0) s.push({ name: holdName(), color: css("--s4"), values: run.ddHold, width: 1.5 });
+      s.push({ name: "Strategy", color: css("--s1"), values: run.dd, area: true });
+      return { x0: run.i0, x1: D.n - 1, cur: cur, series: s,
                domain: [null, 0], tick: pc0, fmt: pc0, bands: bands(false) };
     }));
     tradeChart = new Chart($("cTrade"), $("tTrade"), $("lgTrade"), function () {
@@ -824,7 +859,7 @@ if (typeof module !== "undefined") module.exports = SimEngine;
                tick: two, fmt: two, fit: true, marks: marks, refs: [{ value: t.stopPx, from: t.entryI, to: end, label: "Stop " + t.stopPx.toFixed(2) }] };
     });
     charts.push(tradeChart);
-    ["startYear", "startMonth", "risk", "npos", "regime", "costs", "tax", "exempt"].forEach(function (id) { $(id).addEventListener("change", rerun); });
+    ["only", "sizing", "startYear", "startMonth", "risk", "npos", "regime", "costs", "tax", "exempt"].forEach(function (id) { $(id).addEventListener("change", rerun); });
     $("capital").addEventListener("change", rerun);
     $("showEw").addEventListener("change", drawCharts);
     $("controls").addEventListener("submit", function (ev) { ev.preventDefault(); });
