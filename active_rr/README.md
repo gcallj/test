@@ -81,8 +81,9 @@ nunca usadas (Oslo, Copenhague, Helsinque), com o protocolo registrado no git
 antes de rodar. As regras do Brasil tiveram a melhor Sharpe media nelas (0,67) e
 as menores quedas (17% a 20%, com 2008 incluido), entao ficam. A Suecia passou
 para a rotacao por momentum de 12 meses, que ganhou da de baixa volatilidade por
-muito pouco (0,61 contra 0,59): na pratica um empate. E uma carteira agressiva:
-+103% em 2020, -24% em 2022 e -65% em 2008 nas bolsas novas.
+muito pouco (0,590 contra 0,588, depois de uma correcao de arredondamento): na
+pratica um empate. E uma carteira agressiva:
++105% em 2020, -24% em 2022 e -65% em 2008 nas bolsas novas.
 
 O painel do dia agora diz, para cada acao, o que fazer se voce tem e se nao tem,
 e monta um plano com as acoes que voce marcar. O simulador permite rodar as
@@ -172,15 +173,52 @@ data lives in `active_rr/cache/se/` and the outputs in `active_rr/output/se/`.
 
 `python -m active_rr.simulator` writes two things:
 
-- `active_rr/output/simulator.html`: one self-contained file, open it in a browser;
-- `active_rr/output/simulator_site/` (`index.html` + `data.json`): the same page for hosting.
+- `active_rr/output/simulator.html`: one self-contained file with both markets
+  (about 12 MB); open it in a browser.
+- `active_rr/output/simulator_site/`: the same page for hosting. It holds
+  `index.html`, `markets.json` and one data file per market, `data_br.json`
+  (about 5 MB) and `data_se.json` (about 6 MB).
 
-The page replays the strategy one trading day at a time: portfolio value against
-CDI and the Ibovespa, the share invested against the regime budget, drawdowns,
-the open positions, every trade, and a scoreboard split into design, validation
-and test years. The start date, capital, risk per trade, number of positions,
-regime filter, costs and taxes can be changed, and the run is recomputed in the
-browser.
+The page replays a market's strategy one trading day at a time. It shows:
+- portfolio value against cash and the index;
+- the share invested against the budget;
+- drawdowns, the open positions and every trade;
+- a scoreboard by period.
+
+A switch at the top picks **Brazil** (the breakout rules) or **Sweden** (the
+monthly momentum rotation); `#br` and `#se` in the address open either one.
+
+Settings you can change, recomputed in the browser:
+- Both markets: start date, capital, costs and taxes.
+- Brazil: also risk per trade, number of positions and the regime filter.
+- Sweden: also *Protection*, the index filter of the protected version, off by
+  default (the selected rule).
+
+For Sweden the engine also models Avanza's courtage classes, the yearly ISK tax
+(charged on the last day of data for the current year) and the sale of a slice
+when that tax leaves the cash negative.
+
+**Why each trade happened.** The trade close-up (click a stock in the book or
+in the activity list) has three lists:
+
+- **Why it was bought.** Every entry rule with the value it saw on the signal
+  day. Brazil: the breakout over the prior 20-session high, the 200- and 50-day
+  averages, the 6-month return against CDI, the momentum score, the regime
+  budget and the sizing. Sweden: the review date, the stock's ranking position
+  and 12-1 momentum, and the protection state.
+- **Stop and target.** Brazil: the stop price and distance (3 ATR(20), 4% to
+  15%, fixed). Sweden: no stop. Neither market has a profit target, and the
+  list says what ends the position instead. It also shows how the run's closed
+  trades ended so far: average gain of the winners, average loss of the losers,
+  and how long each lasted.
+- **Why it was sold.** The rule that fired, with its values. For example, the
+  close and the 200-day average when the trend broke, the stop, the budget
+  change, or the ranking position at the review.
+
+The activity list and the next-open orders give the same reasons in short form.
+To make this possible, the data carries, for each stock and day, a code for the
+exit rule that fired, plus the prior 20-session high (Brazil) or the ranking
+position at each review (Sweden).
 
 **One stock alone.** "Stocks" picks a single stock (any of the 80 that gave at
 least one buy signal since 2006). The rules then trade only that stock, and the
@@ -197,8 +235,10 @@ worst fall; the rules' worst fall was 6% and 48% respectively.
 The page carries its own JavaScript copy of the backtest engine. `--check` runs
 that copy in Node against `backtest.run_backtest` on the same inputs and fails if
 any day's portfolio value differs by more than 1e-9 (in practice they agree to
-the last floating-point digit). Two of the six checked settings are single-stock
-runs. The test suite repeats the check on synthetic data.
+the last floating-point digit). It checks the cash line too. Six settings are
+checked for Brazil and five for Sweden (protection on and off, ISK tax, courtage,
+capital from 20,000 to 600,000 SEK, one stock alone). The test suite repeats the
+check on synthetic data for both markets.
 
 ## The daily page
 
@@ -216,6 +256,14 @@ to sell, what to keep, and what to buy with the capital typed in. Buys follow
 the same limits as the strategy: at most 10 stocks, 3 per sector, the regime
 budget in Brazil, and 10% each in Sweden. They come with a value and a quantity.
 The ticks are kept in the browser (localStorage) and never leave it.
+
+The plan ends with the **stop** and the **target** (objetivo) for the market.
+In Brazil each buy comes with its stop price; holdings you keep show their stop
+too. In Sweden there is no stop. Neither market has a profit target: the plan
+says what ends a position, and how closed positions ended in the strategy's
+history. For example, Brazil's 327 closed positions: the winners gained +30% on
+average over about 107 sessions, the losers lost -7% over about 29, and 47%
+were winners.
 
 - **Brazil, if you have it.** Sell when the close is under the 200-day average,
   the momentum score is negative, the stock lost liquidity, or the rate regime
@@ -365,7 +413,9 @@ python -m active_rr.signals --market se --capital 200000
 
 > Superseded in December 2026: the cross-market check below moved Sweden to the
 > 12-1 momentum rotation. This section is the record of how the low-volatility
-> rotation was chosen.
+> rotation was chosen. Its numbers predate the rounding fix described in the
+> cross-market check. A rerun with the fix moves them by a few tenths of a point
+> and keeps the same pick.
 
 After the frozen rules failed, Swedish candidates were compared on Swedish data
 with the same discipline as in Brazil. The protocol is written at the top of
@@ -556,15 +606,15 @@ candidate ran on them; only their data coverage had been checked.
 
 | Candidate | Brazil 2006-19 | Brazil 2020-26 | Sweden 2009-19 | Sweden 2020-26 | Worst |
 |---|---|---|---|---|---|
-| breakout, rate + index regime | 0.70 (20.9%) | -0.01 (9.4%) | 0.11 (1.1%) | 0.28 (4.8%) | -0.01 |
-| breakout, no regime | 0.53 (19.0%) | -0.02 (7.8%) | 0.21 (2.4%) | 0.79 (15.8%) | -0.02 |
-| rotation, low volatility | 0.14 (11.6%) | -0.09 (6.3%) | 1.00 (14.5%) | 0.55 (9.5%) | -0.09 |
-| rotation, low volatility, index regime | 0.19 (12.5%) | -0.30 (5.9%) | 0.89 (9.8%) | 0.76 (9.3%) | -0.30 |
-| rotation, dividend yield | 0.28 (14.9%) | -0.22 (1.5%) | 0.96 (16.4%) | 0.86 (16.7%) | -0.22 |
-| **rotation, 12-1 momentum** | **0.39 (18.5%)** | **0.10 (8.9%)** | **0.87 (16.4%)** | **0.85 (24.1%)** | **0.10** |
-| rotation, momentum + low volatility | 0.33 (16.0%) | -0.08 (6.3%) | 0.87 (13.6%) | 0.62 (11.6%) | -0.08 |
-| rotation, three scores | 0.43 (18.6%) | -0.09 (6.2%) | 0.95 (14.2%) | 0.69 (12.4%) | -0.09 |
-| rotation, three scores, index regime | 0.49 (17.9%) | -0.32 (4.7%) | 0.85 (10.0%) | 0.80 (10.6%) | -0.32 |
+| breakout, rate + index regime | 0.70 (20.9%) | -0.01 (9.3%) | 0.08 (0.7%) | 0.28 (4.9%) | -0.01 |
+| breakout, no regime | 0.53 (19.0%) | -0.03 (7.8%) | 0.21 (2.4%) | 0.78 (15.6%) | -0.03 |
+| rotation, low volatility | 0.14 (11.6%) | -0.10 (6.2%) | 1.00 (14.5%) | 0.52 (9.0%) | -0.10 |
+| rotation, low volatility, index regime | 0.19 (12.5%) | -0.30 (5.9%) | 0.89 (9.8%) | 0.74 (9.1%) | -0.30 |
+| rotation, dividend yield | 0.29 (15.3%) | -0.21 (2.0%) | 0.97 (16.5%) | 0.86 (16.6%) | -0.21 |
+| **rotation, 12-1 momentum** | **0.39 (18.5%)** | **0.10 (8.9%)** | **0.86 (16.1%)** | **0.83 (23.1%)** | **0.10** |
+| rotation, momentum + low volatility | 0.33 (16.0%) | -0.09 (6.1%) | 0.87 (13.6%) | 0.61 (11.2%) | -0.09 |
+| rotation, three scores | 0.44 (18.7%) | -0.10 (5.9%) | 0.95 (14.4%) | 0.60 (10.9%) | -0.10 |
+| rotation, three scores, index regime | 0.48 (17.8%) | -0.32 (4.7%) | 0.86 (10.2%) | 0.79 (10.5%) | -0.32 |
 
 The momentum rotation is the only candidate with a positive Sharpe in all four
 stretches, so it is the pick.
@@ -573,15 +623,15 @@ stretches, so it is the pick.
 
 | Candidate | Norway 2006-26 | Denmark 2014-26 | Finland 2006-26 | Average Sharpe |
 |---|---|---|---|---|
-| **breakout, rate + index regime** | 0.82, 11.9%, -17% | 0.64, 8.7%, -18% | 0.54, 6.2%, -20% | **0.67** |
-| breakout, no regime | 0.63, 11.6%, -27% | 0.78, 12.4%, -20% | 0.49, 7.2%, -29% | 0.63 |
-| rotation, low volatility | 0.41, 9.5%, -65% | 0.91, 14.8%, -33% | 0.44, 8.0%, -54% | 0.59 |
-| rotation, low volatility, index regime | 0.53, 9.0%, -26% | 0.77, 9.9%, -26% | 0.52, 5.9%, -22% | 0.60 |
-| rotation, dividend yield | 0.53, 13.1%, -65% | 0.84, 14.2%, -24% | 0.50, 9.4%, -59% | 0.63 |
-| **rotation, 12-1 momentum (the pick)** | 0.52, 13.2%, -65% | 0.92, 19.5%, -34% | 0.39, 7.5%, -65% | **0.61** |
-| rotation, momentum + low volatility | 0.45, 10.3%, -66% | 0.83, 14.0%, -28% | 0.41, 7.4%, -60% | 0.56 |
-| rotation, three scores | 0.48, 10.9%, -65% | 0.74, 11.3%, -29% | 0.51, 9.6%, -59% | 0.58 |
-| rotation, three scores, index regime | 0.53, 9.4%, -32% | 0.91, 12.1%, -26% | 0.57, 6.8%, -27% | 0.67 |
+| **breakout, rate + index regime** | 0.82, 11.9%, -17% | 0.64, 8.7%, -18% | 0.54, 6.2%, -20% | **0.666** |
+| breakout, no regime | 0.63, 11.6%, -27% | 0.78, 12.4%, -20% | 0.49, 7.2%, -29% | 0.632 |
+| rotation, low volatility | 0.42, 9.6%, -65% | 0.90, 14.8%, -34% | 0.44, 8.0%, -54% | 0.588 |
+| rotation, low volatility, index regime | 0.53, 9.0%, -26% | 0.77, 9.9%, -26% | 0.52, 6.0%, -22% | 0.603 |
+| rotation, dividend yield | 0.53, 13.1%, -65% | 0.84, 14.2%, -24% | 0.50, 9.4%, -59% | 0.624 |
+| **rotation, 12-1 momentum (the pick)** | 0.49, 12.5%, -65% | 0.91, 19.5%, -34% | 0.36, 7.0%, -64% | **0.590** |
+| rotation, momentum + low volatility | 0.45, 10.4%, -66% | 0.82, 13.9%, -29% | 0.43, 7.7%, -60% | 0.567 |
+| rotation, three scores | 0.48, 10.8%, -65% | 0.75, 11.7%, -29% | 0.49, 9.2%, -59% | 0.573 |
+| rotation, three scores, index regime | 0.53, 9.4%, -32% | 0.90, 12.2%, -26% | 0.57, 6.8%, -27% | 0.667 |
 
 Yardsticks over the same runs: OBX 9.3% a year (worst fall -65%), the OMX
 Copenhagen GI 10.5% (-42%), the OMX Helsinki price index 1.8% (-68%). Equal-weight
@@ -590,10 +640,24 @@ baskets of today's lists, which carry survivorship bias and no costs: 14.8%,
 
 **Decision**
 
-- **Brazil keeps the breakout rules.** The pick averaged 0.61 against 0.67 for
-  the current rule.
-- **Sweden moves to the momentum rotation.** It averaged 0.61 against 0.59 for
+- **Brazil keeps the breakout rules.** The pick averaged 0.590 against 0.666
+  for the current rule.
+- **Sweden moves to the momentum rotation.** It averaged 0.590 against 0.588 for
   the low-volatility rotation.
+
+**A correction after the run** (December 2026, while porting the engine to the
+simulator page). In months when the book was fully invested, cash ended at
+exactly zero. Rounding noise of about 1e-12 then decided whether the rule that
+covers a cash shortfall (`trim_for_cash`, rotations only) fired. When it did,
+it sold 0.5% of a holding for nothing.
+
+The rule now needs a real shortfall (more than 0.0001% of the book). The tables
+above are the rerun with that fix:
+- **Decisions unchanged.** The pick, Brazil's decision and Sweden's decision
+  all stay the same.
+- **Momentum's lead shrank.** It was 0.608 against 0.590 before the fix, and is
+  0.590 against 0.588 now: a tie in all but name.
+- **Brazil is unaffected**, since its rules never use that one.
 
 **What it says**
 
@@ -602,10 +666,10 @@ baskets of today's lists, which carry survivorship bias and no costs: 14.8%,
   falls (17% to 20%, with 2008 included). Sweden's own history starts in August
   2009, after the 2008 crash, which is exactly when the regime filter earns its
   keep. Its failure in Sweden came from a window without a long bear market.
-- **Sweden's change is a coin flip on the evidence.** 0.61 against 0.59 is far
-  inside the noise of three markets. The protocol said to switch, so it switched.
+- **Sweden's change is a coin flip on the evidence.** 0.590 against 0.588 is
+  far inside the noise of three markets. The protocol said to switch, so it switched.
   The momentum rotation is also the most aggressive candidate:
-  - in Sweden, +103% in 2020 and -24% in 2022;
+  - in Sweden, +105% in 2020 and -24% in 2022;
   - on the fresh markets, -65% in 2008.
 
   It trades about 18 times a year against 3.
@@ -624,18 +688,18 @@ momentum rotation with the index regime; never part of any pick):
 
 | Momentum rotation | Always invested | Protected |
 |---|---|---|
-| Sweden 2009-2019 | 16.4% a year, worst fall -31% | 13.2%, -20% |
-| Sweden 2020-2026 | 23.5%, -44% (2022) | 13.4%, -31% |
-| Sweden 2009-2026 | 19.2%, -44% | 13.3%, -31%; about 70% invested on average |
-| Norway 2006-2026 | 13.2%, -65% (2008) | 10.3%, -31% |
-| Denmark 2014-2026 | 19.5%, -34% (March 2020) | 16.1%, -33% |
-| Finland 2006-2026 | 7.5%, -65% (2008-09) | 8.1%, -29% |
+| Sweden 2009-2019 | 16.1% a year, worst fall -31% | 13.2%, -20% |
+| Sweden 2020-2026 | 23.1%, -45% (2022) | 13.4%, -31% |
+| Sweden 2009-2026 | 18.9%, -45% | 13.3%, -31%; about 70% invested on average |
+| Norway 2006-2026 | 12.5%, -65% (2008) | 10.1%, -31% |
+| Denmark 2014-2026 | 19.5%, -34% (March 2020) | 16.2%, -33% |
+| Finland 2006-2026 | 7.0%, -65% (2008-09) | 8.2%, -29% |
 
 - **It helps in slow bear markets.** It halved the 2008 falls.
 - **It does little in fast crashes.** In March 2020 the market fell before a
   month-end check could react.
 - **It costs return in rising years**, such as 2020-2021 in Sweden. It can also
-  lose on whipsaws: -10% in 2025 against +4% for the always-invested version.
+  lose on whipsaws: -10% in 2025 against +2% for the always-invested version.
 
 ```bash
 python -m active_rr.data --market no             # likewise dk, fi: research-only markets, no page

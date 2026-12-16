@@ -57,6 +57,18 @@ def market_info(m: M.Market) -> dict:
             "variant": m.variant, "variant_label": m.variants.get(m.variant, {}).get("label", "")}
 
 
+def trip_stats(trips: pd.DataFrame) -> dict:
+    """How the reference book's closed positions ended: the context for "no profit target"."""
+    t = trips[trips["reason"] != "open"] if len(trips) else trips
+    if not len(t):
+        return {"n": 0}
+    win, loss = t[t["pnl"] > 0], t[t["pnl"] <= 0]
+    mean = lambda df, col: _num(float(df[col].mean()), 4) if len(df) else None
+    return {"n": int(len(t)), "win_rate": _num(len(win) / len(t), 3), "win_ret": mean(win, "ret"), "win_bars": mean(win, "bars"),
+            "loss_ret": mean(loss, "ret"), "loss_bars": mean(loss, "bars"),
+            "stop_share": _num(float((t["reason"] == "stop").mean()), 3)}
+
+
 def build_data(refresh: bool = False) -> dict:
     """Page data of the active market (``market.current()``) and its strategy."""
     m = M.current()
@@ -191,6 +203,7 @@ def build_data(refresh: bool = False) -> dict:
                   "max_weight": rules.max_weight, "max_positions": rules.max_positions, "sector_cap": rules.max_sector_positions,
                   "drift_cap": rules.drift_cap},
         "n_positions": int(len(book)),
+        "trip_stats": trip_stats(trips),
     }
 
 

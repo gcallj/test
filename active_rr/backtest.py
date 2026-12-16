@@ -328,7 +328,7 @@ def run_backtest(panel: Panel, signals: Signals, rules: PortfolioRules = Portfol
                     pos_val[a] = rules.max_weight * equity      # weight after the trim, for sizing below
         if rules.trim_for_cash and keep and equity > 0:
             short = float(pos_val[keep].sum()) - equity         # = -(cash + value of names leaving tomorrow)
-            if short > 0:
+            if short > 1e-6 * equity:                            # a real shortfall, not rounding noise around zero cash
                 big = max(keep, key=lambda a: pos_val[a])
                 keep_val = max(pos_val[big] - short - rules.cash_cushion * equity, 0.0)
                 pos_val = pos_val.copy()

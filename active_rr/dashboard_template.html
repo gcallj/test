@@ -110,6 +110,7 @@ tr.held td { background: var(--hover); }
 .plan .row > span:first-child { font-weight: 600; }
 .plan .items { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .plan .items span { white-space: nowrap; }
+.plan .items span.long { white-space: normal; }
 @media (max-width: 600px) { .plan .row { grid-template-columns: minmax(0, 1fr); gap: 2px; } .tall { max-height: 70vh; } }
 .quick button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink); cursor: pointer; }
 .quick button:hover { background: var(--hover); }
@@ -430,13 +431,17 @@ tr.held td { background: var(--hover); }
       d.appendChild(it); box.appendChild(d);
     }
     function name(x, extra) { var sp = el("span"); sp.appendChild(tickerLink(x.t)); if (extra) sp.appendChild(document.createTextNode(" " + extra)); return sp; }
+    function sellWhy(x) { var c = x.checks; return rot() ? (!c.eligible ? "sem liquidez" : DATA.regime.budget === 0 ? "regime" : ord(c.rank) + " do ranking")
+      : DATA.regime.budget === 0 ? "regime" : !c.eligible ? "sem liquidez" : c.close < c.sma200 ? "abaixo da média de 200 dias" : "momentum negativo"; }
+    function buyStop(b) { var sd = b.s.checks.stop_dist; return rot() || !sd ? "" : ", stop " + num(b.s.price * (1 - sd), 2); }
     box.appendChild(el("div", "", n ? "Seu plano para a próxima abertura, com as " + n + " ações que você marcou como suas e capital total de " + money(capital()) + ":"
       : "Você ainda não marcou nenhuma ação como sua. Começando do zero com " + money(capital()) + ", o plano é este (marque na tabela o que você já tem):"));
     if (n) {
-      row("Vender", plan.sell.map(function (x) { return name(x.s); }), "nada");
-      row("Manter", plan.keep.map(function (x) { return name(x.s); }), "nada");
+      row("Vender", plan.sell.map(function (x) { return name(x.s, "(" + sellWhy(x.s) + ")"); }), "nada");
+      row("Manter", plan.keep.map(function (x) { var c = x.s.checks, st = x.s.position && x.s.position.stop_px ? x.s.position.stop_px : c.stop_dist ? x.s.price * (1 - c.stop_dist) : null;
+        return name(x.s, rot() ? "(" + ord(c.rank) + " do ranking)" : st ? "(stop " + num(st, 2) + ")" : ""); }), "nada");
     }
-    row("Comprar", plan.buy.map(function (b) { return name(b.s, money(b.value) + " (" + b.qty.toLocaleString("pt-BR") + " ações)"); }),
+    row("Comprar", plan.buy.map(function (b) { return name(b.s, money(b.value) + " (" + b.qty.toLocaleString("pt-BR") + " ações" + buyStop(b) + ")"); }),
       plan.slots === 0 ? "nenhuma: a carteira já tem " + DATA.rules.max_positions + " ações" : DATA.regime.budget === 0 ? "nenhuma: o regime manda ficar em caixa" : "nenhuma ação passa nas regras hoje");
     var notes = [];
     if (plan.sectorFull.length) notes.push("Ficaram de fora por já haver " + DATA.rules.sector_cap + " ações do mesmo setor: " + plan.sectorFull.map(function (x) { return x.s.t; }).join(", ") + ".");
@@ -444,6 +449,19 @@ tr.held td { background: var(--hover); }
     else notes.push("Cada compra arrisca " + pct(DATA.rules.risk_per_trade, 0) + " do capital até o stop (peso até " + pct(DATA.rules.max_weight, 0) + "); no máximo " + DATA.rules.max_positions + " ações" +
       (DATA.regime.budget < 1 && DATA.regime.budget > 0 ? "; com o regime de hoje, no máximo " + pct(DATA.regime.budget, 0) + " do capital em ações" : "") + ".");
     if (notes.length) box.appendChild(el("div", "note", notes.join(" ")));
+    row("Stop", [el("span", "long", stopText())], "");
+    row("Objetivo", [el("span", "long", targetText())], "");
+  }
+  function stopText() {
+    return rot() ? "nenhum. A rotação não vende por preço: só pelo ranking na revisão mensal" + (DATA.strategy.regime !== "none" ? " ou pela proteção" : "") + "."
+      : "3 ATR(20) abaixo do preço de compra, entre 4% e 15%, e não se mexe; se o preço tocar nele, vende na hora. Para quem já tem a ação, use o stop da tabela.";
+  }
+  function targetText() {
+    var t = DATA.trip_stats || {}, hist = t.n ? " Na história da estratégia (" + t.n + " posições encerradas), as que deram lucro ganharam em média " + spct(t.win_ret) + " em " + Math.round(t.win_bars) +
+      " pregões, e as outras perderam " + spct(t.loss_ret) + " em " + Math.round(t.loss_bars) + " pregões; " + pct(t.win_rate, 0) + " deram lucro." : "";
+    return (rot() ? "nenhum alvo de lucro: a ação fica enquanto estiver entre as " + DATA.strategy.hold_n + " primeiras; vende na revisão mensal se cair abaixo disso ou perder liquidez" +
+        (DATA.strategy.regime !== "none" ? ", e tudo vai para o caixa quando o " + MK.index_name + " fecha o mês abaixo da média de 200 dias" : "") + "."
+      : "nenhum alvo de lucro: a posição fica enquanto a tendência durar; vende quando o fechamento cai abaixo da média de 200 dias, o momentum fica negativo, o stop é tocado ou o regime corta o orçamento.") + hist;
   }
   function renderMine() {
     var tb = clear($("mineTable")), q = ($("mineSearch").value || "").toUpperCase().trim();
@@ -549,7 +567,7 @@ tr.held td { background: var(--hover); }
       $("sizingNote").textContent = "Já está na carteira de referência; o stop fica onde foi posto na entrada (não sobe).";
     } else if (w) {
       cell("Stop inicial", num(stopPx, 2) + " (" + pct(-c.stop_dist, 1) + ")"); cell("Peso", pct(w, 1)); cell("Valor", money(w * cap)); cell("Quantidade", Math.floor(w * cap / s.price).toLocaleString("pt-BR"));
-      cell("Perda se parar no stop", money(w * cap * c.stop_dist));
+      cell("Perda se parar no stop", money(w * cap * c.stop_dist)); cell("Alvo", "nenhum");
       $("sizingNote").textContent = "Stop a 3 ATR(20), entre 4% e 15%. O peso faz o stop custar " + pct(r.risk_per_trade, 0) + " do capital, limitado a " + pct(r.max_weight, 0) + ". Valores com seu capital de " + money(cap) + " e preço do último fechamento (" + num(s.price, 2) + "); o stop real é calculado sobre o preço de execução." + (v[0] !== "on" ? " Só vale se a ação der sinal de compra." : "");
     } else { cell("Stop inicial", "–"); $("sizingNote").textContent = "Sem dados de volatilidade suficientes para calcular o stop."; }
 
@@ -591,7 +609,7 @@ tr.held td { background: var(--hover); }
       cell("Preço de entrada", num(s.position.entry_px, 2)); cell("Desde", fmtDate(s.position.entry_date)); cell("Peso na carteira", pct(s.position.weight, 1)); cell("Resultado", spct(s.position.ret));
       $("sizingNote").textContent = "Já está na carteira de referência. Não há stop: só sai se cair abaixo da " + st.hold_n + "ª posição numa revisão ou perder liquidez. O peso começa em " + pct(w, 0) + " e depois varia com o preço; não é rebalanceado.";
     } else {
-      cell("Peso", pct(w, 0)); cell("Valor", money(w * cap)); cell("Quantidade", Math.floor(w * cap / s.price).toLocaleString("pt-BR")); cell("Stop", "nenhum");
+      cell("Peso", pct(w, 0)); cell("Valor", money(w * cap)); cell("Quantidade", Math.floor(w * cap / s.price).toLocaleString("pt-BR")); cell("Stop", "nenhum"); cell("Alvo", "nenhum");
       $("sizingNote").textContent = "Peso igual de 1/" + st.n + " da carteira, sem stop. Valores com seu capital de " + money(cap) + " e preço do último fechamento (" + num(s.price, 2) + ")." + (v[0] === "off" ? " Só vale se a ação estiver entre as " + st.n + " numa revisão mensal." : "");
     }
 

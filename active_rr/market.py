@@ -284,8 +284,8 @@ SWEDEN = Market(
     periods={"2009-2019": ("2009-08-03", "2019-12-31"), "2020-now": ("2020-01-01", None),
              "full 2009-now": ("2009-08-03", None)},
     note="A regra foi escolhida em dezembro de 2026 entre 9 candidatas treinadas no Brasil e na Suécia e conferidas "
-         "em três bolsas nunca usadas (Oslo, Copenhague, Helsinque), com as regras do teste registradas antes. Ela "
-         "ganhou da anterior (baixa volatilidade) por pouco nessas bolsas, e lá caiu 65% em 2008: é uma carteira "
+         "em três bolsas nunca usadas (Oslo, Copenhague, Helsinque), com as regras do teste registradas antes. Nessas "
+         "bolsas ela praticamente empatou com a anterior (baixa volatilidade) e caiu 65% em 2008: é uma carteira "
          "agressiva, sem proteção em quedas longas. 2020–2026 já tinha sido visto e não é um teste limpo. A lista de "
          "ações é a de hoje, o que favorece qualquer estratégia que escolhe dentro dela.",
     strategy="rotation", rotation={"score": "mom_12_1", "n": 10, "hold_n": 20, "regime": "none"},

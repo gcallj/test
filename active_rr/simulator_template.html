@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>B3 strategy simulator</title>
-<meta name="claude:search" content="Interactive simulator that replays a rule-based stock strategy for the Brazilian exchange (B3) day by day from 2006 to 2026. Choose a start date, capital and risk settings, or a single stock to see how the rules trade it alone against simply holding it, then press play and watch the portfolio value against CDI and the Ibovespa, the share invested versus the regime budget, drawdowns, the open positions and every trade. A backtest replay dashboard.">
+<title>Stock strategy simulator</title>
+<meta name="claude:search" content="Interactive simulator that replays rule-based stock strategies day by day: Brazil (B3, breakouts with an interest-rate regime, 2006 to 2026) and Sweden (Nasdaq Stockholm, a monthly momentum rotation with an optional index filter, 2009 to 2026). Choose the market, start date, capital and settings, or a single stock against simply holding it, press play, and watch the portfolio against cash and the index, drawdowns, the book and every trade, each with the rules that triggered it, its stop and its target. A backtest replay dashboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -85,6 +85,18 @@ canvas { display: block; width: 100%; touch-action: pan-y; }
 .chip { display: flex; gap: 7px; align-items: flex-start; font-size: 13px; }
 .ico { flex: none; width: 17px; height: 17px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; margin-top: 1px; }
 .ico.on { background: var(--good); } .ico.off { background: var(--bad); } .ico.na { background: var(--ink-3); }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.top h1 { margin: 0; }
+.seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--axis); border-radius: 8px; background: var(--surface); }
+.seg button { font: inherit; font-size: 13px; padding: 5px 12px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.seg button:hover { background: var(--hover); color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.seg button span { opacity: 0.75; margin-left: 4px; font-size: 12px; }
+.why { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px 24px; margin-top: 12px; }
+.why h3 { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+.why ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.why li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 6px; font-size: 13px; align-items: start; }
+.why .v { color: var(--ink-2); }
 .budget { font-size: 13px; padding: 7px 10px; border-radius: 8px; background: var(--plane); margin-bottom: 10px; }
 .budget b { font-weight: 600; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
@@ -118,8 +130,8 @@ details[open] summary { margin-bottom: 10px; }
 <body>
 <div class="wrap">
   <header>
-    <h1>B3 strategy simulator</h1>
-    <p class="lede">Replays the rule set selected in this repository, one trading day at a time. Money sits in cash earning CDI. Stocks are bought only while interest rates are not rising, and only when a liquid stock in a strong uptrend closes at a new 20-day high. The rules were designed on 2006 to 2019 and most of the gain comes from those years, so judge them by the shaded years that came after. Pick one stock under “Stocks” to replay the rules on it alone, next to simply holding it.</p>
+    <div class="top"><h1 id="h1">Strategy simulator</h1><div class="seg" id="markets" role="group" aria-label="Market"></div></div>
+    <p class="lede" id="lede" style="margin-top:6px"></p>
   </header>
 
   <div id="status" class="panel">Loading prices and signals…</div>
@@ -135,13 +147,13 @@ details[open] summary { margin-bottom: 10px; }
       <div class="row">
         <label class="field"><span>Start year</span><select id="startYear"></select></label>
         <label class="field"><span>Start month</span><select id="startMonth"></select></label>
-        <label class="field"><span>Starting capital (R$)</span><input id="capital" type="number" min="5000" step="5000" value="100000"></label>
-        <label class="field"><span>Risk per trade</span><select id="risk"><option value="0.005">0.5% of the book</option><option value="0.01" selected>1% of the book</option><option value="0.015">1.5% of the book</option><option value="0.02">2% of the book</option></select></label>
-        <label class="field"><span>Positions at most</span><select id="npos"><option>5</option><option>8</option><option selected>10</option><option>12</option><option>15</option></select></label>
-        <label class="check"><input id="regime" type="checkbox" checked><span>Regime filter</span></label>
+        <label class="field"><span id="capLabel">Starting capital</span><input id="capital" type="number" min="5000" step="5000" value="100000"></label>
+        <label class="field" id="riskField"><span>Risk per trade</span><select id="risk"><option value="0.005">0.5% of the book</option><option value="0.01" selected>1% of the book</option><option value="0.015">1.5% of the book</option><option value="0.02">2% of the book</option></select></label>
+        <label class="field" id="nposField"><span>Positions at most</span><select id="npos"><option>5</option><option>8</option><option selected>10</option><option>12</option><option>15</option></select></label>
+        <label class="check"><input id="regime" type="checkbox" checked><span id="regimeLabel">Regime filter</span></label>
         <label class="check"><input id="costs" type="checkbox" checked><span>Trading costs</span></label>
-        <label class="check"><input id="tax" type="checkbox" checked><span>Income tax</span></label>
-        <label class="check"><input id="exempt" type="checkbox"><span>R$20k/month exemption</span></label>
+        <label class="check"><input id="tax" type="checkbox" checked><span id="taxLabel">Income tax</span></label>
+        <label class="check" id="exemptField"><input id="exempt" type="checkbox"><span>R$20k/month exemption</span></label>
         <label class="check"><input id="showEw" type="checkbox"><span>Show equal-weight basket</span></label>
         <button class="btn" type="button" id="reset">Reset to selected rules</button>
       </div>
@@ -163,7 +175,7 @@ details[open] summary { margin-bottom: 10px; }
       <div class="col">
         <section class="panel">
           <div class="head"><h2>Portfolio value <span class="sub">log scale</span></h2><div class="legend" id="lgValue"></div></div>
-          <div class="chartbox"><canvas id="cValue" height="330" role="img" aria-label="Portfolio value of the strategy compared with CDI and the Ibovespa, on a ratio scale. The year-by-year table below holds the same numbers."></canvas><div class="tip" id="tValue"></div></div>
+          <div class="chartbox"><canvas id="cValue" height="330" role="img" aria-label="Portfolio value of the strategy compared with cash and the market index, on a ratio scale. The year-by-year table below holds the same numbers."></canvas><div class="tip" id="tValue"></div></div>
         </section>
         <section class="panel">
           <div class="head"><h2>Share of the book in stocks</h2><div class="legend" id="lgExpo"></div></div>
@@ -171,7 +183,7 @@ details[open] summary { margin-bottom: 10px; }
         </section>
         <section class="panel">
           <div class="head"><h2>Fall from the previous peak</h2><div class="legend" id="lgDd"></div></div>
-          <div class="chartbox"><canvas id="cDd" height="150" role="img" aria-label="Drawdown of the strategy compared with the Ibovespa."></canvas><div class="tip" id="tDd"></div></div>
+          <div class="chartbox"><canvas id="cDd" height="150" role="img" aria-label="Drawdown of the strategy compared with the market index."></canvas><div class="tip" id="tDd"></div></div>
         </section>
       </div>
       <div class="col">
@@ -193,12 +205,13 @@ details[open] summary { margin-bottom: 10px; }
       <div class="head"><h2 id="tradeTitle">Trade close-up</h2><div class="legend" id="lgTrade"></div></div>
       <p class="sub" id="tradeSub" style="margin-bottom:8px"></p>
       <div class="chartbox"><canvas id="cTrade" height="230" role="img" aria-label="Price of the selected stock with its 200-day average, the entry, the stop and the exit."></canvas><div class="tip" id="tTrade"></div></div>
+      <div class="why" id="tradeWhy"></div>
     </section>
 
     <section class="panel">
       <div class="head"><h2>Scoreboard for this run</h2><span class="sub">per year, after costs and taxes as set above; ends at the last day of data, not at the replay position</span></div>
       <div class="scroll"><table id="score"></table></div>
-      <p class="note" style="margin-top:10px">Read the design years as the rules marking their own homework. The validation years are not fully clean either: the first version failed there, which is why the interest-rate rule became a hard gate. The test years were looked at once, after everything was frozen. <span id="scoreNote"></span></p>
+      <p class="note" style="margin-top:10px"><span id="scoreLead"></span> <span id="scoreNote"></span></p>
     </section>
 
     <section class="panel">
@@ -206,9 +219,9 @@ details[open] summary { margin-bottom: 10px; }
     </section>
 
     <section class="panel notes">
-      <p class="note"><b>The rules.</b> Budget for stocks: 0% while the policy rate has risen over the last six months, 50% when rates are friendly but the Ibovespa is under its 200-day average, 100% when both are friendly. Buy at the next open when a liquid stock is above its 200-day average, has a six-month return above CDI and above one standard deviation, and closes at a 20-day high. Size each position so a stop-out costs the chosen risk; at most 15% per stock at entry, trimmed back if it passes 20%; three stocks per sector group. Sell when the close falls under the 200-day average, the momentum score turns negative, the stop is hit, or the budget shrinks.</p>
-      <p class="note"><b>What is included.</b> Orders fill at the next session's open with 0.10% slippage, R$7 brokerage and exchange fees; stops that gap fill at the open. Income tax is 15% of monthly net gains with losses carried forward, and 15% on the interest earned by idle cash. The CDI line carries the same 15% tax when income tax is on.</p>
-      <p class="note"><b>What it cannot fix.</b> The stock list is today's list, so companies that failed or were delisted are missing; that flatters every line built from it. Prices come from Yahoo Finance after documented cleaning, and CDI is a monthly series. Twenty years hold only a handful of interest-rate cycles, which is thin evidence for the regime rule. Past results do not predict future ones.</p>
+      <p class="note"><b>The rules.</b> <span id="noteRules"></span></p>
+      <p class="note"><b>What is included.</b> <span id="noteCosts"></span></p>
+      <p class="note"><b>What it cannot fix.</b> <span id="noteLimits"></span></p>
     </section>
     </div>
   </div>
@@ -218,7 +231,8 @@ details[open] summary { margin-bottom: 10px; }
 
 <script id="engine">
 "use strict";
-/* A line-by-line port of active_rr/backtest.py for the selected rules (stocks only, no trailing stop, no target). */
+/* A line-by-line port of active_rr/backtest.py for the selected rules (stocks only, no trailing stop, no target),
+   with Avanza courtage, the Swedish ISK tax and the cash-shortfall slice used by the Swedish rotation. */
 var SimEngine = (function () {
   function bytes(s) {
     if (typeof atob === "function") { var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
@@ -231,7 +245,9 @@ var SimEngine = (function () {
     var meta = records[0], n = meta.days.length;
     var D = { n: n, meta: meta, days: meta.days, cdi: Float64Array.from(f32(meta.cdi)), cdiAnnual: f32(meta.cdi_annual), ibov: Float64Array.from(f32(meta.ibov)),
               ibovPrev: meta.ibov_prev, ew: Float64Array.from(f32(meta.ew)), budget: Float64Array.from(meta.budget, function (ch) { return (+ch) / 2; }),
-              regime: meta.regime, assets: [], entriesByDay: new Array(n), month: new Int32Array(n), year: new Int32Array(n) };
+              regime: meta.regime, assets: [], entriesByDay: new Array(n), month: new Int32Array(n), year: new Int32Array(n),
+              market: meta.market, reviews: meta.reviews || [], reviewAt: new Map() };
+    D.reviews.forEach(function (d, k) { D.reviewAt.set(d, k); });
     for (var i = 0; i < n; i++) { var d = new Date(meta.days[i] * 86400000); D.year[i] = d.getUTCFullYear(); D.month[i] = D.year[i] * 12 + d.getUTCMonth(); }
     var sectors = new Map();
     for (var r = 1; r < records.length; r++) {
@@ -242,17 +258,41 @@ var SimEngine = (function () {
         l[j] = lc[j] ? c[j] * Math.exp((lc[j] - 1) / 65534 * 2 - 1) : NaN;
       }
       if (!sectors.has(rec.sector)) sectors.set(rec.sector, sectors.size);
-      D.assets.push({ name: rec.t, sector: rec.sector, sec: sectors.get(rec.sector), c: c, o: o, l: l, exit: bytes(rec.x), traded: bytes(rec.tr) });
-      for (var k = 0; k < rec.e.length; k += 3) { var day = rec.e[k]; (D.entriesByDay[day] || (D.entriesByDay[day] = [])).push({ a: a, score: rec.e[k + 1], stop: rec.e[k + 2] }); }
+      var A = { name: rec.t, sector: rec.sector, sec: sectors.get(rec.sector), c: c, o: o, l: l, xr: bytes(rec.xr), traded: bytes(rec.tr), entryAt: new Map(),
+                rk: rec.rk ? bytes(rec.rk) : null, rs: rec.rs ? Float64Array.from(f32(rec.rs)) : null };
+      D.assets.push(A);
+      for (var k = 0; k < rec.e.length; k += 4) {
+        var day = rec.e[k], ent = { a: a, score: rec.e[k + 1], stop: rec.e[k + 2], extra: rec.e[k + 3] };
+        (D.entriesByDay[day] || (D.entriesByDay[day] = [])).push(ent); A.entryAt.set(day, ent);
+      }
     }
     for (var q = 0; q < n; q++) if (D.entriesByDay[q]) D.entriesByDay[q].sort(function (x, y) { return y.score - x.score; });   // stable: ties keep ticker order
     D.nSectors = sectors.size;
     return D;
   }
 
+  // the engine's settings from the market's defaults and the page's controls (the parity check uses the same)
+  function options(D, ui) {
+    var d = D.meta.defaults, only = ui.only === undefined ? -1 : ui.only, allIn = only >= 0 && !!ui.allIn, fixed = !!d.fixed_sizing, npos = ui.npos || d.max_positions;
+    return { start: ui.start | 0, capital: ui.capital, only: only, allIn: allIn,
+             riskPerTrade: allIn ? 1 : fixed ? d.risk_per_trade : ui.risk, maxPositions: allIn ? 1 : fixed ? d.max_positions : npos,
+             maxWeight: allIn ? 1 : fixed ? d.max_weight : +(1.5 / npos).toFixed(4), driftCap: allIn ? 0 : fixed ? d.drift_cap : +(2 / npos).toFixed(4),
+             sectorCap: d.sector_cap, minOrder: d.min_order, minFill: d.min_fill, staleExit: d.stale_exit, trimOnCap: d.trim_on_cap,
+             trimForCash: !!d.trim_for_cash, cashCushion: d.cash_cushion || 0, regimeOn: !!ui.regime, costsOn: !!ui.costs, taxOn: !!ui.tax,
+             exempt: !!ui.exempt && !!d.exempt_available, brokerage: d.brokerage, feeRate: d.fee_rate, slippage: d.slippage, courtage: d.courtage || [],
+             tax: d.tax, cashTax: d.cash_tax, wealthTax: d.wealth_tax || {}, wealthExempt: d.wealth_exempt || {} };
+  }
+  function wealthTaxDue(opt, year, base) {
+    var rate = opt.wealthTax[String(year)] || 0, free = opt.wealthExempt[String(year)] || 0;
+    return Math.max(base - free, 0) * rate;
+  }
+
   function simulate(D, opt) {
     var n = D.n, A = D.assets, m = A.length, i0 = opt.start | 0, only = opt.only === undefined ? -1 : opt.only;
     var brokerage = opt.costsOn ? opt.brokerage : 0, feeRate = opt.costsOn ? opt.feeRate : 0, slippage = opt.costsOn ? opt.slippage : 0;
+    var courtage = opt.costsOn ? opt.courtage : [], wealthOn = opt.taxOn && Object.keys(opt.wealthTax).length > 0, wealthBase = 0;
+    function courtageFee(gross) { if (!courtage.length) return 0; var best = Infinity; for (var q = 0; q < courtage.length; q++) best = Math.min(best, Math.max(courtage[q][1], courtage[q][0] * gross)); return best; }
+    function orderFee(gross) { return gross * feeRate + brokerage + courtageFee(gross); }
     var taxRate = opt.taxOn ? opt.tax : 0, cashTax = opt.taxOn ? opt.cashTax : 0, exempt = opt.taxOn && opt.exempt ? 20000 : 0;
     var cash = opt.capital, nextId = 0;
     var shares = new Float64Array(m), entryPx = new Float64Array(m).fill(NaN), stopPx = new Float64Array(m).fill(NaN), initRisk = new Float64Array(m).fill(NaN);
@@ -263,17 +303,17 @@ var SimEngine = (function () {
     var out = { i0: i0, n: n, opt: opt, equity: new Float64Array(n).fill(NaN), invested: new Float64Array(n).fill(NaN), cash: new Float64Array(n).fill(NaN),
                 npos: new Int16Array(n), events: [], trips: [], bookStart: new Int32Array(n), bookEnd: new Int32Array(n), book: [], orders: new Array(n), taxes: 0, costs: 0 };
     function traded(a, i) { return (A[a].traded[i >> 3] >> (i & 7)) & 1; }
-    function exitFlag(a, i) { return (A[a].exit[i >> 3] >> (i & 7)) & 1; }
+    function exitFlag(a, i) { return A[a].xr[i] !== 0; }
 
     function sell(a, px, i, reason, frac) {
       var full = frac === undefined || frac >= 1 - 1e-9;
       var qty = full ? shares[a] : shares[a] * frac, basis = full ? costBasis[a] : costBasis[a] * frac;
-      var gross = qty * px, fee = gross * feeRate + brokerage, slip = gross * slippage, proceeds = gross - fee - slip;
+      var gross = qty * px, fee = orderFee(gross), slip = gross * slippage, proceeds = gross - fee - slip;
       cash += proceeds;
       var pnl = proceeds - basis, riskCash = initRisk[a] * qty, t = out.trips[posId[a]];
       monthPnl += pnl; monthSales += gross; monthActive = true;
       t.pnl += pnl; t.risk += riskCash; t.basis += basis; t.fills++;
-      out.events.push({ i: i, kind: reason, a: a, id: t.id, px: px * (1 - slippage), pnl: pnl, ret: pnl / basis, r: riskCash > 0 ? pnl / riskCash : NaN });
+      out.events.push({ i: i, kind: reason, a: a, id: t.id, px: px * (1 - slippage), pnl: pnl, ret: pnl / basis, r: riskCash > 0 ? pnl / riskCash : NaN, part: !full });
       if (full) {
         t.exitI = i; t.reason = reason; t.exitPx = px * (1 - slippage);
         shares[a] = 0; entryPx[a] = stopPx[a] = initRisk[a] = NaN; costBasis[a] = 0; entryI[a] = -1; posScore[a] = NaN; posId[a] = -1;
@@ -313,13 +353,14 @@ var SimEngine = (function () {
           if (shares[a] > 0 || !traded(a, i)) continue;
           var px = A[a].o[i] * (1 + slippage), budget = Math.min(e.w * eqOpen, cash - brokerage);
           if (budget < opt.minOrder) continue;
+          if (courtage.length) budget -= courtageFee(budget);           // the fee grows with the order: leave room for it
           var qty = (budget - brokerage) / (px * (1 + feeRate));
           if (qty <= 0) continue;
-          var paid = qty * px * (1 + feeRate) + brokerage;
+          var paid = qty * px * (1 + feeRate) + brokerage + courtageFee(qty * px);
           cash -= paid; shares[a] = qty; entryPx[a] = px; entryI[a] = i; costBasis[a] = paid;
           stopPx[a] = px * (1 - e.stop); initRisk[a] = px * e.stop; posScore[a] = e.score; posId[a] = nextId++;
           dayCost += paid - qty * A[a].o[i];
-          out.trips.push({ id: posId[a], a: a, entryI: i, exitI: -1, entryPx: px, stopPx: stopPx[a], exitPx: NaN, reason: "open", pnl: 0, risk: 0, basis: 0, fills: 0, score: e.score });
+          out.trips.push({ id: posId[a], a: a, entryI: i, exitI: -1, entryPx: px, stopPx: stopPx[a], stop: e.stop, exitPx: NaN, reason: "open", pnl: 0, risk: 0, basis: 0, fills: 0, score: e.score, w: paid / eqOpen, paid: paid });
           out.events.push({ i: i, kind: "buy", a: a, id: posId[a], px: px, w: paid / eqOpen });
         }
         pendingEntry = [];
@@ -352,6 +393,13 @@ var SimEngine = (function () {
       if (opt.driftCap > 0 && equity > 0) keep.forEach(function (x) {
         if (posVal[x] > opt.driftCap * equity) { pendingTrim.set(x, opt.maxWeight); posVal[x] = opt.maxWeight * equity; }
       });
+      if (opt.trimForCash && keep.length && equity > 0) {
+        // cash went negative (a year-end wealth tax while fully invested): sell a slice of the largest holding
+        var heldVal = 0, big = -1;
+        for (k = 0; k < keep.length; k++) { heldVal += posVal[keep[k]]; if (big < 0 || posVal[keep[k]] > posVal[big]) big = keep[k]; }
+        var short = heldVal - equity;
+        if (short > 1e-6 * equity) { var keepVal = Math.max(posVal[big] - short - opt.cashCushion * equity, 0); posVal[big] = keepVal; pendingTrim.set(big, keepVal / equity); }
+      }
       var cap = opt.regimeOn ? D.budget[i] : 1, localExpo = 0;
       for (k = 0; k < keep.length; k++) localExpo += posVal[keep[k]];
       localExpo = keep.length && equity > 0 ? localExpo / equity : 0;
@@ -388,7 +436,15 @@ var SimEngine = (function () {
         pendingTrim.forEach(function (wT, x) { o.trims.push({ a: x, w: wT }); });
         out.orders[i] = o;
       }
-      // 4. month end: income tax on net realised gains, losses carried forward
+      // 4. year end: the ISK wealth tax on the year's average value; month end: income tax on net realised gains
+      if (wealthOn) {
+        if (i > i0) wealthBase += equity * (D.days[i] - D.days[i - 1]) / 365;
+        if (i + 1 >= n || D.year[i + 1] !== D.year[i]) {
+          var wdue = wealthTaxDue(opt, D.year[i], wealthBase);
+          if (wdue > 0) { cash -= wdue; equity -= wdue; out.taxes += wdue; out.events.push({ i: i, kind: "wtax", a: -1, id: -1, value: wdue }); }
+          wealthBase = 0;
+        }
+      }
       if (monthActive && (i + 1 >= n || D.month[i + 1] !== D.month[i])) {
         var due = 0;
         if (!(monthPnl > 0 && exempt > 0 && monthSales <= exempt)) {
@@ -405,11 +461,12 @@ var SimEngine = (function () {
 
   function finish(D, out) {
     var n = D.n, i0 = out.i0, opt = out.opt, net = opt.taxOn ? 1 - opt.cashTax : 1;
-    var names = ["bCdi", "bIbov", "bEw", "bHold", "dd", "ddIbov", "ddHold", "nClosed", "nWins", "sumR"];
+    var names = ["bCdi", "bIbov", "bEw", "bHold", "dd", "ddIbov", "ddHold", "nClosed", "nWins", "sumR", "sumRet"];
     names.forEach(function (k) { out[k] = new Float64Array(n).fill(NaN); });
-    var c = opt.capital, b = opt.capital, e = opt.capital, prev = i0 > 0 ? D.ibov[i0 - 1] : D.ibovPrev, peak = 0, peakB = 0;
+    var c = opt.capital, b = opt.capital, e = opt.capital, prev = i0 > 0 ? D.ibov[i0 - 1] : D.ibovPrev, peak = 0, peakB = 0, cBase = 0;
+    var wealthOn = opt.taxOn && Object.keys(opt.wealthTax).length > 0;
     var closed = out.trips.filter(function (t) { return t.exitI >= 0; }).sort(function (x, y) { return x.exitI - y.exitI; });
-    var p = 0, wins = 0, sumR = 0, only = opt.only === undefined ? -1 : opt.only, hc = only >= 0 ? D.assets[only].c : null, base = NaN, last = NaN, h = opt.capital, peakH = 0;
+    var p = 0, wins = 0, sumR = 0, sumRet = 0, only = opt.only === undefined ? -1 : opt.only, hc = only >= 0 ? D.assets[only].c : null, base = NaN, last = NaN, h = opt.capital, peakH = 0;
     if (hc) for (var j = Math.max(i0 - 1, 0); j < n && !isFinite(base); j++) if (isFinite(hc[j])) base = hc[j];
     for (var i = i0; i < n; i++) {
       if (hc) {   // the same stock bought on the first day and held, dividends reinvested, no costs or tax
@@ -418,17 +475,21 @@ var SimEngine = (function () {
         out.bHold[i] = h; peakH = Math.max(peakH, h); out.ddHold[i] = h / peakH - 1;
       }
       c *= 1 + D.cdi[i] * net;
+      if (wealthOn) {           // the cash account pays the same yearly tax on its own balance
+        if (i > i0) cBase += c * (D.days[i] - D.days[i - 1]) / 365;
+        if (i + 1 >= n || D.year[i + 1] !== D.year[i]) { c -= wealthTaxDue(opt, D.year[i], cBase); cBase = 0; }
+      }
       if (isFinite(D.ibov[i]) && prev > 0) { b *= D.ibov[i] / prev; prev = D.ibov[i]; }
       e *= 1 + (isFinite(D.ew[i]) ? D.ew[i] : 0);
       out.bCdi[i] = c; out.bIbov[i] = b; out.bEw[i] = e;
       peak = Math.max(peak, out.equity[i]); peakB = Math.max(peakB, b);
       out.dd[i] = out.equity[i] / peak - 1; out.ddIbov[i] = b / peakB - 1;
-      while (p < closed.length && closed[p].exitI <= i) { if (closed[p].pnl > 0) wins++; sumR += closed[p].risk > 0 ? closed[p].pnl / closed[p].risk : 0; p++; }
-      out.nClosed[i] = p; out.nWins[i] = wins; out.sumR[i] = sumR;
+      while (p < closed.length && closed[p].exitI <= i) { if (closed[p].pnl > 0) wins++; sumR += closed[p].risk > 0 ? closed[p].pnl / closed[p].risk : 0; sumRet += closed[p].basis > 0 ? closed[p].pnl / closed[p].basis : 0; p++; }
+      out.nClosed[i] = p; out.nWins[i] = wins; out.sumR[i] = sumR; out.sumRet[i] = sumRet;
     }
     return out;
   }
-  return { decode: decode, simulate: simulate };
+  return { decode: decode, simulate: simulate, options: options };
 })();
 if (typeof module !== "undefined") module.exports = SimEngine;
 </script>
@@ -436,12 +497,16 @@ if (typeof module !== "undefined") module.exports = SimEngine;
 <script>
 "use strict";
 (function () {
-  var D, run, cur = 0, playing = false, hover = -1, pinned = -1, lastFrame = 0, acc = 0, charts = [];
+  var D, run, cur = 0, playing = false, hover = -1, pinned = -1, lastFrame = 0, acc = 0, charts = [], MKT, BUNDLES = {}, LIST = [], ready = false;
   var $ = function (id) { return document.getElementById(id); };
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var PERIOD_LABEL = { design: "Design years", validation: "Validation years", test: "Test years" };
   var WHAT = { buy: "BUY", signal: "SELL", stop: "STOP", regime: "SELL", trim: "TRIM", stale: "SELL", tax: "TAX" };
   var WHY = { signal: "trend broke", stop: "stop hit", regime: "regime budget fell", trim: "position trimmed", stale: "stopped trading" };
+  WHAT.wtax = "TAX";
+  function rot() { return MKT.strategy === "rotation"; }
+  function cashName() { return run && run.opt.taxOn ? MKT.cash_net : MKT.cash; }
+  function lowerFirst(x) { return x.charAt(0).toLowerCase() + x.slice(1); }
+  function idx() { return MKT.index_name; }
 
   function el(tag, cls, text) { var x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; }
   function clear(x) { while (x.firstChild) x.removeChild(x.firstChild); return x; }
@@ -449,8 +514,8 @@ if (typeof module !== "undefined") module.exports = SimEngine;
   function dateOf(i) { var d = new Date(D.days[i] * 86400000); return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + " " + d.getUTCFullYear(); }
   function shortDate(i) { var d = new Date(D.days[i] * 86400000); return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + " " + String(d.getUTCFullYear()).slice(2); }
   function iso(i) { return new Date(D.days[i] * 86400000).toISOString().slice(0, 10); }
-  function money(v) { return "R$ " + Math.round(v).toLocaleString("en-US"); }
-  function compact(v) { var trim = function (x) { return String(+x.toFixed(2)); }; return v >= 1e6 ? "R$ " + trim(v / 1e6) + "M" : v >= 1e3 ? "R$ " + trim(v / 1e3) + "K" : "R$ " + Math.round(v); }
+  function money(v) { return MKT.money.replace("{}", Math.round(v).toLocaleString("en-US")); }
+  function compact(v) { var trim = function (x) { return String(+x.toFixed(2)); }; return MKT.money.replace("{}", v >= 1e6 ? trim(v / 1e6) + "M" : v >= 1e3 ? trim(v / 1e3) + "K" : String(Math.round(v))); }
   function pct(v, d) { return isFinite(v) ? (v * 100).toFixed(d === undefined ? 1 : d).replace("-", "−") + "%" : "–"; }
   function signed(v, d, unit) { return isFinite(v) ? (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d) + (unit || "") : "–"; }
   function signedPct(v, d) { return signed(v * 100, d === undefined ? 1 : d, "%"); }
@@ -465,12 +530,9 @@ if (typeof module !== "undefined") module.exports = SimEngine;
     var d = D.meta.defaults, npos = +$("npos").value, y = +$("startYear").value, mo = +$("startMonth").value, start = 0;
     while (start < D.n - 1 && (D.year[start] < y || (D.year[start] === y && (D.month[start] % 12) < mo))) start++;
     start = Math.min(start, D.n - 64);
-    var capital = Math.max(5000, +$("capital").value || d.capital), only = +$("only").value, allIn = only >= 0 && $("sizing").value === "all";
-    return { start: start, capital: capital, only: only, allIn: allIn, riskPerTrade: allIn ? 1 : +$("risk").value, maxPositions: allIn ? 1 : npos,
-             maxWeight: allIn ? 1 : +(1.5 / npos).toFixed(4), driftCap: allIn ? 0 : +(2 / npos).toFixed(4),
-             sectorCap: d.sector_cap, minOrder: d.min_order, minFill: d.min_fill, staleExit: d.stale_exit, trimOnCap: d.trim_on_cap, regimeOn: $("regime").checked,
-             costsOn: $("costs").checked, taxOn: $("tax").checked, exempt: $("exempt").checked, brokerage: d.brokerage, feeRate: d.fee_rate, slippage: d.slippage,
-             tax: d.tax, cashTax: d.cash_tax };
+    var capital = Math.max(5000, +$("capital").value || d.capital), only = +$("only").value;
+    return SimEngine.options(D, { start: start, capital: capital, only: only, allIn: only >= 0 && $("sizing").value === "all", risk: +$("risk").value, npos: npos,
+                                  regime: $("regime").checked, costs: $("costs").checked, tax: $("tax").checked, exempt: $("exempt").checked });
   }
   function holdName() { return run.opt.only >= 0 ? "Buy and hold " + D.assets[run.opt.only].name : ""; }
   function rerun() {
@@ -478,7 +540,8 @@ if (typeof module !== "undefined") module.exports = SimEngine;
     var one = +$("only").value >= 0, allIn = one && $("sizing").value === "all";
     $("sizing").disabled = !one; $("risk").disabled = allIn; $("npos").disabled = one; $("showEw").disabled = one;
     $("onlyNote").textContent = !one ? "Pick one stock to replay the rules on it alone; the rest of the book stays in cash."
-      : allIn ? "Each entry uses the whole book (up to the regime budget); the stop and the sell rules stay the same. Compared with simply holding the stock from the start date."
+      : allIn ? "Each entry uses the whole book (up to the budget); the " + (rot() ? "" : "stop and the ") + "sell rules stay the same. Compared with simply holding the stock from the start date."
+      : rot() ? "Each entry takes 10% of the book, as in the full rotation, so most of the money stays in cash. Compared with simply holding the stock from the start date."
       : "Each entry risks the chosen share of the book at the stop, as in the full strategy, so most of the money stays in cash. Compared with simply holding the stock from the start date.";
     run = SimEngine.simulate(D, readOptions());
     cur = D.n - 1; pinned = -1; setPlaying(false);
@@ -636,7 +699,7 @@ if (typeof module !== "undefined") module.exports = SimEngine;
     return out;
   }
   function bands(labels) {
-    return D.meta.periods.map(function (p) { return { from: dayIndex(p.from), to: dayIndex(p.to), shade: p.key !== "design", label: labels ? PERIOD_LABEL[p.key] : "" }; });
+    return D.meta.periods.map(function (p) { return { from: dayIndex(p.from), to: dayIndex(p.to), shade: p.shade, label: labels ? p.label : "" }; });
   }
   function drawCharts() { charts.forEach(function (c) { c.draw(); }); }
 
@@ -646,27 +709,27 @@ if (typeof module !== "undefined") module.exports = SimEngine;
     var rs = cagr(run.equity[i], cap, days), rc = cagr(run.bCdi[i], cap, days), yearPlus = days >= 252;
     var total = run.equity[i] / cap - 1, minDd = 0, minDdB = 0;
     for (var k = run.i0; k <= i; k++) { if (run.dd[k] < minDd) minDd = run.dd[k]; if (run.ddIbov[k] < minDdB) minDdB = run.ddIbov[k]; }
-    var nC = run.nClosed[i], cdiName = run.opt.taxOn ? "CDI after tax" : "CDI";
+    var nC = run.nClosed[i], cdiName = cashName();
     function tile(k, v, s, toneValue) { var t = el("div", "tile"); t.appendChild(el("div", "k", k)); var vv = el("div", "v", v); if (toneValue !== undefined) tone(vv, toneValue); t.appendChild(vv); t.appendChild(el("div", "s", s)); box.appendChild(t); }
     tile("Portfolio value", money(run.equity[i]), "started with " + money(cap));
     tile(yearPlus ? "Return per year" : "Return so far", yearPlus ? signedPct(rs) : signedPct(total), yearPlus ? "total " + signedPct(total, 0) : "less than a year in");
     var diff = yearPlus ? (rs - rc) * 100 : (run.equity[i] / run.bCdi[i] - 1) * 100;
-    tile("Against " + cdiName, signed(diff, 1, " pp") + (yearPlus ? " a year" : ""), cdiName + (yearPlus ? " made " + pct(rc) + " a year" : " made " + signedPct(run.bCdi[i] / cap - 1)), diff);
+    tile("Against " + lowerFirst(cdiName), signed(diff, 1, " pp") + (yearPlus ? " a year" : ""), cdiName + (yearPlus ? " made " + pct(rc) + " a year" : " made " + signedPct(run.bCdi[i] / cap - 1)), diff);
     if (run.opt.only >= 0) {
       var rh = cagr(run.bHold[i], cap, days), dh = yearPlus ? (rs - rh) * 100 : (run.equity[i] / run.bHold[i] - 1) * 100, minH = 0;
       for (k = run.i0; k <= i; k++) if (run.ddHold[k] < minH) minH = run.ddHold[k];
       tile("Against holding " + D.assets[run.opt.only].name, signed(dh, 1, " pp") + (yearPlus ? " a year" : ""), "holding it made " + (yearPlus ? pct(rh) + " a year" : signedPct(run.bHold[i] / cap - 1)) + ", worst fall " + pct(minH, 0), dh);
     }
-    tile("Worst fall so far", pct(minDd, 0), "the Ibovespa's was " + pct(minDdB, 0));
+    tile("Worst fall so far", pct(minDd, 0), "the " + idx() + "'s was " + pct(minDdB, 0));
     tile("In stocks now", pct(run.invested[i], 0), run.npos[i] + (run.npos[i] === 1 ? " position, " : " positions, ") + pct(1 - run.invested[i], 0) + " in cash");
-    tile("Closed trades", String(nC), nC ? pct(run.nWins[i] / nC, 0) + " winners, average " + signed(run.sumR[i] / nC, 2, "R") : "none yet");
+    tile("Closed trades", String(nC), nC ? pct(run.nWins[i] / nC, 0) + " winners, average " + (rot() ? signedPct(run.sumRet[i] / nC) : signed(run.sumR[i] / nC, 2, "R")) : "none yet");
   }
   function pin(id) { pinned = id; renderTrade(); $("tradeTitle").scrollIntoView({ behavior: "smooth", block: "nearest" }); }
   function tickerButton(a, id) { var b = el("button", "link", D.assets[a].name); b.type = "button"; b.addEventListener("click", function () { pin(id); }); return b; }
   function renderBook() {
     var i = cur, chips = clear($("chips")), cap = run.opt.regimeOn ? D.budget[i] : 1;
     $("bookTitle").textContent = "The book on " + dateOf(i);
-    $("bookSub").textContent = "CDI " + (D.cdiAnnual[i] * 100).toFixed(2) + "% a year";
+    $("bookSub").textContent = MKT.rate_name + " " + (D.cdiAnnual[i] * 100).toFixed(2) + "% a year";
     D.regime.forEach(function (g) {
       var on = g.on.charAt(i) === "1", c = el("div", "chip"), ic = el("span", "ico " + (run.opt.regimeOn ? (on ? "on" : "off") : "na"), run.opt.regimeOn ? (on ? "✓" : "✕") : "–");
       ic.setAttribute("aria-hidden", "true"); c.appendChild(ic);
@@ -674,28 +737,28 @@ if (typeof module !== "undefined") module.exports = SimEngine;
       c.appendChild(el("span", "", rule + (run.opt.regimeOn ? (on ? ": yes" : ": no") : ""))); chips.appendChild(c);
     });
     var bd = clear($("budget"));
-    bd.appendChild(document.createTextNode(run.opt.regimeOn ? "Budget for stocks: " : "Regime filter off. Budget for stocks: "));
+    bd.appendChild(document.createTextNode(run.opt.regimeOn ? "Budget for stocks: " : MKT.regime_off + ". Budget for stocks: "));
     bd.appendChild(el("b", "", pct(cap, 0)));
     bd.appendChild(document.createTextNode(", in use " + pct(run.invested[i], 0)));
     var tb = clear($("book")), n = run.bookEnd[i] - run.bookStart[i];
-    if (!n) { var r0 = tb.insertRow(); var c0 = r0.insertCell(); c0.className = "empty"; c0.style.textAlign = "left"; c0.textContent = "No stocks held. Everything is in cash earning CDI."; }
+    if (!n) { var r0 = tb.insertRow(); var c0 = r0.insertCell(); c0.className = "empty"; c0.style.textAlign = "left"; c0.textContent = "No stocks held. Everything is in cash earning " + MKT.cash.replace("Cash (", "").replace(")", "") + "."; }
     else {
-      var hd = tb.createTHead().insertRow(); ["Stock", "Weight", "Gain", "In R", "Days"].forEach(function (h) { hd.appendChild(el("th", "", h)); });
+      var hd = tb.createTHead().insertRow(); ["Stock", "Weight", "Gain"].concat(rot() ? ["Rank"] : ["In R"], ["Days"]).forEach(function (h) { hd.appendChild(el("th", "", h)); });
       var body = tb.createTBody(), rows = run.book.slice(run.bookStart[i], run.bookEnd[i]).sort(function (x, y) { return y.value - x.value; });
       rows.forEach(function (p) {
         var r = body.insertRow(), gain = p.value / p.basis - 1;
         r.insertCell().appendChild(tickerButton(p.a, p.id));
         r.insertCell().textContent = pct(p.value / run.equity[i]);
         tone(r.insertCell(), gain).textContent = signedPct(gain);
-        tone(r.insertCell(), gain).textContent = signed((p.value - p.basis) / p.risk, 1, "R");
+        if (rot()) r.insertCell().textContent = rankText(p.a, i); else tone(r.insertCell(), gain).textContent = signed((p.value - p.basis) / p.risk, 1, "R");
         r.insertCell().textContent = String(i - p.entryI);
       });
     }
     var o = run.orders[i], parts = [];
     if (o) {
       o.entries.forEach(function (x) { parts.push("buy " + D.assets[x.a].name + " (" + pct(x.w, 0) + ")"); });
-      o.exits.forEach(function (x) { parts.push("sell " + D.assets[x.a].name + " (" + (WHY[x.reason] || x.reason) + ")"); });
-      o.trims.forEach(function (x) { parts.push("trim " + D.assets[x.a].name + " to " + pct(x.w, 0)); });
+      o.exits.forEach(function (x) { parts.push("sell " + D.assets[x.a].name + " (" + why(x.a, x.reason, i + 1, true) + ")"); });
+      o.trims.forEach(function (x) { parts.push("trim " + D.assets[x.a].name + " to " + pct(x.w, 0) + " (" + why(x.a, "trim", i + 1, true) + ")"); });
     }
     $("orders").textContent = parts.length ? "Orders for the next open: " + parts.join(", ") + "." : "No orders for the next open.";
   }
@@ -707,23 +770,108 @@ if (typeof module !== "undefined") module.exports = SimEngine;
       li.appendChild(el("span", "when", shortDate(ev.i))); li.appendChild(el("span", "what", WHAT[ev.kind] || ev.kind));
       var txt = el("span", "txt");
       if (ev.kind === "tax") txt.textContent = "Income tax paid, " + money(ev.value);
+      else if (ev.kind === "wtax") txt.textContent = "Yearly ISK tax paid, " + money(ev.value);
       else {
         txt.appendChild(tickerButton(ev.a, ev.id));
-        if (ev.kind === "buy") txt.appendChild(document.createTextNode(" at " + ev.px.toFixed(2) + ", " + pct(ev.w, 0) + " of the book"));
-        else { txt.appendChild(document.createTextNode(" " + WHY[ev.kind] + ", ")); txt.appendChild(tone(el("span", ""), ev.pnl)).textContent = signedPct(ev.ret) + " (" + signed(ev.r, 1, "R") + ")"; }
+        if (ev.kind === "buy") txt.appendChild(document.createTextNode(" at " + ev.px.toFixed(2) + ", " + pct(ev.w, 0) + " of the book · " + buyShort(run.trips[ev.id])));
+        else { txt.appendChild(document.createTextNode(" " + why(ev.a, ev.kind, ev.i, true) + (ev.part ? " (part)" : "") + ", ")); txt.appendChild(tone(el("span", ""), ev.pnl)).textContent = signedPct(ev.ret) + (rot() ? "" : " (" + signed(ev.r, 1, "R") + ")"); }
       }
       li.appendChild(txt); ul.appendChild(li);
     }
     if (!shown) ul.appendChild(el("li", "empty", "No trades yet."));
   }
-  function sma200(a) {
-    var A = D.assets[a]; if (A.sma) return A.sma;
-    var out = new Float64Array(D.n).fill(NaN), q = [], sum = 0, last = NaN;
+  // the average of the last n closes, like strategy.FactorCache.sma: gaps of up to 5 sessions carry the last close
+  function sma(a, n) {
+    var A = D.assets[a], key = "sma" + n; if (A[key]) return A[key];
+    var out = new Float64Array(D.n).fill(NaN), win = [], sum = 0, cnt = 0, last = NaN, gap = 0, minp = Math.floor(n * 0.8);
     for (var i = 0; i < D.n; i++) {
-      if (isFinite(A.c[i])) last = A.c[i];
-      if (isFinite(last)) { q.push(last); sum += last; if (q.length > 200) sum -= q.shift(); if (q.length >= 160) out[i] = sum / q.length; }
+      var v = A.c[i];
+      if (isFinite(v)) { last = v; gap = 0; } else { gap++; v = gap <= 5 ? last : NaN; }
+      win.push(v); if (isFinite(v)) { sum += v; cnt++; }
+      if (win.length > n) { var x = win.shift(); if (isFinite(x)) { sum -= x; cnt--; } }
+      if (cnt >= minp) out[i] = sum / cnt;
     }
-    A.sma = out; return out;
+    A[key] = out; return out;
+  }
+
+  /* ---------------------------------------------------------------- why each trade happened */
+  function px2(v) { return v !== null && isFinite(v) ? v.toFixed(2) : "–"; }
+  function ordinal(k) { var t = ["th", "st", "nd", "rd"], v = k % 100; return k + (t[(v - 20) % 10] || t[v] || t[0]); }
+  function closeAt(a, d) { var c = D.assets[a].c; for (var k = d, g = 0; k >= 0 && g <= 5; k--, g++) if (isFinite(c[k])) return c[k]; return NaN; }
+  function cash6m(d) { var g = 1; for (var k = Math.max(0, d - 125); k <= d; k++) g *= 1 + D.cdi[k]; return g - 1; }
+  function reviewRank(a, d) { var k = D.reviewAt.get(d), A = D.assets[a]; if (k === undefined || !A.rk) return null; return { rank: A.rk[k] || null, score: A.rs[k] }; }
+  function lastReview(i) { var r = D.reviews, lo = 0, hi = r.length; while (lo < hi) { var mid = (lo + hi) >> 1; if (r[mid] <= i) lo = mid + 1; else hi = mid; } return lo ? r[lo - 1] : -1; }
+  function rankText(a, i) { var d = lastReview(i), rr = d >= 0 ? reviewRank(a, d) : null; return rr && rr.rank ? ordinal(rr.rank) : "–"; }
+  function icon(state) { var x = el("span", "ico " + state, state === "on" ? "✓" : state === "off" ? "✕" : "·"); x.setAttribute("aria-hidden", "true"); return x; }
+  function buyShort(t) {
+    var e = D.assets[t.a].entryAt.get(t.entryI - 1) || {};
+    return rot() ? "ranked " + ordinal(e.extra) + " by 12-1 momentum (" + signedPct(e.score, 0) + "), no stop"
+      : "20-day high " + px2(e.extra) + " broken, score " + (+e.score).toFixed(2) + ", stop " + px2(t.stopPx);
+  }
+  function buyReasons(t) {
+    var A = D.assets[t.a], d = t.entryI - 1, e = A.entryAt.get(d) || {}, out = [], o = run.opt;
+    var size = o.allIn ? "whole book, single-stock mode, up to the budget" : rot() ? "equal weight, 10% each" : "sized so a stop-out costs " + pct(o.riskPerTrade, 1) + " of the book";
+    if (rot()) {
+      out.push(["on", "Monthly review on " + dateOf(d) + ": ranked " + ordinal(e.extra) + " of the liquid shares by 12-1 momentum (" + signedPct(e.score) + "); the top " + MKT.n + " are bought."]);
+      out.push(["on", "Liquid (median traded value of at least 5 million SEK a day), a slot was free and its sector held fewer than " + D.meta.defaults.sector_cap + "."]);
+      if (o.regimeOn) out.push(["on", idx() + " had closed the month above its 200-day average, so protection allowed stocks."]);
+    } else {
+      var c = closeAt(t.a, d), s200 = sma(t.a, 200)[d], s50 = sma(t.a, 50)[d], m6 = c / closeAt(t.a, d - 126) - 1, c6 = cash6m(d);
+      out.push(["on", "Breakout: closed at " + px2(c) + " on " + dateOf(d) + ", above the highest high of the 20 sessions before (" + px2(e.extra) + ")."]);
+      out.push(["on", "Uptrend: the close is above the 200-day average (" + px2(s200) + ") and the 50-day average (" + px2(s50) + ") is above the 200-day."]);
+      out.push(["on", "6-month return " + signedPct(m6) + ", above CDI's " + signedPct(c6) + " over the same months."]);
+      out.push(["on", "Momentum score " + (+e.score).toFixed(2) + " (6-month return over volatility), at least 1.0."]);
+      out.push([o.regimeOn ? "on" : "na", o.regimeOn ? "Regime budget " + pct(D.budget[d], 0) + " allowed new stocks." : "Regime filter off: the budget was not checked."]);
+    }
+    out.push(["on", "Bought at the next open, " + dateOf(t.entryI) + ", at " + t.entryPx.toFixed(2) + ": " + pct(t.w, 1) + " of the book (" + size + ")."]);
+    return out;
+  }
+  function closedStats() {
+    var w = [], l = [];
+    run.trips.forEach(function (t) { if (t.exitI >= 0 && t.exitI <= cur && t.basis > 0) (t.pnl > 0 ? w : l).push(t); });
+    var mean = function (arr, f) { return arr.length ? arr.reduce(function (s, t) { return s + f(t); }, 0) / arr.length : NaN; };
+    var ret = function (t) { return t.pnl / t.basis; }, bars = function (t) { return t.exitI - t.entryI; };
+    return { n: w.length + l.length, win: mean(w, ret), winBars: mean(w, bars), loss: mean(l, ret), lossBars: mean(l, bars) };
+  }
+  function exitPlan(t) {
+    var out = [], o = run.opt;
+    if (rot()) {
+      out.push(["na", "Stop: none. The rotation never sells on price alone."]);
+      out.push(["na", "Target: none. A winner is kept for as long as it stays in the top " + MKT.hold_n + "."]);
+      out.push(["na", "Exit rule: sold at a monthly review when it ranks below " + ordinal(MKT.hold_n) + ", or at once if it loses liquidity" +
+        (o.regimeOn ? "; the whole book goes to cash when " + idx() + " closes a month under its 200-day average" : "") + "."]);
+    } else {
+      out.push(["na", "Stop: " + t.stopPx.toFixed(2) + " (" + signedPct(-t.stop) + " from the entry), set at 3 ATR(20) under it and kept between 4% and 15%. It never moves."]);
+      out.push(["na", "Target: none. A winner is kept while its trend lasts" + (o.driftCap > 0 ? "; above " + pct(o.driftCap, 0) + " of the book it is trimmed back to " + pct(o.maxWeight, 0) : "") + "."]);
+      out.push(["na", "Exit rule: sold at the next open when the close falls under the 200-day average or the momentum score turns negative; at once if the price touches the stop; also when the regime budget shrinks or the stock loses liquidity."]);
+    }
+    var st = closedStats();
+    if (st.n) out.push(["na", "In this run up to the replay date, winning trades made " + signedPct(st.win) + " on average over " + Math.round(st.winBars || 0) + " sessions, losing ones " +
+      signedPct(st.loss) + " over " + Math.round(st.lossBars || 0) + " (" + st.n + " closed)."]);
+    return out;
+  }
+  // why a position was sold: the rule that fired, with the values it saw (``i`` is the day of the sale)
+  function why(a, kind, i, short) {
+    var A = D.assets[a], d = kind === "stop" ? i : i - 1, code = d >= 0 ? A.xr[d] : 0, o = run.opt;
+    if (kind === "stop") return short ? "stop hit" : "The price touched the stop on " + dateOf(i) + ", so it was sold at once.";
+    if (kind === "stale") return short ? "stopped trading" : "No trades for " + o.staleExit + " sessions (delisting guard): sold at the last price.";
+    if (kind === "trim") return rot() ? (short ? "ISK tax shortfall" : "The yearly ISK tax left the cash negative, so a slice of the largest holding was sold.")
+      : (short ? "grew past " + pct(o.driftCap, 0) : "The position grew past " + pct(o.driftCap, 0) + " of the book and was cut back to " + pct(o.maxWeight, 0) + ".");
+    if (kind === "regime") return rot() ? (short ? idx() + " under its 200-day average" : idx() + " closed the month under its 200-day average: with protection on, the whole book went to cash.")
+      : (short ? "budget fell to " + pct(D.budget[d], 0) : "The regime budget fell to " + pct(D.budget[d], 0) + " on " + dateOf(d) + "; the weakest holdings are sold first until the book fits.");
+    if (rot()) {
+      if (code & 2) return short ? "lost liquidity" : "It lost liquidity (median traded value under 5 million SEK a day, or too many sessions without trades).";
+      var rr = reviewRank(a, d);
+      if (rr && rr.rank) return short ? "ranked " + ordinal(rr.rank) + " at the review" : "At the review of " + dateOf(d) + " it ranked " + ordinal(rr.rank) + " by 12-1 momentum (" + signedPct(rr.score) + "), below the " + ordinal(MKT.hold_n) + " place that keeps a holding.";
+      return short ? "no momentum score" : "At the review of " + dateOf(d) + " it had no momentum score (too little history or data).";
+    }
+    var parts = [];
+    if (code & 1) parts.push(short ? "closed under its 200-day average" : "it closed at " + px2(closeAt(a, d)) + ", under its 200-day average (" + px2(sma(a, 200)[d]) + ")");
+    if (code & 2) parts.push(short ? "momentum turned negative" : "its momentum score turned negative");
+    if (code & 4) parts.push(short ? "lost liquidity" : "it lost liquidity");
+    if (code & 8) parts.push(short ? "fell out of the top ranks" : "it fell out of the top ranks");
+    if (!parts.length) parts.push(short ? "exit rule" : "an exit rule fired");
+    return short ? parts.join(", ") : "On " + dateOf(d) + " " + parts.join(" and ") + ": sold at the next open.";
   }
   function currentTrip() {
     if (pinned >= 0 && run.trips[pinned] && run.trips[pinned].entryI <= cur) return run.trips[pinned];
@@ -735,18 +883,29 @@ if (typeof module !== "undefined") module.exports = SimEngine;
   }
   function renderTrade() {
     var t = currentTrip();
-    if (!t) { $("tradeTitle").textContent = "Trade close-up"; $("tradeSub").textContent = "No trade has been opened yet at this point of the replay."; tradeChart.draw(); return; }
+    if (!t) { $("tradeTitle").textContent = "Trade close-up"; $("tradeSub").textContent = "No trade has been opened yet at this point of the replay."; clear($("tradeWhy")); tradeChart.draw(); return; }
     var A = D.assets[t.a], done = t.exitI >= 0 && t.exitI <= cur;
     $("tradeTitle").textContent = "Trade close-up: " + A.name;
-    var s = "Bought " + dateOf(t.entryI) + " at " + t.entryPx.toFixed(2) + " with the stop at " + t.stopPx.toFixed(2) + ". ";
-    if (done) s += "Closed " + dateOf(t.exitI) + " (" + WHY[t.reason] + "): " + signedPct(t.pnl / t.basis) + ", " + signed(t.pnl / t.risk, 1, "R") + " after costs" + (t.fills > 1 ? ", sold in " + t.fills + " parts." : ".");
+    var s = "Bought " + dateOf(t.entryI) + " at " + t.entryPx.toFixed(2) + (rot() ? " (no stop). " : " with the stop at " + t.stopPx.toFixed(2) + ". ");
+    if (done) s += "Closed " + dateOf(t.exitI) + " (" + why(t.a, t.reason, t.exitI, true) + "): " + signedPct(t.pnl / t.basis) + (rot() ? "" : ", " + signed(t.pnl / t.risk, 1, "R")) + " after costs" + (t.fills > 1 ? ", sold in " + t.fills + " parts." : ".");
     else s += "Still open at the replay position.";
     s += pinned >= 0 ? " Pinned; press play or move the replay to go back to following the book." : done ? " No position is open, so this is the last one closed." : " Following the longest-held position in the book.";
     $("tradeSub").textContent = s + " Prices include reinvested dividends.";
+    var box = clear($("tradeWhy"));
+    function block(title, items) {
+      var dv = el("div"); dv.appendChild(el("h3", "", title)); var ul = el("ul");
+      items.forEach(function (x) { var li = el("li"); li.appendChild(icon(x[0])); li.appendChild(el("span", "", x[1])); ul.appendChild(li); });
+      dv.appendChild(ul); box.appendChild(dv);
+    }
+    block("Why it was bought", buyReasons(t));
+    block("Stop and target", exitPlan(t));
+    var sold = [];
+    run.events.forEach(function (ev) { if (ev.id === t.id && ev.kind !== "buy" && ev.i <= cur) sold.push(["off", dateOf(ev.i) + (ev.part ? " (part): " : ": ") + why(t.a, ev.kind, ev.i, false) + " Result " + signedPct(ev.ret) + "."]); });
+    block(done ? "Why it was sold" : "Not sold yet", sold.length ? sold : [["na", "Held at the replay date; it leaves only when the exit rule fires."]]);
     tradeChart.draw();
   }
   function periodRows() {
-    var rows = D.meta.periods.map(function (p) { return { key: p.key, name: PERIOD_LABEL[p.key] + " " + p.from.slice(0, 4) + "–" + p.to.slice(0, 4), a: Math.max(dayIndex(p.from), run.i0), z: lastIndex(p.to) }; })
+    var rows = D.meta.periods.map(function (p) { return { key: p.key, name: (rot() ? p.label : p.label + " " + p.from.slice(0, 4) + "–" + p.to.slice(0, 4)), a: Math.max(dayIndex(p.from), run.i0), z: lastIndex(p.to) }; })
       .filter(function (r) { return r.z - r.a >= 60; });
     rows.push({ key: "all", name: "Whole run", a: run.i0, z: D.n - 1 });
     rows.forEach(function (r) { r.short = r.z - r.a + 1 < 252; if (r.short) r.name += " (under a year, not annualised)"; });
@@ -755,13 +914,18 @@ if (typeof module !== "undefined") module.exports = SimEngine;
   function stretch(values, a, z) { var v0 = a > run.i0 ? values[a - 1] : run.opt.capital; return z - a + 1 >= 252 ? cagr(values[z], v0, z - a + 1) : values[z] / v0 - 1; }   // under a year: the plain return
   function worst(values, a, z) { var peak = a > run.i0 ? values[a - 1] : run.opt.capital, w = 0; for (var i = a; i <= z; i++) { if (values[i] > peak) peak = values[i]; var d = values[i] / peak - 1; if (d < w) w = d; } return w; }
   function renderScore() {
-    var tb = clear($("score")), cdiName = run.opt.taxOn ? "CDI after tax" : "CDI";
+    var tb = clear($("score")), cdiName = cashName();
     var hd = tb.createTHead().insertRow(), one = run.opt.only >= 0;
-    ["Stretch", "Strategy", cdiName, "Strategy against cash", "Ibovespa"].concat(one ? [holdName()] : [], ["Strategy's worst fall", "Ibovespa's worst fall"], one ? ["Holding's worst fall"] : [], ["Average in stocks"]).forEach(function (h) { hd.appendChild(el("th", "", h)); });
+    ["Stretch", "Strategy", cdiName, "Strategy against cash", idx()].concat(one ? [holdName()] : [], ["Strategy's worst fall", idx() + "'s worst fall"], one ? ["Holding's worst fall"] : [], ["Average in stocks"]).forEach(function (h) { hd.appendChild(el("th", "", h)); });
     var body = tb.createTBody(), rows = periodRows(), d0 = D.meta.defaults, o = run.opt, by = {};
     rows.forEach(function (r) { by[r.key] = r; });
-    var selected = !one && run.i0 === 0 && o.capital === d0.capital && o.riskPerTrade === d0.risk_per_trade && o.maxPositions === d0.max_positions && o.regimeOn && o.costsOn && o.taxOn && !o.exempt;
-    if (selected && by.test && by.design) {
+    var selected = !one && run.i0 === 0 && o.capital === d0.capital && o.riskPerTrade === d0.risk_per_trade && o.maxPositions === d0.max_positions && o.regimeOn === !!d0.regime && o.costsOn && o.taxOn && !o.exempt;
+    $("scoreLead").textContent = MKT.selected;
+    if (selected && rot()) {
+      var aa = rows[rows.length - 1];
+      $("scoreNote").textContent = "With the selected rule the rotation made " + signedPct(stretch(run.equity, aa.a, aa.z)) + " a year over the whole run, against " + signedPct(stretch(run.bCdi, aa.a, aa.z)) + " for " + lowerFirst(cdiName) +
+        " and " + signedPct(stretch(run.bIbov, aa.a, aa.z)) + " for the " + idx() + " (price only); its worst fall was " + pct(-worst(run.equity, aa.a, aa.z), 0) + ".";
+    } else if (selected && by.test && by.design) {
       var t = by.test, g = by.design;
       $("scoreNote").textContent = "With the selected rules the strategy made " + signedPct(stretch(run.equity, t.a, t.z)) + " a year in the test years, against " + signedPct(stretch(run.bCdi, t.a, t.z)) +
         " for cash after tax and " + signedPct(stretch(run.bIbov, t.a, t.z)) + " for the Ibovespa; its worst fall there was " + pct(-worst(run.equity, t.a, t.z), 0) + " against the index's " + pct(-worst(run.bIbov, t.a, t.z), 0) +
@@ -784,9 +948,9 @@ if (typeof module !== "undefined") module.exports = SimEngine;
     });
   }
   function renderYears() {
-    var tb = clear($("years")), cdiName = run.opt.taxOn ? "CDI after tax" : "CDI";
+    var tb = clear($("years")), cdiName = cashName();
     var hd = tb.createTHead().insertRow(), one = run.opt.only >= 0;
-    ["Year", "Strategy", cdiName, "Ibovespa"].concat(one ? [holdName()] : [], ["Strategy's worst fall", "Ibovespa's worst fall", "Average in stocks", "Trades closed"]).forEach(function (h) { hd.appendChild(el("th", "", h)); });
+    ["Year", "Strategy", cdiName, idx()].concat(one ? [holdName()] : [], ["Strategy's worst fall", idx() + "'s worst fall", "Average in stocks", "Trades closed"]).forEach(function (h) { hd.appendChild(el("th", "", h)); });
     var body = tb.createTBody(), a = run.i0;
     while (a < D.n) {
       var z = a; while (z + 1 < D.n && D.year[z + 1] === D.year[a]) z++;
@@ -800,7 +964,7 @@ if (typeof module !== "undefined") module.exports = SimEngine;
       a = z + 1;
     }
   }
-  function phaseOf(i) { var d = iso(i), name = "Before the data"; D.meta.periods.forEach(function (p) { if (d >= p.from && d <= p.to) name = PERIOD_LABEL[p.key]; }); return name; }
+  function phaseOf(i) { var d = iso(i), name = "Before the data"; D.meta.periods.forEach(function (p) { if (d >= p.from && d <= p.to) name = p.label; }); return name; }
   function renderAll() {
     $("scrub").value = cur; $("date").textContent = dateOf(cur); $("phase").textContent = phaseOf(cur);
     renderTiles(); renderBook(); renderLog(); renderTrade(); drawCharts();
@@ -818,20 +982,34 @@ if (typeof module !== "undefined") module.exports = SimEngine;
   function move(delta) { setPlaying(false); cur = Math.max(run.i0, Math.min(D.n - 1, cur + delta)); pinned = -1; renderAll(); setPlaying(false); }
 
   /* ---------------------------------------------------------------- boot */
-  var tradeChart;
-  function setup() {
-    var years = [], d = D.meta.defaults;
-    for (var y = D.year[0]; y <= D.year[D.n - 1]; y++) years.push(y);
-    years.forEach(function (y) { var o = el("option", "", String(y)); o.value = y; $("startYear").appendChild(o); });
-    MONTHS.forEach(function (mn, k) { var o = el("option", "", mn); o.value = k; $("startMonth").appendChild(o); });
+  var tradeChart, DEC = {}, NAMES = { br: ["Brazil", "B3"], se: ["Sweden", "Stockholm"] };
+  function defaults() {
+    var d = D.meta.defaults;
+    $("only").value = "-1"; $("sizing").value = "rule"; $("startYear").value = D.year[0]; $("startMonth").value = 0; $("capital").value = d.capital;
+    if (!d.fixed_sizing) { $("risk").value = String(d.risk_per_trade); $("npos").value = String(d.max_positions); }
+    $("regime").checked = !!d.regime; $("costs").checked = true; $("tax").checked = true; $("exempt").checked = false;
+  }
+  function applyMarket() {
+    var d = D.meta.defaults, ys = clear($("startYear")), only = clear($("only"));
+    for (var y = D.year[0]; y <= D.year[D.n - 1]; y++) { var o = el("option", "", String(y)); o.value = y; ys.appendChild(o); }
+    var all = el("option", "", "All the strategy's stocks"); all.value = "-1"; only.appendChild(all);
     D.assets.map(function (x, a) { return { a: a, name: x.name }; }).sort(function (x, y) { return x.name < y.name ? -1 : 1; })
-      .forEach(function (x) { var o = el("option", "", x.name); o.value = x.a; $("only").appendChild(o); });
-    function defaults() { $("only").value = "-1"; $("sizing").value = "rule"; $("startYear").value = D.year[0]; $("startMonth").value = 0; $("capital").value = d.capital; $("risk").value = String(d.risk_per_trade); $("npos").value = String(d.max_positions); $("regime").checked = true; $("costs").checked = true; $("tax").checked = true; $("exempt").checked = false; }
-    defaults();
+      .forEach(function (x) { var o = el("option", "", x.name); o.value = x.a; only.appendChild(o); });
+    $("h1").textContent = MKT.title + " strategy simulator"; $("lede").textContent = MKT.lede + " Pick one stock under “Stocks” to replay the rules on it alone, next to simply holding it.";
+    $("capLabel").textContent = "Starting capital (" + MKT.money.replace("{}", "").trim() + ")";
+    $("riskField").hidden = $("nposField").hidden = !!d.fixed_sizing; $("exemptField").hidden = !d.exempt_available;
+    $("regimeLabel").textContent = MKT.regime; $("taxLabel").textContent = MKT.tax;
+    $("noteRules").textContent = MKT.rules; $("noteCosts").textContent = MKT.costs; $("noteLimits").textContent = MKT.limits;
+    Array.prototype.forEach.call($("markets").children, function (b) { b.setAttribute("aria-pressed", String(b.dataset.key === MKT.key)); });
+    defaults(); $("showEw").checked = false;
+    $("status").hidden = true; $("app").hidden = false;
+    rerun();
+  }
+  function setupOnce() {
+    MONTHS.forEach(function (mn, k) { var o = el("option", "", mn); o.value = k; $("startMonth").appendChild(o); });
     var money2 = function (v) { return compact(v); }, pc0 = function (v) { return pct(v, 0); };
     charts.push(new Chart($("cValue"), $("tValue"), $("lgValue"), function () {
-      var cdiName = run.opt.taxOn ? "CDI after tax" : "CDI";
-      var s = [{ name: "Strategy", color: css("--s1"), values: run.equity, width: 2.5 }, { name: cdiName, color: css("--s2"), values: run.bCdi }, { name: "Ibovespa", color: css("--s3"), values: run.bIbov }];
+      var s = [{ name: "Strategy", color: css("--s1"), values: run.equity, width: 2.5 }, { name: cashName(), color: css("--s2"), values: run.bCdi }, { name: idx() + (rot() ? " (price only)" : ""), color: css("--s3"), values: run.bIbov }];
       if (run.opt.only >= 0) s.push({ name: holdName() + " (dividends in, no costs)", color: css("--s4"), values: run.bHold });
       else if ($("showEw").checked) s.push({ name: "Same stocks, equal weight, no costs", color: css("--s4"), values: run.bEw });
       return { x0: run.i0, x1: D.n - 1, cur: cur, series: s, log: true, tick: money2, fmt: money, bands: bands(true) };
@@ -839,11 +1017,11 @@ if (typeof module !== "undefined") module.exports = SimEngine;
     charts.push(new Chart($("cExpo"), $("tExpo"), $("lgExpo"), function () {
       var budget = run.opt.regimeOn ? D.budget : null;
       if (!budget) { budget = run._ones || (run._ones = new Float64Array(D.n).fill(1)); }
-      return { x0: run.i0, x1: D.n - 1, cur: cur, series: [{ name: "In stocks", color: css("--s1"), values: run.invested, area: true, width: 1.5 }, { name: "Budget the regime allows", color: css("--ink-2"), values: budget, step: true, width: 1.5, noDot: true }],
+      return { x0: run.i0, x1: D.n - 1, cur: cur, series: [{ name: "In stocks", color: css("--s1"), values: run.invested, area: true, width: 1.5 }, { name: rot() ? "Budget (protection)" : "Budget the regime allows", color: css("--ink-2"), values: budget, step: true, width: 1.5, noDot: true }],
                domain: [0, 1], tick: pc0, fmt: pc0, bands: bands(false) };
     }));
     charts.push(new Chart($("cDd"), $("tDd"), $("lgDd"), function () {
-      var s = [{ name: "Ibovespa", color: css("--s3"), values: run.ddIbov, width: 1.5 }];
+      var s = [{ name: idx(), color: css("--s3"), values: run.ddIbov, width: 1.5 }];
       if (run.opt.only >= 0) s.push({ name: holdName(), color: css("--s4"), values: run.ddHold, width: 1.5 });
       s.push({ name: "Strategy", color: css("--s1"), values: run.dd, area: true });
       return { x0: run.i0, x1: D.n - 1, cur: cur, series: s,
@@ -855,8 +1033,8 @@ if (typeof module !== "undefined") module.exports = SimEngine;
       var A = D.assets[t.a], end = t.exitI >= 0 && t.exitI <= cur ? t.exitI : cur, x0 = Math.max(0, t.entryI - 90), x1 = Math.max(end + 45, t.entryI + 60);   // may run past the data: blank space, not a forecast
       var marks = [{ i: t.entryI, value: t.entryPx, color: css("--s1"), label: "Bought " + t.entryPx.toFixed(2), side: "left" }];
       if (t.exitI >= 0) marks.push({ i: t.exitI, value: t.exitPx, color: css("--ink"), label: "Sold " + t.exitPx.toFixed(2), side: "right" });
-      return { x0: x0, x1: x1, cur: cur, series: [{ name: "200-day average", color: css("--ink-3"), values: sma200(t.a), width: 1.5, noDot: true }, { name: A.name + " close", color: css("--s1"), values: A.c }],
-               tick: two, fmt: two, fit: true, marks: marks, refs: [{ value: t.stopPx, from: t.entryI, to: end, label: "Stop " + t.stopPx.toFixed(2) }] };
+      return { x0: x0, x1: x1, cur: cur, series: [{ name: "200-day average", color: css("--ink-3"), values: sma(t.a, 200), width: 1.5, noDot: true }, { name: A.name + " close", color: css("--s1"), values: A.c }],
+               tick: two, fmt: two, fit: true, marks: marks, refs: rot() ? [] : [{ value: t.stopPx, from: t.entryI, to: end, label: "Stop " + t.stopPx.toFixed(2) }] };
     });
     charts.push(tradeChart);
     ["only", "sizing", "startYear", "startMonth", "risk", "npos", "regime", "costs", "tax", "exempt"].forEach(function (id) { $(id).addEventListener("change", rerun); });
@@ -873,18 +1051,41 @@ if (typeof module !== "undefined") module.exports = SimEngine;
       if (ev.key === " ") { ev.preventDefault(); $("play").click(); } else if (ev.key === "ArrowLeft") move(ev.shiftKey ? -21 : -1); else if (ev.key === "ArrowRight") move(ev.shiftKey ? 21 : 1);
     });
     window.addEventListener("resize", drawCharts);
+    window.addEventListener("hashchange", function () { var k = location.hash.slice(1); if (LIST.some(function (m) { return m.key === k; }) && k !== MKT.key) loadMarket(k); });
     if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawCharts);
     new MutationObserver(drawCharts).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawCharts);
-    $("status").hidden = true; $("app").hidden = false;
-    rerun();
   }
-  function fail(err) { $("status").textContent = "The simulator could not load its price data (" + (err && err.message ? err.message : err) + "). Reload the page; if it keeps failing, rebuild it with: python -m active_rr.simulator"; }
+  function useMarket(key) {
+    playing = false;                      // rerun() below resets the play button
+    D = DEC[key] || (DEC[key] = SimEngine.decode(BUNDLES[key])); MKT = D.market;
+    if (!ready) { setupOnce(); ready = true; }
+    try { history.replaceState(null, "", "#" + key); } catch (e) { /* the address is optional */ }
+    applyMarket();
+  }
+  function loadMarket(key) {
+    if (BUNDLES[key]) { useMarket(key); return; }
+    $("status").textContent = "Loading prices and signals for " + (NAMES[key] || [key])[0] + "…"; $("status").hidden = false; $("app").hidden = true;
+    fetch("data_" + key + ".json").then(function (r) { if (!r.ok) throw new Error("data_" + key + ".json answered " + r.status); return r.json(); })
+      .then(function (records) { BUNDLES[key] = records; useMarket(key); }).catch(fail);
+  }
+  function startUp(list) {
+    LIST = list;
+    var seg = clear($("markets"));
+    list.forEach(function (m) {
+      var b = el("button"); b.type = "button"; b.dataset.key = m.key; b.setAttribute("aria-pressed", "false");
+      b.appendChild(document.createTextNode((NAMES[m.key] || [m.name])[0])); b.appendChild(el("span", "", (NAMES[m.key] || ["", m.exchange])[1]));
+      b.addEventListener("click", function () { if (!MKT || MKT.key !== m.key) loadMarket(m.key); });
+      seg.appendChild(b);
+    });
+    var k = location.hash.slice(1);
+    loadMarket(list.some(function (m) { return m.key === k; }) ? k : list[0].key);
+  }
+  function fail(err) { $("status").hidden = false; $("app").hidden = true; $("status").textContent = "The simulator could not load its price data (" + (err && err.message ? err.message : err) + "). Reload the page; if it keeps failing, rebuild it with: python -m active_rr.simulator"; }
   function boot() {
     try {
-      if (window.__SIM_DATA__) { D = SimEngine.decode(window.__SIM_DATA__); setup(); return; }
-      fetch("data.json").then(function (r) { if (!r.ok) throw new Error("data.json answered " + r.status); return r.json(); })
-        .then(function (records) { D = SimEngine.decode(records); setup(); }).catch(fail);
+      if (window.__SIM_DATA__) { BUNDLES = window.__SIM_DATA__; startUp(Object.keys(BUNDLES).map(function (k) { return { key: k, name: k, exchange: "" }; })); return; }
+      fetch("markets.json").then(function (r) { if (!r.ok) throw new Error("markets.json answered " + r.status); return r.json(); }).then(startUp).catch(fail);
     } catch (err) { fail(err); }
   }
   boot();

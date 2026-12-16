@@ -348,15 +348,16 @@ def simulator_fixture(out_dir: Path):
 def test_simulator_data_is_one_record_per_line_and_keeps_prices_within_a_hundredth_of_a_percent():
     with tempfile.TemporaryDirectory() as tmp:
         panel, params, records, paths = simulator_fixture(Path(tmp))
-        text = paths["site_data"].read_text(encoding="utf-8")
+        text = paths["data_br"].read_text(encoding="utf-8")
         lines = text.splitlines()
         assert lines[0] == "[" and lines[-1] == "]" and len(lines) == len(records) + 2
         loaded = json.loads(text)
         assert loaded[0]["kind"] == "meta" and len(loaded[0]["days"]) == len(panel.dates)
         assert {r["kind"] for r in loaded[1:]} == {"asset"} and len(loaded) > 5
         single, index = paths["single"].read_text(encoding="utf-8"), paths["site_index"].read_text(encoding="utf-8")
-        assert "window.__SIM_DATA__ = [" in single and SIM.DATA_MARK not in single
-        assert "window.__SIM_DATA__ = [" not in index and SIM.DATA_MARK not in index      # the hosted page fetches data.json
+        assert 'window.__SIM_DATA__ = {"br": [' in single and SIM.DATA_MARK not in single
+        assert "window.__SIM_DATA__ = " not in index and SIM.DATA_MARK not in index    # the hosted page fetches data_br.json
+        assert json.loads(paths["markets"].read_text(encoding="utf-8"))[0]["key"] == "br"
     page_panel, page_signals = SIM.page_equivalent(panel, S.build_signals(S.FactorCache(panel), params))
     assert float((page_panel.open / panel.open - 1.0).abs().max().max()) < 1e-4            # 16-bit open and low
     assert float((page_panel.low / panel.low - 1.0).abs().max().max()) < 1e-4
@@ -369,9 +370,9 @@ def test_simulator_page_engine_matches_the_python_backtest():
     with tempfile.TemporaryDirectory() as tmp:
         panel, params, records, paths = simulator_fixture(Path(tmp))
         busiest = max(records[1:], key=lambda r: len(r["e"]))["t"]          # one stock alone: the one with most signals
-        cases = [c if not c.get("only") else {**c, "only": busiest} for c in SIM.PARITY_CASES]
+        cases = [c if not c.get("only") else {**c, "only": busiest} for c in SIM.PARITY_CASES["br"]]
         rows = SIM.check_parity(paths, panel, params, cases=cases)
-    assert len(rows) == len(SIM.PARITY_CASES)
+    assert len(rows) == len(SIM.PARITY_CASES["br"])
     for row in rows:
         assert row["max_rel_diff"] < SIM.PARITY_TOLERANCE, row                             # every day's portfolio value
         assert row["positions_python"] == row["positions_page"], row
@@ -379,6 +380,47 @@ def test_simulator_page_engine_matches_the_python_backtest():
     single = [r for r in rows if r["only"]]
     assert len(single) == 2 and all(r["positions_python"] >= 1 for r in single)
     assert single[0]["positions_python"] < rows[0]["positions_python"]                     # really one stock only
+
+
+def test_simulator_page_engine_matches_the_python_backtest_for_the_swedish_rotation():
+    if shutil.which("node") is None:
+        raise unittest.SkipTest("node is needed to run the page's JavaScript engine")
+    names = [t for t in M.SE_STOCKS][:16]
+    rng = np.random.default_rng(21)
+    idx = pd.bdate_range("2014-01-01", periods=900)
+    rets = rng.normal(0.0006, 0.02, size=(len(idx), len(names)))
+    close = pd.DataFrame(50.0 * np.exp(np.cumsum(rets, axis=0)), index=idx, columns=names)
+    open_ = close.shift(1).fillna(close.iloc[0]) * (1.0 + rng.normal(0, 0.003, size=close.shape))
+    with M.using("se"):
+        ibov = pd.Series(2000.0 * np.exp(np.cumsum(rng.normal(0.0003, 0.012, len(idx)))), index=idx)
+        panel = make_panel(close, open_, np.minimum(open_, close) * 0.995, np.maximum(open_, close) * 1.005, cdi_annual=0.01, ibov=ibov)
+        records = SIM.build_bundle(panel)
+        assert records[0]["market"]["strategy"] == "rotation" and records[0]["reviews"] and len(records) > 10
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = SIM.write_page({"se": records}, Path(tmp))
+            cases = [{"at": 0.0, "capital": 100_000, "regime": False, "costs": True, "tax": True},
+                     {"at": 0.2, "capital": 400_000, "regime": True, "costs": True, "tax": True},
+                     {"at": 0.1, "capital": 50_000, "regime": False, "costs": False, "tax": False,
+                      "only": records[1]["t"], "all_in": True}]
+            rows = SIM.check_parity(paths, panel, cases=cases)
+    for row in rows:
+        assert row["max_rel_diff"] < SIM.PARITY_TOLERANCE and row["cash_rel_diff"] < SIM.PARITY_TOLERANCE, row
+        assert row["positions_python"] == row["positions_page"], row
+    assert rows[0]["positions_python"] >= 5                                                # the comparison is not vacuous
+
+
+def test_exit_codes_say_which_rule_fired_and_reproduce_the_exit_flags():
+    panel = random_walk_panel()
+    cache = S.FactorCache(panel)
+    params = S.Params(min_traded_value=1e5)
+    codes = SIM.exit_codes(cache, params)
+    flags = S.build_signals(cache, params).exit_flag
+    assert ((codes.values != 0) == flags.values).all()
+    below = (panel.close.ffill(limit=5) < cache.sma(200)).values
+    assert ((codes.values & SIM.BREAKOUT_EXIT["below_sma"]) != 0).sum() == below.sum()
+    rp = RT.RotationParams(n=2, hold_n=4, min_traded_value=1e5)
+    rcodes = SIM.exit_codes(cache, rp)
+    assert ((rcodes.values != 0) == RT.build_rotation_signals(cache, rp).exit_flag.values).all()
 
 
 # --------------------------------------------------------------------------- markets (Sweden)

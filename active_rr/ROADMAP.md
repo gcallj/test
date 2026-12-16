@@ -157,7 +157,7 @@ teste. Está registrado no README e no próprio `research_se.py`.
 Oslo, Copenhague e Helsinque, que nunca tinham sido usadas, com o protocolo
 publicado no git antes de rodar. Resultado: o Brasil mantém o rompimento (melhor
 Sharpe média nas bolsas novas, 0,67, e quedas de 17% a 20% com 2008 incluído); a
-Suécia passou para a rotação por momentum de 12 meses (0,61 contra 0,59 da baixa
+Suécia passou para a rotação por momentum de 12 meses (0,590 contra 0,588 da baixa
 volatilidade, um empate na prática). Detalhes no
 [README](README.md#cross-market-check-oslo-copenhagen-helsinki).
 
