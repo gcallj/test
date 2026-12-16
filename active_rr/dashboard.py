@@ -53,7 +53,8 @@ def market_info(m: M.Market) -> dict:
             "example": m.example, "headline": m.headline_period, "universe": m.universe_label, "cash": m.cash_label, "after": m.after_label,
             "tax": m.tax_label, "costs": m.costs_label, "note": m.note, "index_note": m.index_note,
             "history_start": m.history_start, "min_traded_value": m.min_traded_value,
-            "default_capital": m.default_capital, "fund_name": m.fund_name, "fund_from": m.fund_from}
+            "default_capital": m.default_capital, "fund_name": m.fund_name, "fund_from": m.fund_from,
+            "variant": m.variant, "variant_label": m.variants.get(m.variant, {}).get("label", "")}
 
 
 def build_data(refresh: bool = False) -> dict:
@@ -194,6 +195,11 @@ def build_data(refresh: bool = False) -> dict:
 
 
 SITE_DIR = OUTPUT_DIR / "dashboard_site"
+
+
+def data_name(key: str, variant: str = "") -> str:
+    """File name (without .json) of one market's data, or of one version of its strategy."""
+    return f"data_{key}" + (f"_{variant}" if variant else "")
 PAGE_MARKETS = [k for k, m in M.MARKETS.items() if not m.research_only]
 
 
@@ -207,10 +213,14 @@ def write_site(datasets: dict[str, dict], out_dir: Path = SITE_DIR) -> dict[str,
     paths = {"index": out_dir / "index.html"}
     paths["index"].write_text(TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
     for key, data in datasets.items():
-        paths[key] = out_dir / f"data_{key}.json"
+        paths[key] = out_dir / f"{data_name(*key) if isinstance(key, tuple) else data_name(key)}.json"
         paths[key].write_text(json.dumps(data, separators=(",", ":"), allow_nan=False), encoding="utf-8")
-    listed = [{"key": m.key, "name": m.name, "exchange": m.exchange, "currency": m.currency}
-              for m in M.MARKETS.values() if not m.research_only and (out_dir / f"data_{m.key}.json").exists()]
+    listed = []
+    for m in M.MARKETS.values():
+        if m.research_only or not (out_dir / f"{data_name(m.key)}.json").exists():
+            continue
+        versions = [{"key": v, "name": d["label"]} for v, d in m.variants.items() if (out_dir / f"{data_name(m.key, v)}.json").exists()]
+        listed.append({"key": m.key, "name": m.name, "exchange": m.exchange, "currency": m.currency, "variants": versions})
     paths["markets"] = out_dir / "markets.json"
     paths["markets"].write_text(json.dumps(listed, ensure_ascii=False), encoding="utf-8")
     (out_dir / "data.json").unlink(missing_ok=True)      # single-market file of earlier versions
@@ -225,11 +235,13 @@ def main(argv: list[str] | None = None) -> None:
     keys = PAGE_MARKETS if args.market == "all" else [args.market]
     datasets = {}
     for key in keys:
-        with M.using(key):
-            datasets[key] = build_data(refresh=args.refresh)
+        for k, variant in enumerate(M.MARKETS[key].variants or {"": {}}):
+            with M.using(key, variant):
+                datasets[(key, variant)] = build_data(refresh=args.refresh and k == 0)
     paths = write_site(datasets)
     for key, data in datasets.items():
-        print(f"{data['market']['name']} {data['date']}: {len(data['stocks'])} stocks, {len(data['orders'])} rows; "
+        print(f"{data['market']['name']}{' / ' + data['market']['variant_label'] if data['market']['variant'] else ''} {data['date']}: "
+              f"{len(data['stocks'])} stocks, {len(data['orders'])} rows; "
               f"data {paths[key].stat().st_size / 1e3:.0f} KB")
     for k, v in paths.items():
         print(f"{k}: {v}")

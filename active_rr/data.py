@@ -310,8 +310,14 @@ def build_panel(raw: dict[str, pd.DataFrame], cdi_monthly_pct: pd.Series,
     # ---- trading calendar ----------------------------------------------------
     from . import market
     if market.current().calendar == "index":
-        # B3: days on which the index printed
+        # B3: days on which the index printed, plus trailing sessions where Yahoo has the shares but not yet the
+        # index (its index close often arrives a day late); the regime reads the last index close until it does
         cal = close[U.IBOV].dropna().index
+        equities = [t for t in tradable if U.asset_class(t) == "equity"]
+        n = close[equities].notna().sum(axis=1)
+        typical = float(n.loc[cal[-250:]].median()) if len(cal) else 0.0
+        tail = n.index[(n.index > cal[-1]) & (n >= 0.8 * typical)] if len(cal) and typical > 0 else n.index[:0]
+        cal = cal.append(tail)
     else:
         # days on which most listed shares printed (the index history is too short to define the calendar)
         n = close[tradable].notna().sum(axis=1)

@@ -125,6 +125,7 @@ tr.held td { background: var(--hover); }
 .seg button:hover { background: var(--hover); color: var(--ink); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 .seg button span { opacity: 0.75; margin-left: 4px; font-size: 12px; }
+.pickers { display: flex; flex-wrap: wrap; gap: 8px; }
 .headline { margin-top: 10px; max-width: 80ch; }
 [hidden] { display: none !important; }
 #status { color: var(--ink-2); padding: 30px 0; text-align: center; }
@@ -136,7 +137,10 @@ tr.held td { background: var(--hover); }
   <header>
     <div class="top">
       <h1 id="title">Estratégia de ações: recomendações do dia</h1>
-      <div class="seg" id="markets" role="group" aria-label="Mercado"></div>
+      <div class="pickers">
+        <div class="seg" id="markets" role="group" aria-label="Mercado"></div>
+        <div class="seg" id="variants" role="group" aria-label="Versão da estratégia" hidden></div>
+      </div>
     </div>
     <p class="lede" id="lede">O dinheiro fica em caixa por padrão. Ações só entram quando o regime de juros é favorável e uma ação líquida, em tendência forte de alta, rompe a máxima de 20 dias.</p>
     <p class="callout headline" id="headline" hidden></p>
@@ -234,7 +238,9 @@ tr.held td { background: var(--hover); }
 (function () {
   var DATA, MK, stock = null, hoverP = -1, hoverS = -1;
   var MARKETS = [], CACHE = {}, CAP = {}, wanted = null, showAllWatch = false, WATCH_ROWS = 8;
-  var HOLD = {}, mineFilter = "buy";
+  var HOLD = {}, mineFilter = "buy", VAR = {};
+  function savedVariant(key) { try { return localStorage.getItem("active_rr_variant_" + key) || ""; } catch (e) { return ""; } }
+  function marketEntry(key) { return MARKETS.filter(function (x) { return x.key === key; })[0]; }
   var $ = function (id) { return document.getElementById(id); };
   var MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
   function el(tag, cls, text) { var x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; }
@@ -289,7 +295,7 @@ tr.held td { background: var(--hover); }
     return o.reason;
   }
   var SIGNAL = { BUY: ["COMPRA", "buy"], SELL: ["VENDA", "sell"], TRIM: ["REDUZIR", "trim"], HOLD: ["MANTER", "hold"], SKIP: ["SEM ESPAÇO", "skip"], WATCH: ["OBSERVAR", "watch"] };
-  function rulePt(c) { return c.name === "ibov_sma200" ? MK.index_name + " acima da média de 200 dias" : c.name === "cdi_cycle" ? "Juros sem alta nos últimos 6 meses (" + MK.policy_name + ")" : c.rule; }
+  function rulePt(c) { return c.name === "ibov_sma200" ? MK.index_name + " acima da média de 200 dias" : c.name === "index_sma200" ? MK.index_name + " acima da média de 200 dias no fechamento do último mês" : c.name === "cdi_cycle" ? "Juros sem alta nos últimos 6 meses (" + MK.policy_name + ")" : c.rule; }
   function reasonPt(o, s) {
     if (rot()) return rotationReason(o, s);
     if (o.signal === "BUY") return "nova máxima de 20 dias em tendência de alta; há orçamento";
@@ -317,8 +323,10 @@ tr.held td { background: var(--hover); }
     if (rot()) {
       var st = DATA.strategy, when = st.review_today ? "Hoje é dia de revisão mensal: as trocas abaixo valem para a abertura de amanhã." : "As trocas só acontecem na revisão mensal; a próxima é no fechamento de " + fmtDate(st.next_review) + ".";
       $("budgetNote").textContent = (!g.components.length ? "A estratégia não olha juros nem tendência do mercado: fica investida nas " + st.n + " ações escolhidas, inclusive em quedas fortes. O caixa que aparece vem só de arredondamento e da variação dos pesos. "
-        : g.budget === 0 ? "O " + MK.index_name + " fechou o último mês abaixo da média de 200 dias: a carteira fica em caixa até um fechamento de mês acima dela. "
-        : "O " + MK.index_name + " fechou o último mês acima da média de 200 dias: carteira investida. ") + when;
+        : g.budget === 0 ? "Proteção ligada: o " + MK.index_name + " fechou o último mês abaixo da média de 200 dias, então a carteira fica em caixa até um fechamento de mês acima dela" +
+          " (hoje está " + (g.ibov_vs_sma200_pct >= 0 ? "+" : "−") + num(Math.abs(g.ibov_vs_sma200_pct), 1) + "% da média). "
+        : "O " + MK.index_name + " fechou o último mês acima da média de 200 dias: carteira investida. Se fechar o mês abaixo dela (hoje está " +
+          (g.ibov_vs_sma200_pct >= 0 ? "+" : "−") + num(Math.abs(g.ibov_vs_sma200_pct), 1) + "% da média), a carteira vai toda para o caixa na revisão. ") + when;
       return;
     }
     $("budgetNote").textContent = g.budget === 0 ? "Juros subindo: a estratégia não compra ações e fica 100% em caixa até os juros (" + MK.policy_name + ") pararem de subir."
@@ -718,7 +726,8 @@ tr.held td { background: var(--hover); }
     $("afterLabel").textContent = MK.after;
     var tb = clear($("periods")), hd = tb.createTHead().insertRow();
     var has = function (k) { return DATA.periods.some(function (p) { return p[k] !== undefined && p[k] !== null; }); }, noReg = has("no_regime"), fund = has("fund");
-    var cols = [["Estratégia", "strategy"]].concat(noReg ? [["Sem filtro de regime", "no_regime"]] : [], [[MK.rate_name + " líquido", "cash_net"], [MK.index_name, "index"]],
+    var noRegName = rot() ? "Versão sempre investida" : "Sem filtro de regime";
+    var cols = [["Estratégia", "strategy"]].concat(noReg ? [[noRegName, "no_regime"]] : [], [[MK.rate_name + " líquido", "cash_net"], [MK.index_name, "index"]],
       fund ? [[MK.fund_name + " com dividendos", "fund"]] : []);
     var dds = [["Pior queda da estratégia", "strategy_dd"], ["Pior queda do " + MK.index_name, "index_dd"]].concat(fund ? [["Pior queda do " + MK.fund_name, "fund_dd"]] : []);
     ["Período"].concat(cols.map(function (c) { return c[0]; }), dds.map(function (c) { return c[0]; })).forEach(function (h) { hd.appendChild(el("th", "", h)); });
@@ -731,7 +740,8 @@ tr.held td { background: var(--hover); }
     });
     var h = headlinePeriod();
     $("periodsNote").textContent = (h ? periodSentence(h) + " " : "") +
-      (noReg ? "“Sem filtro de regime” é a mesma estratégia sempre com orçamento de 100%: mostra o que o filtro fez, não é uma regra alternativa. " : "") +
+      (noReg ? (rot() ? "“Versão sempre investida” é a mesma carteira sem a proteção: mostra o que a proteção custou e o que evitou. "
+        : "“Sem filtro de regime” é a mesma estratégia sempre com orçamento de 100%: mostra o que o filtro fez, não é uma regra alternativa. ") : "") +
       (fund ? "O " + MK.fund_name + " é um ETF que dá para comprar: é a comparação mais justa, com os dividendos reinvestidos; o Yahoo só tem os dividendos dele desde " + year(MK.fund_from) + ", por isso ele só aparece nos períodos que começam depois. " : "") +
       MK.index_note + " " + MK.note + " Não é recomendação de investimento.";
   }
@@ -762,7 +772,7 @@ tr.held td { background: var(--hover); }
       " primeiras e sai só quem cai abaixo da " + st.hold_n + "ª ou perde liquidez. Sem stop" + (st.regime === "none" ? " e sem filtro de regime: a carteira fica sempre investida." : "; " + st.regime_label + ".") + " As ordens valem para a abertura seguinte à revisão."
       : "O dinheiro fica em caixa (" + MK.rate_name + ") por padrão. Ações só entram quando o regime de juros é favorável e uma ação líquida, em tendência forte de alta, rompe a máxima de 20 dias. Cada posição arrisca cerca de 1% do patrimônio e sai quando a tendência quebra. As ordens valem para a abertura do próximo pregão.";
     var h = headlinePeriod(), hl = $("headline");
-    hl.hidden = !h; if (h) hl.textContent = MK.name + ". " + periodSentence(h) + " " + MK.note;
+    hl.hidden = !h; if (h) hl.textContent = MK.name + (MK.variant ? ", versão " + MK.variant_label.toLowerCase() : "") + ". " + periodSentence(h) + " " + MK.note;
     $("cur").textContent = MK.money.replace("{}", "").trim();
     $("capital").value = CAP[MK.key] || MK.default_capital;
     $("ordersNote").textContent = "Carteira de referência: a que segue as regras desde " + year(MK.history_start) + ", com valores escalados ao capital digitado. " +
@@ -777,6 +787,13 @@ tr.held td { background: var(--hover); }
     DATA.orders.forEach(function (o) { if (seen[o.t] || n >= 14) return; seen[o.t] = 1; n++; var b = el("button", "", o.t); b.type = "button"; b.addEventListener("click", function () { choose(o.t); }); quick.appendChild(b); });
     loadHold(); mineTexts(); chartLabels(); renderRegime(); renderMine(); renderOrders(); renderStrategy();
     Array.prototype.forEach.call($("markets").children, function (b) { b.setAttribute("aria-pressed", String(b.dataset.key === MK.key)); });
+    var vs = clear($("variants")), versions = (marketEntry(MK.key) || {}).variants || [];
+    $("variants").hidden = versions.length < 2;
+    versions.forEach(function (v) {
+      var b = el("button", "", v.name); b.type = "button"; b.setAttribute("aria-pressed", String(v.key === (MK.variant || "")));
+      b.addEventListener("click", function () { if (v.key !== (MK.variant || "")) load(MK.key, stock ? stock.t : null, v.key); });
+      vs.appendChild(b);
+    });
     $("status").hidden = true; $("app").hidden = false;
     choose(bySymbol(t) ? t : (DATA.orders.length ? DATA.orders[0].t : DATA.stocks[0].t));
   }
@@ -785,16 +802,22 @@ tr.held td { background: var(--hover); }
     if (m && MARKETS.some(function (x) { return x.key === m[1]; })) return { key: m[1], t: m[2] };
     return { key: h ? "br" : null, t: h };              // links from before the switch: #PETR4 is Brazil
   }
-  function load(key, t) {
+  function load(key, t, variant) {
     if (!MARKETS.some(function (x) { return x.key === key; })) key = MARKETS[0].key;
-    wanted = key;
+    var versions = marketEntry(key).variants || [];
+    if (variant === undefined) variant = VAR[key] !== undefined ? VAR[key] : savedVariant(key);
+    if (!versions.some(function (v) { return v.key === variant; })) variant = "";
+    VAR[key] = variant;
+    try { localStorage.setItem("active_rr_variant_" + key, variant); } catch (e) { /* remembered only for this visit */ }
+    var id = key + (variant ? "_" + variant : "");
+    wanted = id;
     if (DATA) CAP[MK.key] = $("capital").value;
-    if (CACHE[key]) { DATA = CACHE[key]; MK = DATA.market; renderMarket(t); return; }
-    var name = MARKETS.filter(function (x) { return x.key === key; })[0].name;
+    if (CACHE[id]) { DATA = CACHE[id]; MK = DATA.market; renderMarket(t); return; }
+    var name = marketEntry(key).name;
     $("status").textContent = "Carregando dados de " + name + "…"; $("status").hidden = false; $("app").hidden = true;
-    fetch("data_" + key + ".json").then(function (r) { if (!r.ok) throw new Error("data_" + key + ".json respondeu " + r.status); return r.json(); })
-      .then(function (d) { CACHE[key] = d; if (wanted !== key) return; DATA = d; MK = d.market; renderMarket(t); })
-      .catch(function (e) { if (wanted === key) $("status").textContent = "Não foi possível carregar os dados de " + name + " (" + e.message + "). Recarregue a página; se persistir, gere de novo com: python -m active_rr.dashboard"; });
+    fetch("data_" + id + ".json").then(function (r) { if (!r.ok) throw new Error("data_" + id + ".json respondeu " + r.status); return r.json(); })
+      .then(function (d) { CACHE[id] = d; if (wanted !== id) return; DATA = d; MK = d.market; renderMarket(t); })
+      .catch(function (e) { if (wanted === id) $("status").textContent = "Não foi possível carregar os dados de " + name + " (" + e.message + "). Recarregue a página; se persistir, gere de novo com: python -m active_rr.dashboard"; });
   }
   function boot(list) {
     MARKETS = list;

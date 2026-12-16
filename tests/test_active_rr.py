@@ -573,6 +573,41 @@ def test_sweden_runs_the_momentum_rotation_and_brazil_the_breakout():
     assert set(RT.SCORE_DISPLAY) == set(RT.SCORES) and RT.SCORE_DISPLAY["lowvol_252"]["sign"] == -1
 
 
+def test_sweden_protected_version_only_adds_the_index_filter_and_switches_back():
+    import dataclasses
+    from active_rr import dashboard as DB
+    base = M.SWEDEN
+    with M.using("se", "protect") as m:
+        assert (m.key, m.variant) == ("se", "protect") and U.IBOV == "^OMX"
+        assert m.rotation_params() == dataclasses.replace(base.rotation_params(), regime="index_sma200")
+        assert m.costs() == base.costs() and m.stocks is base.stocks and m.periods == base.periods
+        assert m.rules() == base.rules()
+    assert (M.current().key, M.current().variant) == ("br", "")
+    try:
+        M.use("se", "nope")
+        raise AssertionError("an unknown version must be refused")
+    except ValueError:
+        pass
+    assert M.current().key == "br"
+    assert DB.data_name("se", "protect") == "data_se_protect" and DB.data_name("br") == "data_br"
+    assert set(base.variants) == {"", "protect"} and all(v.get("label") for v in base.variants.values())
+
+
+def test_brazilian_calendar_keeps_trailing_sessions_when_the_index_close_is_late():
+    names = ["PETR4.SA", "VALE3.SA", "ITUB4.SA", "BBDC4.SA"]
+    idx = pd.bdate_range("2019-01-01", periods=400)
+    close = pd.DataFrame(20.0, index=idx, columns=names) * np.linspace(1.0, 1.3, len(idx))[:, None]
+    close["^BVSP"] = 100_000.0
+    close.loc[idx[-1], "^BVSP"] = np.nan                      # Yahoo has the shares' last close but not the index's
+    close.loc[idx[200], "^BVSP"] = np.nan                     # a gap inside the history stays out of the calendar
+    volume = pd.DataFrame(1e6, index=idx, columns=close.columns).where(close.notna())
+    raw = {"Close": close, "Open": close, "High": close, "Low": close, "Volume": volume}
+    rate = pd.Series(10.0, index=pd.date_range("2019-01-01", periods=20, freq="MS"))
+    panel = D.build_panel(raw, rate, start="2019-01-01", min_history=300)
+    assert panel.dates[-1] == idx[-1] and idx[200] not in panel.dates
+    assert panel.macro["^BVSP"].iloc[-1] == 100_000.0         # the regime reads the last index close
+
+
 # --------------------------------------------------------------------------- cross-market research (v2)
 def test_research_v2_picks_the_best_worst_case_and_replaces_a_rule_only_when_fresh_markets_agree():
     table = pd.DataFrame({"candidate": ["a", "b", "c"], "worst_sharpe": [0.1, 0.3, 0.3]})

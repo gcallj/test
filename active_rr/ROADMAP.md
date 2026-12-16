@@ -165,9 +165,11 @@ O que isso deixa em aberto:
 
 - As bolsas novas agora também foram vistas. A próxima conferência limpa é o
   tempo real (paper trading), nos dois mercados, a partir de dezembro de 2026.
-- Uma versão "com proteção" para a Suécia (rotação com filtro do índice, que caiu
-  22% a 32% em 2008 contra 54% a 66% sem filtro) pode ser oferecida como opção de
-  risco na página, deixando claro que não foi a escolhida.
+- ~~Uma versão "com proteção" para a Suécia~~ feito (dezembro de 2026): a página
+  tem a troca "Sempre investida" / "Com proteção" (a mesma rotação, em caixa
+  quando o OMXS30 fecha o mês abaixo da média de 200 dias). Na Suécia, 13% contra
+  19% ao ano em 2009–2026, com pior queda de 31% contra 44%; em Oslo e Helsinque,
+  cerca de 30% contra 65% em 2008. É opção de risco, não foi a escolhida.
 
 ### O que ficou em aberto na Suécia
 

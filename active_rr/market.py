@@ -20,7 +20,7 @@ anything. Those three markets are research-only: no page, no recommendations.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 # --------------------------------------------------------------------------- #
 # Sweden: Nasdaq Stockholm Large and Mid Cap, one share class per company
@@ -208,6 +208,10 @@ class Market:
     rotation: dict = field(default_factory=dict)   # RotationParams fields when strategy == "rotation"
     stocks: dict = field(default_factory=dict)     # ticker -> sector (every market but Brazil)
     research_only: bool = False  # a fresh market for checks: no daily page, no recommendations
+    # versions of the strategy a person can pick on the daily page: key -> {"label": ..., field overrides};
+    # "" is the market as defined. ``use(key, variant)`` makes the chosen version the active market.
+    variants: dict = field(default_factory=dict)
+    variant: str = ""            # the active version ("" = as defined)
 
     def fmt_money(self, v: float) -> str:
         return self.money.format(f"{v:,.0f}")
@@ -288,6 +292,21 @@ SWEDEN = Market(
     fund="XACT-SVERIGE.ST", fund_name="XACT Sverige", fund_from="2013-01-01",   # Yahoo has no dividends before 2013
     cash_rate_floor=0.0,   # STIBOR was below zero in 2015-2021; Swedish savings accounts paid 0%, not less
     stocks=SE_STOCKS,
+    variants={
+        "": {"label": "Sempre investida"},
+        # a risk choice offered after the cross-market check, not a performance claim (README, Sweden)
+        "protect": {
+            "label": "Com proteção",
+            "rotation": {"score": "mom_12_1", "n": 10, "hold_n": 20, "regime": "index_sma200"},
+            "note": "Versão com proteção: a mesma rotação por momentum, mas a carteira vai toda para o caixa no mês "
+                    "seguinte sempre que o OMXS30 fecha um mês abaixo da média de 200 dias. É uma escolha de risco, "
+                    "não de desempenho: na Suécia rendeu menos (13% contra 19% ao ano em 2009–2026), com pior queda "
+                    "de 31% contra 44%. Em Oslo e Helsinque caiu cerca de 30% em 2008, contra 65% da versão sempre "
+                    "investida; em quedas rápidas, como a de março de 2020, quase não ajuda, porque só reage no "
+                    "fechamento do mês. Fica em média 70% investida e perde parte das altas. A lista de ações é a de "
+                    "hoje, o que favorece qualquer estratégia que escolhe dentro dela.",
+        },
+    },
     policy_name="STIBOR 3m", example="VOLV-B", headline_period="2020-now",
     universe_label="ações Large e Mid Cap da Nasdaq Stockholm de uma lista fixa do pacote (uma classe por empresa)",
     cash_label="rende a STIBOR de 3 meses, nunca abaixo de 0%; a conta ISK paga o imposto anual sobre o saldo",
@@ -332,12 +351,16 @@ def current() -> Market:
     return _current
 
 
-def use(key: str) -> Market:
+def use(key: str, variant: str = "") -> Market:
     """Switch every module to ``key`` ("br", "se", or a research-only market: "no", "dk", "fi")."""
     global _current
     if key not in MARKETS:
         raise ValueError(f"unknown market {key!r}; choose from {sorted(MARKETS)}")
-    _current = MARKETS[key]
+    base = MARKETS[key]
+    if variant and variant not in base.variants:
+        raise ValueError(f"unknown version {variant!r} of {key!r}; choose from {sorted(base.variants)}")
+    over = {k: v for k, v in base.variants.get(variant, {}).items() if k != "label"}
+    _current = replace(base, **over, variant=variant) if variant else base
     from . import universe as U
     U.IBOV, U.USDBRL = _current.index, _current.fx
     return _current
@@ -346,12 +369,12 @@ def use(key: str) -> Market:
 class using:
     """``with market.using("se"): ...`` runs a block on another market and switches back."""
 
-    def __init__(self, key: str):
-        self.key = key
+    def __init__(self, key: str, variant: str = ""):
+        self.key, self.variant = key, variant
 
     def __enter__(self) -> Market:
-        self.prev = current().key
-        return use(self.key)
+        self.prev = (current().key, current().variant)
+        return use(self.key, self.variant)
 
     def __exit__(self, *exc) -> None:
-        use(self.prev)
+        use(*self.prev)

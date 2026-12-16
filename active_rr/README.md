@@ -221,6 +221,18 @@ The ticks are kept in the browser (localStorage) and never leave it.
   the momentum score is negative, the stock lost liquidity, or the rate regime
   is at 0%. Otherwise keep, with a suggested stop 3 ATR under the last close
   (the reference book's own stop when it holds the stock).
+**Sweden has two versions**, switched at the top of the page next to the market:
+
+- *Sempre investida* (always invested) is the rule the cross-market check chose.
+- *Com proteção* (protected) is the same rotation, but the whole book goes to
+  cash for the next month whenever OMXS30 closes a month below its 200-day
+  average.
+
+Each version has its own data file (`data_se.json`, `data_se_protect.json`). The
+page remembers the last one picked, and the ticked holdings are shared by both.
+The protected version is a risk choice, not a better rule; see the table at the
+end of [Cross-market check](#cross-market-check-oslo-copenhagen-helsinki).
+
 - **Sweden, if you have it.** Keep while the stock ranks in the top 20; sell
   below that (the rule acts at the monthly review). If you don't have it, buy
   when it is in the top 10. The rule buys only at month-end reviews; buying
@@ -289,7 +301,7 @@ and they were fixed in `market.py` before the first Swedish run:
 | Stocks | 79 from `stock_etl.py` | 116 Large and Mid Cap shares, one class per company (`market.SE_STOCKS`); 7 more no longer download |
 | Regime index | Ibovespa `^BVSP` (total return) | OMXS30 `^OMX` (price only; Yahoo's history starts on 2008-11-20) |
 | Cash rate | CDI (FRED `IRSTCI01BRM156N`) | STIBOR 3 months (FRED `IR3TIB01SEM156N`); idle cash earns it but never less than 0%, as a retail account did in 2015-2021; the regime reads the rate itself |
-| Trading calendar | days the index printed | days most listed shares printed |
+| Trading calendar | days the index printed, plus trailing days whose index close Yahoo has not published yet (most shares printed) | days most listed shares printed |
 | Liquidity floor | R$ 2 million a day | 5 million SEK a day |
 | Trading costs | R$ 7 + 0.0325% per order, 0.10% slippage | Avanza courtage, the cheapest class for each order (0.25% min 1 kr, 0.15% min 39 kr, 0.069% min 69 kr, or 99 kr flat), 0.10% slippage |
 | Taxes | 15% on monthly net gains, 15% on cash income | ISK account: no tax on gains or income; a yearly tax on the average account value (0.375% to 1.086% a year, 30% of the government rate plus a margin), with 150,000 SEK tax-free in 2025 and 300,000 SEK from 2026 |
@@ -603,8 +615,27 @@ baskets of today's lists, which carry survivorship bias and no costs: 14.8%,
   regime tied the Brazilian rule (0.67). It was not the pick because Brazil
   2020-2026 was its worst stretch. Someone who cannot sit through a 50% fall
   should prefer a regime variant, as a risk choice, not a performance claim.
+  The daily page offers one for Sweden (below).
 - **Nothing here beats the survivor baskets.** Today's company lists flatter
   every candidate and every basket the same way.
+
+**The protected Swedish version** (added on request after the check; the same
+momentum rotation with the index regime; never part of any pick):
+
+| Momentum rotation | Always invested | Protected |
+|---|---|---|
+| Sweden 2009-2019 | 16.4% a year, worst fall -31% | 13.2%, -20% |
+| Sweden 2020-2026 | 23.5%, -44% (2022) | 13.4%, -31% |
+| Sweden 2009-2026 | 19.2%, -44% | 13.3%, -31%; about 70% invested on average |
+| Norway 2006-2026 | 13.2%, -65% (2008) | 10.3%, -31% |
+| Denmark 2014-2026 | 19.5%, -34% (March 2020) | 16.1%, -33% |
+| Finland 2006-2026 | 7.5%, -65% (2008-09) | 8.1%, -29% |
+
+- **It helps in slow bear markets.** It halved the 2008 falls.
+- **It does little in fast crashes.** In March 2020 the market fell before a
+  month-end check could react.
+- **It costs return in rising years**, such as 2020-2021 in Sweden. It can also
+  lose on whipsaws: -10% in 2025 against +4% for the always-invested version.
 
 ```bash
 python -m active_rr.data --market no             # likewise dk, fi: research-only markets, no page
