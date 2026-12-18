@@ -554,3 +554,126 @@ class StrategySearch3Test(unittest.TestCase):
         got = _excess(raw, cash)
         self.assertEqual(got.Close.round(10).tolist(), [10.0, 10.0, round(11.0 / 1.05, 10)])
         self.assertEqual(got.Volume.tolist(), [5, 5, 5])
+
+
+class StrategySearch4Test(unittest.TestCase):
+    def test_weighted_alpha_with_unit_weights_is_alpha_t(self):
+        from analysis.prob_engine import strategy_search as S
+        from analysis.prob_engine.strategy_search4 import weighted_alpha
+        rng = np.random.default_rng(3)
+        X = rng.normal(0.01, 0.05, (2, 40))
+        Y = 0.002 + 0.7 * X[:, None, :] + rng.normal(0, 0.02, (2, 3, 40))
+        a, se = weighted_alpha(np.ones((40, 1)), X, Y)
+        for g in range(2):
+            for k in range(3):
+                want_a, want_t, _ = S.alpha_t(Y[g, k], X[g])
+                self.assertAlmostEqual(a[g, k, 0], want_a, places=12)
+                self.assertAlmostEqual(a[g, k, 0] / se[g, k, 0], want_t, places=9)
+        # a period drawn twice counts twice
+        W = np.ones((40, 1))
+        W[5, 0], W[6, 0] = 2.0, 0.0
+        a2, _ = weighted_alpha(W, X, Y)
+        keep = [i for i in range(40) if i != 6] + [5]
+        want, _, _ = S.alpha_t(Y[0, 0, keep], X[0, keep])
+        self.assertAlmostEqual(a2[0, 0, 0], want, places=12)
+
+    def test_stationary_bootstrap_draws_n_periods_in_runs(self):
+        from analysis.prob_engine.strategy_search4 import stationary_weights
+        W = stationary_weights(50, 400, 6, np.random.default_rng(0))
+        self.assertTrue((W.sum(0) == 50).all())
+        self.assertAlmostEqual(float(W.mean()), 1.0)
+        self.assertGreater(float((W == 0).mean()), 0.2)  # periods left out, others repeated
+
+    def test_romano_wolf_rejects_only_the_strong_and_bh_is_monotone(self):
+        from analysis.prob_engine.strategy_search4 import benjamini_hochberg, romano_wolf
+        rng = np.random.default_rng(1)
+        tb = rng.normal(0, 1, (6, 20000))
+        t = np.array([5.0, 0.2, -1.0, 1.0, 2.0, 0.0])
+        p_adj, bar = romano_wolf(t, tb)
+        self.assertLess(p_adj[0], 0.01)
+        self.assertTrue((p_adj[1:] > 0.05).all())
+        marginal = (1 + (tb >= t[:, None]).sum(1)) / (1 + tb.shape[1])
+        self.assertTrue((p_adj >= marginal - 1e-12).all())
+        self.assertAlmostEqual(bar[0], np.quantile(tb.max(0), 0.95))
+        self.assertAlmostEqual(bar[4], np.quantile(tb[1:].max(0), 0.95))  # the bar where the stepdown stopped
+        self.assertEqual(bar[4], bar[1])
+        q = benjamini_hochberg(np.array([0.001, 0.04, 0.03, 0.5]))
+        self.assertTrue(np.allclose(q, [0.004, 0.04 * 4 / 3, 0.04 * 4 / 3, 0.5]))
+
+    def test_rolling_max_drawdown(self):
+        from analysis.prob_engine.strategy_search4 import rolling_max_drawdown
+        rng = np.random.default_rng(2)
+        c = 100 * np.exp(np.cumsum(rng.normal(0, 0.02, 60)))
+        got = rolling_max_drawdown(c, 20)
+        self.assertTrue(np.isnan(got[:19]).all())
+        for i in (19, 33, 59):
+            w = c[i - 19:i + 1]
+            self.assertAlmostEqual(got[i], float((w / np.maximum.accumulate(w) - 1).min()))
+
+    def test_new_signals_look_only_backwards(self):
+        from analysis.prob_engine.strategy_search4 import stock_signals
+        idx = pd.bdate_range("2010-01-01", periods=1400)
+        rng = np.random.default_rng(4)
+        c = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.01, 1400))), index=idx)
+        v = pd.Series(rng.integers(1000, 5000, 1400).astype(float), index=idx)
+        lidx = pd.Series(np.cumsum(rng.normal(0, 0.01, 1400)), index=idx)
+        cash = pd.Series(np.linspace(1.0, 1.3, 1400), index=idx)
+        divs = pd.DataFrame({"close": c, "adj_close": c, "dividend_yahoo": np.where(np.arange(1400) % 250 == 0, 1.0, 0.0)}, index=idx)
+        full = stock_signals(c, v, lidx, cash, divs)
+        cut = stock_signals(c.iloc[:1300], v.iloc[:1300], lidx.iloc[:1300], cash.iloc[:1300], divs.iloc[:1300])
+        cols = ["mom3", "mom9", "mom12", "mom_int", "fip_id", "clenow", "consist", "vol63", "beta_fp", "dbeta", "skew",
+                "maxdd", "corr", "strev5", "season5", "adv20", "vol_ratio", "dist200", "golden", "breakout", "cash_mom",
+                "divgrowth", "divyield"]
+        pd.testing.assert_frame_equal(full[cols].iloc[:1300].reset_index(drop=True), cut[cols])
+        i = 1350
+        self.assertAlmostEqual(full.mom_int.iat[i], c.iat[i - 147] / c.iat[i - 252] - 1)
+        want = np.mean([c.iat[i - 252 * k + 21] / c.iat[i - 252 * k + 1] - 1 for k in range(1, 6)])
+        self.assertAlmostEqual(full.season5.iat[i], want)
+        self.assertAlmostEqual(full.cash_mom.iat[i], cash.iat[i - 21] / cash.iat[i - 252] - 1)
+        r21 = c / c.shift(21) - 1
+        self.assertEqual(full.consist.iat[i], sum(float(r21.iat[i - 21 * k] > 0) for k in range(1, 12)))
+
+    def test_partial_weights_earn_cash_and_pay_turnover(self):
+        from analysis.prob_engine.strategy_search4 import run_rule
+        p = pd.DataFrame({"period": [0, 0, 0, 1, 1, 1], "ticker": list("abcabc"),
+                          "date": pd.to_datetime(["2020-01-01"] * 3 + ["2020-02-01"] * 3),
+                          "ret": [0.10, 0.20, 0.30, -0.10, 0.0, 0.10]})
+        groups = sorted(p.groupby("period").indices.items())
+        rmaps = {k: dict(zip(p.ticker.to_numpy()[r], p.ret.to_numpy()[r])) for k, r in groups}
+        picks = {0: {"a": 0.25, "b": 0.25}, 1: {"b": 0.5, "c": 0.5}}
+        cash = pd.Series([0.01, 0.02])
+        d, held = run_rule(p, groups, lambda k, rows, prev: picks[k], cash, 0.003, rmaps)
+        self.assertAlmostEqual(d.gross.iat[0], 0.25 * 0.10 + 0.25 * 0.20 + 0.5 * 0.01)
+        self.assertAlmostEqual(d.turnover.iat[0], 0.5)
+        self.assertAlmostEqual(d.net.iat[1], 0.5 * 0.0 + 0.5 * 0.10 - (0.25 + 0.25 + 0.5) * 0.003)
+        self.assertEqual(held[1], picks[1])
+
+    def test_ridge_sees_only_periods_already_over(self):
+        from analysis.prob_engine import strategy_search4 as S4
+        rng = np.random.default_rng(5)
+        rows = []
+        for k in range(60):
+            for s in range(12):
+                f = rng.normal(size=len(S4.ML_FEATURES))
+                rows.append({"period": k, "ticker": f"s{s}", "ret": 0.1 * f[0] + rng.normal(0, 0.05),
+                             **dict(zip(S4.ML_FEATURES, f))})
+        p = pd.DataFrame(rows)
+        got = S4.ridge_scores(p)
+        self.assertTrue(np.isnan(got[p.period < 37]).all())  # 36 finished periods are needed: 0..35 by period 37
+        self.assertTrue(np.isfinite(got[p.period >= 37]).all())
+        q = p.copy()
+        q.loc[q.period >= 49, "ret"] = rng.normal(0, 1, int((q.period >= 49).sum()))
+        self.assertTrue(np.allclose(S4.ridge_scores(q)[p.period <= 50], got[p.period <= 50], equal_nan=True))
+        # it learns the feature that carries the return
+        corr = np.corrcoef(got[p.period >= 37], p.mom[p.period >= 37])[0, 1]
+        self.assertGreater(corr, 0.8)
+
+    def test_overfitting_probability(self):
+        from analysis.prob_engine.strategy_search4 import pbo
+        rng = np.random.default_rng(6)
+        x = rng.normal(0.01, 0.05, 320)
+        noise = [{"x": x, "y": 0.8 * x + rng.normal(0, 0.03, (20, 320))} for _ in range(3)]
+        self.assertTrue(0.25 < pbo(noise)["pbo"] < 0.75)
+        y = 0.8 * x + rng.normal(0, 0.03, (20, 320))
+        y[0] += 0.02  # one rule beats the others in every block
+        self.assertLess(pbo([{"x": x, "y": y}])["pbo"], 0.05)
