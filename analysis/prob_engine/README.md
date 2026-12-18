@@ -53,6 +53,8 @@ python -m pytest tests/test_prob_engine.py
   recomendações), Ativos (um ativo e a tabela de todos), O que funciona (veredictos e o placar de
   cada ideia na B3 e na Suécia), Testes (os 11 testes por tema) e Método. `tabs.js` cuida das
   abas, dos links `#id` e da impressão; `decide.js` desenha a camada de decisão e o placar.
+- `dashboard/harness/`: verifica a página fora do artefato (`build_page.py` + `check.js`, com
+  Playwright). Como rodar tudo localmente e publicar: `HANDOFF.md`.
 
 ## Recomendação e plano no painel
 

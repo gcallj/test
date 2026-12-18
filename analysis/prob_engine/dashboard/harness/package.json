@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Local check of the prob_engine dashboard: build_page.py + check.js",
+  "dependencies": {
+    "d3": "^7.9.2",
+    "playwright": "^1.49.0"
+  }
+}
