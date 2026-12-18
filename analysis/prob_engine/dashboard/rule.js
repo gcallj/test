@@ -1,4 +1,4 @@
-// Test 4: the inverted stage rule, read on 2011-2018 and judged on 2019-2026.
+// Tests 4 and 5: stage rules and 3-12 month momentum, read on 2011-2018 and judged on 2019-2026.
 (function () {
   const PA = window.PA;
   const TEST = '2019–2026';
@@ -11,13 +11,19 @@
     atrasado_10: ['“Atrasado”', 'corte em 10%'],
     atrasado_20: ['“Atrasado”', 'corte em 20%'],
     atrasado_25: ['“Atrasado”', 'corte em 25%'],
+    top_3m: ['Maior momento', '3 meses'],
+    top_6m: ['Maior momento', '6 meses'],
+    top_12m: ['Maior momento', '12 meses'],
+    bot_12m: ['Menor momento', '12 meses'],
+    abs_12m: ['Momento 12 meses', 'acima de zero'],
   };
   const lines = (r) => SHORT[r.strategy] || [r.label, ''];
   const yr = (v) => PA.spct(v) + ' ao ano';
   const share = (v) => PA.int(v) + '%';
   const count = (v) => (Number.isInteger(Number(v)) ? PA.int(v) : PA.num(v, 1));
   const summary = (metric) => PA.find(PA.rows('rule_summary'), { metric });
-  const mark = (r, field, text) => PA.v(text, 'rule_test', field, { period: r.period, strategy: r.strategy });
+  const markIn = (id) => (r, field, text) => PA.v(text, id, field, { period: r.period, strategy: r.strategy });
+  const mark = markIn('rule_test');
 
   dash.draw('rule-caption', (el) => {
     const hold = summary('hold_sessions');
@@ -32,11 +38,11 @@
     );
   });
 
-  dash.draw('rule-chart', {
+  const chartFor = (id, aria) => ({
     mount: () => ({}),
     update: (el) => {
-      const rows = PA.rows('rule_test');
-      if (!rows || !rows.length) { el.replaceChildren(PA.node('p', 'pa-small', PA.status('rule_test') === 'error' ? 'Falha ao carregar.' : '—')); return; }
+      const rows = PA.rows(id);
+      if (!rows || !rows.length) { el.replaceChildren(PA.node('p', 'pa-small', PA.status(id) === 'error' ? 'Falha ao carregar.' : '—')); return; }
       el.replaceChildren();
       const tip = PA.tip(el);
       const order = [...new Set(rows.map((r) => r.strategy))];
@@ -59,7 +65,7 @@
       const ext = d3.extent(rows.flatMap((r) => [Number(r.vs_min), Number(r.vs_max), 0]));
       const x = d3.scaleLinear().domain(ext).nice().range([m.l, width - m.r]);
       const svg = d3.create('svg').attr('viewBox', `0 0 ${width} ${h}`).attr('height', h).attr('role', 'img')
-        .attr('aria-label', 'Retorno anual acima da carteira com todas as ações, por regra, em 2011–2018 e 2019–2026');
+        .attr('aria-label', aria);
       svg.append('g').attr('transform', `translate(0,${h - m.b})`)
         .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor((width - labelW) / 80))).tickFormat((v) => (v > 0 ? '+' : '') + v + '%'));
       svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.t).attr('y2', h - m.b).style('stroke', 'var(--cds-chart-reference)');
@@ -95,15 +101,18 @@
       el.append(svg.node());
     },
   });
+  dash.draw('rule-chart', chartFor('rule_test', 'Retorno anual acima da carteira com todas as ações, por regra de estágio, em 2011–2018 e 2019–2026'));
+  dash.draw('mom-chart', chartFor('mom_test', 'Retorno anual acima da carteira com todas as ações, por regra de momento, em 2011–2018 e 2019–2026'));
 
-  dash.draw('rule-table', (el) => {
-    const rows = PA.rows('rule_test');
+  const tableFor = (id) => (el) => {
+    const rows = PA.rows(id);
+    const mk = markIn(id);
     if (!rows || !rows.length) { el.replaceChildren(); return; }
     const order = [...new Set(rows.map((r) => r.strategy))];
     const cell = (r) => {
       if (!r) return PA.node('td', 'pa-num', '—');
-      return PA.node('td', 'pa-num', mark(r, 'vs_med', PA.spct(r.vs_med)), ' (',
-        mark(r, 'vs_min', PA.spct(r.vs_min)), ' a ', mark(r, 'vs_max', PA.spct(r.vs_max)), ')');
+      return PA.node('td', 'pa-num', mk(r, 'vs_med', PA.spct(r.vs_med)), ' (',
+        mk(r, 'vs_min', PA.spct(r.vs_min)), ' a ', mk(r, 'vs_max', PA.spct(r.vs_max)), ')');
     };
     el.replaceChildren(...order.map((s) => {
       const tr = rows.find((r) => r.strategy === s && r.period === TRAIN);
@@ -111,10 +120,12 @@
       return PA.node('tr', null,
         PA.node('td', 'pa-wrap', (te || tr).label),
         cell(tr), cell(te),
-        PA.node('td', 'pa-num', te ? mark(te, 'pos_share', share(te.pos_share)) : '—'),
-        PA.node('td', 'pa-num', te ? mark(te, 'n_med', count(te.n_med)) : '—'));
+        PA.node('td', 'pa-num', te ? mk(te, 'pos_share', share(te.pos_share)) : '—'),
+        PA.node('td', 'pa-num', te ? mk(te, 'n_med', count(te.n_med)) : '—'));
     }));
-  });
+  };
+  dash.draw('rule-table', tableFor('rule_test'));
+  dash.draw('mom-table', tableFor('mom_test'));
 
   dash.draw('rule-note', (el) => {
     const split = PA.rows('rule_split');
@@ -143,6 +154,31 @@
         PA.v(PA.int(an.value), 'rule_summary', 'value', { metric: 'adaptive_periods' }),
         ' trocas, então chega ao mesmo resultado. A regra de COMPRA do GA ganhou da carteira com todas as ações em ',
         mark(ga, 'pos_share', share(ga.pos_share)), ' das datas desde 2019, com mediana de ', mark(ga, 'vs_med', yr(ga.vs_med)), '.')
+    );
+  });
+
+  dash.draw('mom-note', (el) => {
+    const rows = PA.rows('mom_summary');
+    const g = (metric) => PA.find(rows, { metric });
+    const need = ['top_12m_full', 'bot_12m_full', 'spread_12m_full', 'top_3m_full', 'years_positive', 'years_total', 'worst_year', 'worst_year_excess'];
+    if (!rows || need.some((k) => !g(k))) { el.textContent = '—'; return; }
+    const v = (k, f, txt) => PA.v(txt, 'mom_summary', f, { metric: k });
+    const top = g('top_12m_full');
+    const bot = g('bot_12m_full');
+    const sp = g('spread_12m_full');
+    const m3 = g('top_3m_full');
+    const stronger = Math.abs(Number(bot.t)) > Math.abs(Number(top.t))
+      ? 'A evidência é mais forte para evitar as ações de menor momento do que para escolher as de maior.'
+      : 'A evidência é mais forte para escolher as ações de maior momento do que para evitar as de menor.';
+    el.replaceChildren(
+      PA.p('No período inteiro, na mediana das datas de troca, o terço com maior momento de 12 meses rendeu ',
+        v('top_12m_full', 'value', yr(top.value)), ' acima da carteira com todas as ações (t = ', v('top_12m_full', 't', PA.num(top.t)),
+        '), e o terço com menor momento, ', v('bot_12m_full', 'value', yr(bot.value)), ' (t = ', v('bot_12m_full', 't', PA.num(bot.t)),
+        '). A diferença entre os dois foi de ', v('spread_12m_full', 'value', yr(sp.value)), ' (t = ', v('spread_12m_full', 't', PA.num(sp.t)),
+        '). O momento de 3 meses não funcionou: ', v('top_3m_full', 'value', yr(m3.value)), '.'),
+      PA.p('O terço de maior momento ganhou da carteira com todas as ações em ', v('years_positive', 'value', PA.int(g('years_positive').value)),
+        ' de ', v('years_total', 'value', PA.int(g('years_total').value)), ' anos. No pior, ', v('worst_year', 'value', String(g('worst_year').value)),
+        ', rendeu ', v('worst_year_excess', 'value', PA.spct(g('worst_year_excess').value)), ' em relação a ela. ', stronger)
     );
   });
 })();

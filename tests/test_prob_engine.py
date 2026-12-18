@@ -204,3 +204,30 @@ class StageRuleTest(unittest.TestCase):
         np.testing.assert_allclose(only.gross.to_numpy(), uni.gross.to_numpy())
         # first period buys everything: one-way cost on a full turnover
         self.assertAlmostEqual(float(uni.net.iloc[0]), 0.02 - R.COST_ONE_WAY)
+
+
+class MomentumTest(unittest.TestCase):
+    def test_momentum_skips_last_month_and_ignores_future(self):
+        from types import SimpleNamespace
+        from analysis.prob_engine import momentum_test as M
+        rng = np.random.default_rng(1)
+        close = 50 * np.exp(np.cumsum(rng.normal(0, 0.02, 400)))
+        px = _ohlcv(close)
+        m = M.momentum_frame({"X.SA": SimpleNamespace(cls="equity", px=px)})
+        i = 300
+        self.assertAlmostEqual(m.mom_12m[i], close[i - M.SKIP] / close[i - 252] - 1, places=10)
+        self.assertAlmostEqual(m.mom_3m[i], close[i - M.SKIP] / close[i - 63] - 1, places=10)
+        # changing the last month, or anything after the signal day, leaves it alone
+        later = close.copy()
+        later[i - M.SKIP + 1:] *= 3.0
+        m2 = M.momentum_frame({"X.SA": SimpleNamespace(cls="equity", px=_ohlcv(later))})
+        self.assertAlmostEqual(m2.mom_12m[i], m.mom_12m[i], places=10)
+
+    def test_top_third_by_period(self):
+        from analysis.prob_engine import momentum_test as M
+        p = pd.DataFrame({"period": [0] * 6 + [1] * 6, "mom_3m": 0.0, "mom_6m": 0.0,
+                          "mom_12m": [1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 2, -1]})
+        m = M.masks(p)
+        self.assertEqual(p[m["top_12m"]].mom_12m.tolist(), [5, 6, 6, 5])
+        self.assertEqual(p[m["bot_12m"]].mom_12m.tolist(), [1, 2, 2, -1])
+        self.assertEqual(int(m["abs_12m"].sum()), 11)

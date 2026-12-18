@@ -30,6 +30,8 @@ python -m pytest tests/test_prob_engine.py
 - `stage_rule_test.py`: regras de estágio em carteira (peso igual, troca a cada 20 pregões,
   custo incluído), lidas em 2011–2018 e testadas em 2019–2026, em todas as 20 datas de troca
   possíveis, mais um walk-forward que reescolhe o estágio só com retornos já realizados.
+- `momentum_test.py`: terço de maior (e de menor) momento de 3, 6 e 12 meses, sem o último mês,
+  com a mesma régua.
 - `signal_history.py` e `signal_audit.py`: sinais do GA gravados no git e o que aconteceu depois.
 - `report.py`: gera os JSON `{rows, meta}` que o painel lê.
 - `dashboard/`: a página do painel (HTML + scripts).
@@ -47,3 +49,6 @@ python -m pytest tests/test_prob_engine.py
   a carteira de todas as ações, mediana das 20 datas de troca) e não se repetiu em 2019–2026
   (+2,8%, positivo em 60% das datas). Evitar “ideal” não muda nada. A regra de COMPRA do GA
   ficou abaixo dessa carteira em todas as 20 datas desde 2019 (mediana −7,2% ao ano).
+- Momento de 12 meses (sem o último mês): o terço de maior momento rendeu +4,0% ao ano acima da
+  carteira de todas as ações (t = 1,7), e o de menor, −6,0% (t = −2,3), nos dois períodos e nas
+  20 datas. Ganhou em 11 de 16 anos; em 2016 rendeu −19%. O de 3 meses não funcionou (−2,0%).

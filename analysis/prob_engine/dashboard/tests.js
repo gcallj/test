@@ -170,7 +170,7 @@
       PA.v(PA.num(m.value, 3), 'validation_summary', 'value', { metric: 'ic_ticker_mean' }), ' (t = ',
       PA.v(PA.num(t.value), 'validation_summary', 'value', { metric: 'ic_ticker_t' }), ', em ',
       PA.v(PA.int(months.value), 'validation_summary', 'value', { metric: 'months' }),
-      ' meses). Em termos práticos, zero: este painel serve para dimensionar risco e alvo, não para escolher vencedores.'
+      ' meses). Em termos práticos, zero: essas probabilidades servem para dimensionar risco e alvo, não para escolher vencedores. Para escolher, o que mostrou algum resultado foi o momento de 12 meses (gráfico 5).'
     );
   });
 

@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from analysis.prob_engine import signal_audit, stage_rule_test, stage_test, walkforward as wf
+from analysis.prob_engine import momentum_test, signal_audit, stage_rule_test, stage_test, walkforward as wf
 from analysis.prob_engine.engine import (
     ESTIMATORS,
     YS,
@@ -390,6 +390,23 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
         {"metric": "cost_round_trip_pct", "value": _pct(2 * stage_rule_test.COST_ONE_WAY, 2)},
     ]
 
+    # ---------------------------------------------------------- 3-12 month momentum
+    mgrid, mextra = momentum_test.study(assets, market["b3"])
+    mom_rows = []
+    for _, r in momentum_test.table(mgrid[mgrid.period != momentum_test.FULL[0]]).iterrows():
+        mom_rows.append({"period": r.period, "strategy": r.strategy, "label": r.label,
+                         "vs_med": _pct(r.vs_med, 1), "vs_min": _pct(r.vs_min, 1), "vs_max": _pct(r.vs_max, 1),
+                         "pos_share": _pct(r.pos_share, 0), "t_med": _num(r.t_med, 2),
+                         "n_med": _num(r.n_med, 1), "empty_share": _pct(r.empty_share, 0),
+                         "turnover": _pct(r.turnover, 0), "beta": _num(r.beta, 2),
+                         "max_dd": _pct(r.max_dd, 1), "grids": int(r.grids)})
+    mom_summary = []
+    for r in momentum_test.summary(mgrid, mextra):
+        is_year = r["metric"] in ("years_positive", "years_total", "worst_year")
+        mom_summary.append({"metric": r["metric"],
+                            "value": int(r["value"]) if is_year else _pct(r["value"], 1),
+                            "t": None if r["t"] is None else _num(r["t"], 2)})
+
     # ---------------------------------------------------------- GA audit
     ga_groups, ga_trades = [], []
     if signals_path and signals_path.exists():
@@ -426,6 +443,7 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
     code = Path(__file__).read_text()
     engine_code = (Path(__file__).parent / "engine.py").read_text()
     rule_code = (Path(__file__).parent / "stage_rule_test.py").read_text()
+    mom_code = (Path(__file__).parent / "momentum_test.py").read_text()
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     common = [
         {"label": "report.py", "value": code, "type": "code", "lang": "python"},
@@ -447,6 +465,8 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
         "rule_test": (rule_rows, [{"label": "stage_rule_test.py", "value": rule_code, "type": "code", "lang": "python"}]),
         "rule_split": (split_rows, []),
         "rule_summary": (rule_summary, []),
+        "mom_test": (mom_rows, [{"label": "momentum_test.py", "value": mom_code, "type": "code", "lang": "python"}]),
+        "mom_summary": (mom_summary, []),
         "ga_groups": (ga_groups, []),
         "ga_trades": (ga_trades, []),
         "skipped": (skipped_rows, []),

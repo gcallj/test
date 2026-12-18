@@ -236,32 +236,39 @@ SHOWN = ("ga_comprar", "so_atrasado", "sem_ideal", "sem_s4",
 THRESHOLD_LABELS = {f"atrasado_{c}": f"“Atrasado” com corte em {c}% acima da MM50" for c in (10, 20, 25)}
 
 
-def offset_study(assets: dict, ibov: pd.Series, cls: str = "equity") -> tuple[pd.DataFrame, pd.DataFrame]:
+def offset_study(assets: dict, ibov: pd.Series, cls: str = "equity", masks_fn=threshold_masks,
+                 prep_fn=None, adaptive: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Run every fixed rule on all HOLD possible rebalance grids. One grid can
     be lucky; the spread across grids shows how much of a result is the day
-    the portfolio happens to turn. Returns the per-grid rows and, from grid 0,
-    what the walk-forward rule picked."""
+    the portfolio happens to turn. `prep_fn(p)` can add columns or narrow the
+    universe before `masks_fn(p)` builds the extra rules. Returns the per-grid
+    rows and, from grid 0, what the walk-forward rule picked."""
     rows, picks = [], None
     for off in range(HOLD):
         dates = rebalance_dates(ibov, offset=off)
         p = panel(assets, cls, ibov, dates)
-        long, pk = portfolios(p, threshold_masks(p), adaptive=(off == 0))
+        if prep_fn is not None:
+            p = prep_fn(p)
+        long, pk = portfolios(p, masks_fn(p), adaptive=adaptive and off == 0)
         if off == 0:
             picks = pk
         for lab, s, e in PERIODS:
             for _, r in summarize(long, s, e).iterrows():
                 rows.append({"offset": off, "period": lab, "strategy": r.strategy,
                              "vs": r.vs_universo, "t": r.vs_universo_t, "n_med": r.n_med,
-                             "empty_share": r.empty_share, "turnover": r.turnover})
+                             "empty_share": r.empty_share, "turnover": r.turnover,
+                             "alpha": r.alpha_ibov, "beta": r.beta_ibov, "max_dd": r.max_dd})
     return pd.DataFrame(rows), picks
 
 
-def offset_table(df: pd.DataFrame) -> pd.DataFrame:
-    g = df[df.strategy.isin(SHOWN)].groupby(["period", "strategy"], sort=False)
+def offset_table(df: pd.DataFrame, shown=SHOWN, labels: dict | None = None) -> pd.DataFrame:
+    labels = {**STRATEGIES, **THRESHOLD_LABELS, **(labels or {})}
+    g = df[df.strategy.isin(shown)].groupby(["period", "strategy"], sort=False)
     out = g.agg(vs_med=("vs", "median"), vs_min=("vs", "min"), vs_max=("vs", "max"),
                 pos_share=("vs", lambda x: float((x > 0).mean())), t_med=("t", "median"),
                 n_med=("n_med", "median"), empty_share=("empty_share", "median"),
-                turnover=("turnover", "median"), grids=("vs", "size")).reset_index()
-    out["label"] = out.strategy.map(lambda s: STRATEGIES.get(s) or THRESHOLD_LABELS.get(s, s))
-    out["order"] = out.strategy.map({s: k for k, s in enumerate(SHOWN)})
+                turnover=("turnover", "median"), beta=("beta", "median"),
+                max_dd=("max_dd", "median"), grids=("vs", "size")).reset_index()
+    out["label"] = out.strategy.map(lambda s: labels.get(s, s))
+    out["order"] = out.strategy.map({s: k for k, s in enumerate(shown)})
     return out.sort_values(["order", "period"]).drop(columns="order").reset_index(drop=True)
