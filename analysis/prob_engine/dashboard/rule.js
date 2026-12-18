@@ -1,4 +1,4 @@
-// Tests 4, 5 and 7 (stage rules and 3-12 month momentum, read on 2011-2018 and judged on 2019-2026), and today's momentum ranking.
+// Tests 4, 5, 7 and 10 (stage rules and 3-12 month momentum, read on 2011-2018 and judged on 2019-2026), and today's momentum ranking.
 (function () {
   const PA = window.PA;
   const TEST = '2019–2026';
@@ -106,6 +106,7 @@
   });
   dash.draw('rule-chart', chartFor('rule_test', 'Retorno anual acima da carteira com todas as ações, por regra de estágio, em 2011–2018 e 2019–2026'));
   dash.draw('mom-chart', chartFor('mom_test', 'Retorno anual acima da carteira com todas as ações, por regra de momento, em 2011–2018 e 2019–2026'));
+  dash.draw('se-chart', chartFor('se_test', 'Bolsa sueca: retorno anual acima da carteira com todas as ações, por regra de momento, em 2011–2018 e 2019–2026'));
   dash.draw('gaf-chart', chartFor('ga_filter', 'Retorno anual acima da carteira com todas as ações: compras do GA com e sem o terço de menor momento, em 2011–2018 e 2019–2026'));
 
   const tableFor = (id) => (el) => {
@@ -130,6 +131,7 @@
   };
   dash.draw('rule-table', tableFor('rule_test'));
   dash.draw('mom-table', tableFor('mom_test'));
+  dash.draw('se-table', tableFor('se_test'));
 
   dash.draw('rule-note', (el) => {
     const split = PA.rows('rule_split');

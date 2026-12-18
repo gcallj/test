@@ -166,7 +166,7 @@ dash.calc('mercado', {
 dash.calc('ranking', {
   inputs: ['snapshot', 'tickers', 'dist', 'mom_now', 'reco', 'plan'],
   title: 'Ranking no movimento e prazo escolhidos',
-  description: 'Uma linha por ativo com a recomendação de hoje, as chances do movimento e prazo selecionados, o estágio, o percentil de momento de 12 meses entre as ações, o stop sugerido para o prazo (1 desvio-padrão do retorno do prazo), a volatilidade e o resultado do teste fora da amostra.',
+  description: 'Uma linha por ativo com a recomendação de hoje, as chances do movimento e prazo selecionados, o estágio, o percentil de momento de 12 meses entre as ações, o stop de proteção opcional para o prazo (1,5 desvio-padrão do retorno do prazo), a volatilidade e o resultado do teste fora da amostra.',
   fn: (snapshot, tickers, dist, mom_now, reco, plan) => {
     const p = dash.params() || {};
     const y = Number(p.y ?? 5) || 5;

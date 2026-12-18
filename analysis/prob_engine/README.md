@@ -12,7 +12,8 @@ python -m analysis.prob_engine.report --out output/prob_engine_report
 
 Sem `--walkforward`, o teste fora da amostra roda do zero (mensal, 2016 em diante, alguns minutos)
 e grava `wf.pkl` na pasta de saída; passe esse arquivo nas execuções seguintes. Os preços vêm do
-Yahoo Finance (`yfinance`) e ficam em cache em `output/prob_engine_cache/`.
+Yahoo Finance (`yfinance`) e ficam em cache em `output/prob_engine_cache/` (ações suecas em
+`output/prob_engine_cache_se/`). `--refresh-prices` baixa de novo os dois mercados.
 
 ```bash
 python -m pytest tests/test_prob_engine.py
@@ -32,12 +33,17 @@ python -m pytest tests/test_prob_engine.py
   possíveis, mais um walk-forward que reescolhe o estágio só com retornos já realizados.
 - `momentum_test.py`: terço de maior (e de menor) momento de 3, 6 e 12 meses, sem o último mês,
   com a mesma régua.
+- `stop_test.py`: a carteira de momento com stop por volatilidade (0,5, 1 e 1,5 desvio, e 1 desvio
+  com alvo de 2x), checado na mínima de cada pregão, com saída no stop ou na abertura abaixo dele.
+- `sweden.py`: 110 ações de grande e média capitalização de Estocolmo e o índice OMXS30, para
+  repetir os testes de momento e de stop em outro mercado.
 - `ga_filter_test.py`: regra de COMPRA do GA com e sem o terço de menor momento de 12 meses, no
   histórico (régua acima) e nos sinais reais de mar–abr/2026.
 - `signal_history.py` e `signal_audit.py`: sinais do GA gravados no git e o que aconteceu depois.
 - `report.py`: gera os JSON `{rows, meta}` que o painel lê, incluindo `plan` (stop e alvo por
-  volatilidade), `ladder` (chance de tocar cada nível), `prices` (último ano com médias) e
-  `mom_years` (momento ano a ano).
+  volatilidade), `ladder` (chance de tocar cada nível), `prices` (último ano com médias),
+  `mom_years` (momento ano a ano), `stop_test` e `stop_pos` (teste de stop) e `se_test`,
+  `se_years` e `se_skipped` (bolsa sueca).
 - `dashboard/`: a página do painel (HTML + scripts). `decide.js` desenha a camada de decisão:
   mercado, mapa momento × risco, recomendação, plano de operação e gráficos de preço e de níveis.
 
@@ -47,12 +53,14 @@ python -m pytest tests/test_prob_engine.py
   pregão (mesmo código do `ga_run.py`): superior = COMPRAR, meio = NEUTRO, inferior = EVITAR.
   FIIs, cripto e o índice ficam SEM SINAL: em FIIs o momento não funcionou (terço superior
   −2,2% ao ano, inferior −1,2%, diferença t = −0,35) e em cripto não há ativos para terços.
-- Stop = k × volatilidade diária prevista × √prazo, k ∈ {0,5; 1; 1,5} (1 é o sugerido), alvo =
-  2 × o stop, posição = 1% ÷ stop. A chance de cada saída (alvo primeiro, stop primeiro ou
-  nenhum até o fim do prazo; mesmo pregão conta como stop) vem de todos os dias do histórico do
-  ativo reescalados pela volatilidade de hoje. O retorno médio histórico (`ev`) fica no JSON mas
-  não aparece no painel: nenhum teste mostrou que ele prevê o resultado. O teste de momento não
-  usou stop; testar os dois juntos está na lista de próximos testes.
+- Plano: entrada no fechamento, saída no fim do prazo (a regra testada), posição = 1% ÷ oscilação
+  típica (1 desvio = volatilidade diária prevista × √prazo). Como o teste de stop custou retorno,
+  o painel não sugere stop fixo: mostra um stop de proteção opcional de 1,5 desvio
+  (`PLAN_DEFAULT` em `report.py`), a chance de ele ser tocado no prazo (`p_stop_any`) e quanto
+  cada largura custou na carteira de momento. O JSON `plan` mantém k ∈ {0,5; 1; 1,5} com alvo de
+  2 × o stop e a chance de cada saída, de todos os dias do histórico reescalados pela
+  volatilidade de hoje. O retorno médio histórico (`ev`) fica no JSON mas não aparece no painel:
+  nenhum teste mostrou que ele prevê o resultado.
 
 ## O que os testes mostraram
 
@@ -70,6 +78,17 @@ python -m pytest tests/test_prob_engine.py
 - Momento de 12 meses (sem o último mês): o terço de maior momento rendeu +4,0% ao ano acima da
   carteira de todas as ações (t = 1,7), e o de menor, −6,0% (t = −2,3), nos dois períodos e nas
   20 datas. Ganhou em 11 de 16 anos; em 2016 rendeu −19%. O de 3 meses não funcionou (−2,0%).
+- Stop na carteira de momento (2011–2026, mediana das 20 datas, contra a mesma carteira sem
+  stop): na B3, −9,6% ao ano com 0,5 desvio, −3,9% com 1 desvio (pior nas 20 datas) e −1,8% com
+  1,5 desvio; 1 desvio com alvo de 2x, −4,4%. Na Suécia, −11,9%, −6,2%, −3,4% e −7,2%. Quanto
+  mais curto, pior. O stop de 1 desvio cortou a queda máxima na B3 (−40,9% → −28,5%, quase toda
+  do crash de out/2026), mas não na Suécia (−36,3% → −37,0%), e em 2011–2018 a piorou. 56% das
+  posições stopadas na B3 (60% na Suécia) terminariam o prazo acima do preço de saída.
+- Bolsa sueca (106 ações, 83 com preços desde 2011): o momento de 12 meses não se repetiu.
+  Terço superior 0,0% ao ano acima da média (t = −0,03), diferença entre terços +1,9% (t = 0,61),
+  acima da média em 10 de 16 anos; +1,5% em 2011–2018 e −1,5% em 2019–2026. A regra de COMPRA do
+  GA também ficou abaixo da média (−4,4% ao ano em 2019–2026). Por isso a recomendação de
+  momento é tratada como sinal moderado.
 - Filtro de momento nas compras do GA: +1,2% ao ano sobre a regra original (t = 1,7), mas tira só
   7,6% das compras e a regra filtrada segue −6,7% ao ano abaixo da carteira de todas as ações em
   2019–2026. Nos sinais reais, 24 de 90 compras estavam no terço de menor momento: acerto 25% e

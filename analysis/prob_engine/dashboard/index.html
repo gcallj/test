@@ -125,7 +125,7 @@
 <header id="topo">
   <h1 class="pa-title">Probabilidades e recomendações — B3, FIIs e cripto</h1>
   <p class="pa-lede" data-draw="page-lede" data-source="mercado">—</p>
-  <p class="pa-small">Recomendação, stop e chances vêm só do que passou nos testes fora da amostra (2011–2026): o momento de 12 meses para escolher ações e a volatilidade atual para medir o risco. Não é recomendação de investimento.</p>
+  <p class="pa-small">Recomendação, chances e tamanho de posição vêm só do que passou nos testes fora da amostra (2011–2026): o momento de 12 meses para escolher ações na B3 e a volatilidade atual para medir o risco. Stops fixos e a bolsa sueca foram testados e não confirmaram (testes 9 e 10). Não é recomendação de investimento.</p>
 </header>
 
 <section class="pa-section" id="mercado">
@@ -182,9 +182,9 @@
   <div class="pa-section" id="plano">
     <h3 class="pa-h3" data-draw="plan-title">Plano de operação</h3>
     <div class="pa-kpis" data-draw="plan-cards" data-source="plan tickers"></div>
-    <h3 class="pa-h3">Como terminaram operações iguais no passado deste ativo</h3>
-    <div class="pa-chart pa-chart-sm" data-draw="plan-bars" data-source="plan"></div>
-    <p class="pa-small">Stop = 1 desvio-padrão do retorno do prazo, pela volatilidade de hoje; alvo = 2 × o stop. Contado em todos os dias de histórico do ativo; se stop e alvo são tocados no mesmo pregão, conta como stop. Custos de 0,55% por operação. O teste de momento não usou stop: aqui ele serve para limitar a perda e dimensionar a posição, não para prever o resultado.</p>
+    <h3 class="pa-h3">Se for usar stop: quanto cada largura custou</h3>
+    <div class="pa-chart pa-chart-sm" data-draw="plan-bars" data-source="plan stop_test"></div>
+    <p class="pa-small">Barras: chance de este ativo tocar o stop em algum momento do prazo, pela volatilidade de hoje. À direita: quanto o mesmo stop mudou o retorno anual da carteira de momento, contra segurar até o fim do prazo (teste 9). Desvio = volatilidade diária prevista × √prazo. Posição = 1% ÷ oscilação típica.</p>
   </div>
 
   <div id="preco">
@@ -196,7 +196,7 @@
   <div class="pa-twocol">
     <div id="escada">
       <h3 class="pa-h3">Chance de tocar cada nível dentro do prazo</h3>
-      <p class="pa-small">Quanto maior o movimento, menor a chance. Os pontos marcam o stop e o alvo sugeridos.</p>
+      <p class="pa-small">Quanto maior o movimento, menor a chance. O ponto marca o stop de proteção opcional.</p>
       <div class="pa-chart" data-draw="ladder-chart" data-source="ladder plan"></div>
     </div>
     <div id="faixa">
@@ -220,7 +220,7 @@
     <div class="pa-why" data-draw="why">—</div>
   </details>
   <details class="pa-more" id="operacao">
-    <summary>Alvos e stops em percentuais redondos</summary>
+    <summary>Alvos e stops em percentuais redondos (simulação no ativo)</summary>
     <p class="pa-small">Compra no fechamento de hoje; sai no alvo, no stop ou no fim do prazo. Mesmo pregão conta como stop. Retorno já desconta 0,55% de custos (sem IR). “Precisa bater o alvo em” é a chance mínima para empatar.</p>
     <div class="pa-table-wrap" data-draw="setups">—</div>
   </details>
@@ -270,7 +270,7 @@
       <thead><tr>
         <th data-field="ticker">Ativo</th><th data-field="reco">Recomendação</th><th data-field="cls">Classe</th><th data-field="stage">Estágio (regra do GA)</th><th class="pa-num" data-field="mom_pct">Momento 12m (percentil)</th>
         <th class="pa-num" data-field="p_up">Chance de subir</th><th class="pa-num" data-field="p_down">Chance de cair</th>
-        <th class="pa-num" data-field="close_up">Fecha acima</th><th class="pa-num" data-field="stop">Stop sugerido</th><th class="pa-num" data-field="vol_ann">Vol. ao ano</th><th data-field="reliability">Método no teste fora da amostra</th>
+        <th class="pa-num" data-field="close_up">Fecha acima</th><th class="pa-num" data-field="stop">Stop de proteção</th><th class="pa-num" data-field="vol_ann">Vol. ao ano</th><th data-field="reliability">Método no teste fora da amostra</th>
       </tr></thead>
       <tbody data-draw="ranking-body"></tbody>
     </table>
@@ -280,7 +280,7 @@
 <section class="pa-card" id="testes">
   <h2 class="pa-h2">O que os testes mostraram</h2>
   <p class="pa-small">Cada teste usa só dados conhecidos em cada data e mede o resultado depois. ✓ = efeito com t ≥ 2; ~ = na direção certa, mas fraco; ✗ = não ajudou.</p>
-  <div class="pa-verdicts" data-draw="verdicts" data-source="validation_overview validation_summary rule_test mom_summary ga_filter_pair"></div>
+  <div class="pa-verdicts" data-draw="verdicts" data-source="validation_overview validation_summary rule_test mom_summary ga_filter_pair stop_test"></div>
 
   <div class="pa-controls">
     <label>Classe nos testes 1 a 3
@@ -391,6 +391,42 @@
     <h3 class="pa-h3">8. Dá para escolher as ações que vão subir mais?</h3>
     <p data-draw="ic-note">—</p>
   </div>
+
+  <div class="pa-test" id="teste-stop" data-embeddable>
+    <h3 class="pa-h3">9. Um stop por volatilidade melhora a carteira de momento?</h3>
+    <p class="pa-small">A carteira do teste 5 (terço superior de momento de 12 meses), com o stop do plano em três larguras: 0,5, 1 e 1,5 desvio do retorno de 20 pregões, pela volatilidade conhecida no dia. O stop é checado na mínima de cada pregão; a saída é no stop, ou na abertura se ela já veio abaixo, paga custo, e o dinheiro fica parado até a troca seguinte. Eixo: quanto o stop mudou o retorno anual contra a mesma carteira sem stop, 2011–2026; ponto = mediana das 20 grades de datas, linha = da pior à melhor.</p>
+    <div data-draw="stop-legend"></div>
+    <div class="pa-chart" data-draw="stop-chart" data-source="stop_test"></div>
+    <div class="pa-stats" data-draw="stop-stats" data-source="stop_test stop_pos"></div>
+    <details class="pa-more">
+      <summary>Leitura do resultado e tabela</summary>
+      <div data-draw="stop-note">—</div>
+      <div class="pa-table-wrap">
+        <table class="pa-table" id="tabela-stop">
+          <thead><tr><th>Mercado</th><th>Carteira</th><th class="pa-num">Efeito do stop ao ano (pior a melhor grade)</th><th class="pa-num">Retorno ao ano</th><th class="pa-num">Volatilidade</th><th class="pa-num">Queda máxima</th><th class="pa-num">Pior período</th><th class="pa-num">Posições que saem antes</th></tr></thead>
+          <tbody data-draw="stop-table"></tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+
+  <div class="pa-test" id="teste-suecia" data-embeddable>
+    <h3 class="pa-h3">10. O momento funciona em outro mercado? Bolsa de Estocolmo</h3>
+    <p class="pa-small" data-draw="se-lede">—</p>
+    <div class="pa-stats" data-draw="se-stats" data-source="mom_summary se_test"></div>
+    <div class="pa-chart" data-draw="se-chart" data-source="se_test"></div>
+    <h3 class="pa-h3">Ano a ano na Suécia: terço superior contra terço inferior</h3>
+    <div class="pa-chart" data-draw="se-years-chart" data-source="se_years"></div>
+    <details class="pa-more">
+      <summary>Tabela</summary>
+      <div class="pa-table-wrap">
+        <table class="pa-table" id="tabela-suecia">
+          <thead><tr><th>Regra</th><th class="pa-num">2011–2018: mediana (pior a melhor)</th><th class="pa-num">2019–2026: mediana (pior a melhor)</th><th class="pa-num">Datas com ganho, 2019–2026</th><th class="pa-num">Ações na carteira, 2019–2026</th></tr></thead>
+          <tbody data-draw="se-table"></tbody>
+        </table>
+      </div>
+    </details>
+  </div>
 </section>
 
 <section class="pa-card" id="proximos-testes">
@@ -398,7 +434,7 @@
   <ol class="pa-list">
     <li><b>Parar de otimizar os genes do GA e corrigir a régua.</b> Os ciclos automáticos rejeitaram mais de 2 mil variações desde abril e o alpha anualizado segue negativo nos relatórios do próprio repositório. Antes de qualquer novo sweep, trocar o critério de aceite por um holdout intocado e por resultado depois de custos.</li>
     <li><b>Decidir o papel do GA.</b> Mesmo sem o terço de menor momento (teste 7), a regra de COMPRA do GA ficou abaixo da carteira com todas as ações desde 2019, enquanto o terço de maior momento ficou acima (teste 5). Comparar o GA com essa alternativa simples, na mesma régua.</li>
-    <li><b>Testar o stop por volatilidade junto com o momento.</b> O plano deste painel usa stop de 1 desvio-padrão, mas o teste de momento saiu só no fim do prazo. Medir se o stop melhora ou piora a carteira COMPRAR depois de custos.</li>
+    <li><b>Entender por que o momento não se repetiu na Suécia.</b> Repetir o teste em mais mercados (EUA, Europa) e com o universo histórico completo, incluindo as empresas que saíram da bolsa, antes de dar mais peso à recomendação.</li>
     <li><b>Calibrar o “win rate” exibido nos sinais.</b> Mostrar o acerto previsto com o intervalo de confiança e recalibrar com os resultados reais, mês a mês, como no teste 2.</li>
     <li><b>Testar dados que não vêm do preço:</b> fluxo estrangeiro, juros futuros (DI), câmbio, revisões de lucro, datas de resultado e de proventos.</li>
     <li><b>Registrar cada sinal no dia em que é emitido</b> (data, ativo, entrada, alvo, stop, probabilidade) num arquivo que não é sobrescrito.</li>
@@ -411,7 +447,8 @@
   <ul class="pa-list">
     <li><b>Dados:</b> barras diárias do Yahoo Finance ajustadas por proventos e desdobramentos, desde 2010. Cotações paradas sem negócio foram removidas e quebras de unidade (como XPML11 em jan/2026) ajustadas. A barra do dia só entra depois do fechamento (18h30 em São Paulo; em cripto, depois da meia-noite UTC). A queda de 26/10/2026 (circuit breaker após a eleição, IBOV −13,9% no dia) foi mantida: é um evento real.</li>
     <li><b>Recomendação:</b> ações com 12 meses de preços, ordenadas pelo retorno de 12 meses até 1 mês atrás e divididas em terços (mesmo código do <code>ga_run.py</code>). Terço superior = COMPRAR, meio = NEUTRO, inferior = EVITAR. FIIs, cripto e o índice ficam SEM SINAL.</li>
-    <li><b>Stop e alvo:</b> stop = k × volatilidade diária prevista × √prazo, com k = 0,5, 1 ou 1,5 (1 é o sugerido); alvo = 2 × o stop. A chance de cada saída conta todos os dias do histórico do ativo, reescalados pela volatilidade de hoje. Tamanho da posição = 1% ÷ stop.</li>
+    <li><b>Plano e stop:</b> a saída testada é no fim do prazo. Oscilação típica = 1 desvio-padrão do retorno do prazo (volatilidade diária prevista × √prazo); tamanho da posição = 1% ÷ essa oscilação. O stop de proteção opcional fica em 1,5 desvio; a chance de tocá-lo conta todos os dias do histórico do ativo, reescalados pela volatilidade de hoje. Stops de 0,5, 1 e 1,5 desvio e o alvo de 2× foram testados na carteira de momento (teste 9).</li>
+    <li><b>Bolsa sueca:</b> ações de Estocolmo listadas hoje (Yahoo Finance, sufixo .ST), uma classe por empresa, com o OMXS30 como calendário; mesmo código e custos da B3. Fora da análise: <span data-draw="se-skipped" data-source="se_skipped">—</span>.</li>
     <li><b>Chances de subir e cair:</b> em ações e cripto, a frequência histórica do próprio ativo reescalada pela volatilidade prevista hoje (mistura de 20, 60 e 252 pregões). Em FIIs, a frequência histórica pura, que foi a melhor nos testes. A faixa é o intervalo de 95% por amostragem; não inclui erro de modelo.</li>
     <li><b>Validação:</b> no primeiro pregão de cada mês desde 2016, cada ativo recebeu uma previsão usando só resultados já conhecidos naquela data, depois comparada com o que aconteceu. Em <span class="pa-v" data-draw="n-forecasts" data-source="validation_summary" data-field="value" data-where="metric=forecasts">—</span> previsões, a volatilidade atual foi o único fator que melhorou o acerto.</li>
     <li><b>Fora da análise:</b> <span data-draw="skipped" data-source="skipped">—</span></li>

@@ -174,15 +174,17 @@
     );
   });
 
-  dash.draw('skipped', (el) => {
-    const rows = PA.rows('skipped');
+  const skippedList = (id) => (el) => {
+    const rows = PA.rows(id);
     if (!rows) { el.textContent = '—'; return; }
+    if (!rows.length) { el.textContent = 'nenhuma'; return; }
     const parts = [];
     rows.forEach((r, i) => {
       if (i) parts.push('; ');
-      parts.push(PA.v(r.ticker, 'skipped', 'ticker', { ticker: r.ticker }), ' (', PA.v(r.reason, 'skipped', 'reason', { ticker: r.ticker }), ')');
+      parts.push(PA.v(r.ticker, id, 'ticker', { ticker: r.ticker }), ' (', PA.v(r.reason, id, 'reason', { ticker: r.ticker }), ')');
     });
-    parts.push('.');
     el.replaceChildren(...parts);
-  });
+  };
+  dash.draw('skipped', skippedList('skipped'));
+  dash.draw('se-skipped', skippedList('se_skipped'));
 })();

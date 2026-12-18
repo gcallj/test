@@ -343,3 +343,50 @@ class UnfinishedBarTest(unittest.TestCase):
             cached = pd.read_csv(Path(tmp) / "X.SA.csv", index_col="Date", parse_dates=True)
         self.assertEqual(got.index.max(), today - pd.Timedelta(days=1))
         self.assertEqual(cached.index.max(), today - pd.Timedelta(days=1))
+
+
+class StopTest(unittest.TestCase):
+    def _exits(self, o, h, low, dist, rr=None):
+        from analysis.prob_engine.stop_test import exits
+        a = lambda x: np.array([x], dtype=float)  # noqa: E731
+        px, kind, j = exits(a(o), a(h), a(low), np.array([100.0]), np.array([dist]), rr)
+        return px[0], int(kind[0]), int(j[0])
+
+    def test_stop_exits_at_the_stop_or_at_a_gap_open(self):
+        d = 0.1  # stop at 100 * e^-0.1 = 90.48
+        stop = 100 * np.exp(-d)
+        px, kind, j = self._exits([99, 98, 97], [100, 99, 98], [97, 89, 95], d)
+        self.assertEqual((kind, j), (1, 1))
+        self.assertAlmostEqual(px, stop)
+        px, kind, _ = self._exits([99, 85, 97], [100, 88, 98], [97, 84, 95], d)
+        self.assertEqual(kind, 1)
+        self.assertEqual(px, 85.0)  # opened below the stop: out at the open
+
+    def test_held_target_and_same_day_rules(self):
+        d = 0.1
+        px, kind, j = self._exits([99, 98, 97], [100, 99, 98], [97, 96, 95], d)
+        self.assertEqual((kind, j), (0, 2))
+        self.assertTrue(np.isnan(px))
+        target = 100 * np.exp(0.2)
+        px, kind, j = self._exits([101, 110, 97], [105, 125, 98], [99, 108, 95], d, rr=2.0)
+        self.assertEqual((kind, j), (2, 1))
+        self.assertAlmostEqual(px, target)
+        # stop and target touched on the same day: counted as the stop
+        _, kind, _ = self._exits([101, 100, 97], [105, 125, 98], [99, 80, 95], d, rr=2.0)
+        self.assertEqual(kind, 1)
+
+    def test_stopped_name_bought_again_counts_as_turnover(self):
+        from analysis.prob_engine import stage_rule_test as R
+        from analysis.prob_engine.stop_test import portfolio
+        p = pd.DataFrame({
+            "period": [0, 0, 1, 1], "date": pd.to_datetime(["2020-01-02"] * 2 + ["2020-02-03"] * 2),
+            "ticker": ["A", "B", "A", "B"], "ret": [0.05, 0.02, 0.01, 0.03],
+            "ret_s": [-0.04, 0.02, 0.01, 0.03], "how_s": [1, 0, 0, 0],
+            "ibov_ret": [0.0, 0.0, 0.0, 0.0], "adv": [1.0, 1.0, 1.0, 1.0]})
+        mask = pd.Series(True, index=p.index)
+        plain = portfolio(p, mask)
+        stopped = portfolio(p, mask, "ret_s", "how_s")
+        self.assertAlmostEqual(plain.turnover.iloc[1], 0.0)
+        self.assertAlmostEqual(stopped.turnover.iloc[1], 0.5)  # A was cash, bought back
+        self.assertAlmostEqual(stopped.left.iloc[0], 0.5)
+        self.assertAlmostEqual(stopped.net.iloc[0], (-0.04 + 0.02) / 2 - 1.0 * R.COST_ONE_WAY - 0.5 * R.COST_ONE_WAY)

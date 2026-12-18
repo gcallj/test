@@ -86,7 +86,7 @@
         counts, bar),
       kpi('Volatilidade mediana das ações', m0('mercado', 'vol_mediana', PA.pct(r.vol_mediana)),
         PA.node('span', null, 'ao ano · típica: ', m0('mercado', 'vol_tipica_mediana', PA.pct(r.vol_tipica_mediana))),
-        volUp ? 'Acima do normal: stops precisam ser mais largos.' : 'Perto ou abaixo do normal.')
+        volUp ? 'Acima do normal: oscilações maiores pedem posições menores.' : 'Perto ou abaixo do normal.')
     );
   });
 
@@ -221,6 +221,11 @@
       } else if (r.reco === 'NEUTRO' && mid) {
         out.push(PA.node('p', 'pa-reco-why', 'O terço do meio não teve vantagem (t = ', msv('mid_12m_full', 't', PA.num(mid.t)), '): não há motivo de dados para comprar agora.'));
       }
+      const ses = ms('se_spread_12m_full');
+      if (ses && r.reco !== 'NEUTRO') {
+        out.push(PA.node('p', 'pa-small', 'Na bolsa sueca, o mesmo teste não confirmou: diferença entre os terços de ', msv('se_spread_12m_full', 'value', yr(ses.value)),
+          ' (t = ', msv('se_spread_12m_full', 't', PA.num(ses.t)), ').'));
+      }
       out.push(PA.node('div', 'pa-small', 'Carteira de peso igual, revista a cada 20 pregões, depois de custos e sem stop.'));
     } else {
       const ft = ms('fii_top_12m_full'); const fb = ms('fii_bot_12m_full'); const fs = ms('fii_spread_12m_full');
@@ -240,41 +245,59 @@
   });
 
   // ------------------------------------------------------------ trade plan
+  // The momentum test held each stock to the end of the period. Stops were
+  // tested on the same portfolio (test 9) and cost return, so the plan exits at
+  // the horizon, sizes the position by volatility and shows the widest stop
+  // only as optional protection, with what it cost.
+  const stopRow = (market, strategy, period = '2011–2026') => PA.find(PA.rows('stop_test'), { market, strategy, period });
+  const sv = (r, f, txt) => PA.v(txt, 'stop_test', f, { market: r.market, period: r.period, strategy: r.strategy });
+  const STOP_KEY = { 0.5: 'stop05', 1: 'stop10', 1.5: 'stop15' };
+  const multTxt = (k) => PA.num(k, 1).replace(/,0$/, '');
+  const protRow = (ticker, z) => PA.find(PA.rows('plan'), { ticker, z, default: true });
+
   dash.draw('plan-title', (el) => {
     const p = PA.params();
     const r = curReco();
     const tk = curTk();
     const zl = PA.zLabel(p.z, tk && tk.cls);
-    const t = !r ? 'Plano de operação' : r.reco === 'COMPRAR' ? `Plano de compra para ${zl}`
-      : r.reco === 'EVITAR' ? `Se você já tem o ativo: stop de proteção para ${zl}` : `Se for comprar: plano para ${zl}`;
-    el.textContent = t;
+    el.textContent = !r ? 'Plano de operação' : r.reco === 'COMPRAR' ? `Plano de compra para ${zl}`
+      : r.reco === 'EVITAR' ? `Se você já tem o ativo: o que esperar em ${zl}` : `Se for comprar: o que esperar em ${zl}`;
   });
 
   dash.draw('plan-cards', (el) => {
     const p = PA.params();
     const tk = curTk();
-    const r = tk && planRow(tk.ticker, p.z, 1);
-    if (!tk || !r) { PA.empty(el, 'plan'); return; }
-    const w = { ticker: r.ticker, z: r.z, mult: r.mult };
-    const v = (f, txt) => PA.v(txt, 'plan', f, w);
+    const one = tk && planRow(tk.ticker, p.z, 1);
+    const prot = tk && protRow(tk.ticker, p.z);
+    if (!tk || !one || !prot) { PA.empty(el, 'plan'); return; }
+    const v1 = (f, txt) => PA.v(txt, 'plan', f, { ticker: one.ticker, z: one.z, mult: one.mult });
+    const vp = (f, txt) => PA.v(txt, 'plan', f, { ticker: prot.ticker, z: prot.z, mult: prot.mult });
     const zl = PA.zLabel(p.z, tk.cls);
+    const close = Number(tk.close);
+    const upPx = (close * close) / Number(one.stop_price); // the same log distance above today's close
+    const exit = addSessions(parseDay(tk.date), p.z, tk.cls === 'Cripto');
     const card = (cls, ...kids) => { const k = kpi(...kids); if (cls) k.classList.add(cls); return k; };
+    const key = STOP_KEY[prot.mult];
+    const b3 = stopRow('B3', key);
+    const se = stopRow('Suécia', key);
     el.replaceChildren(
       card(null, 'Entrada (fechamento de ' + PA.date(tk.date) + ')', PA.v(PA.price(tk.close, tk), 'tickers', 'close', { ticker: tk.ticker })),
-      card('pa-kpi-bad', 'Stop sugerido', v('stop_price', PA.price(r.stop_price, tk)),
-        PA.node('span', null, v('stop', '−' + PA.pct(r.stop)), ' · 1 desvio-padrão do retorno em ' + zl),
-        PA.node('span', null, 'Atingido antes do alvo em ', v('p_stop', PA.pct(r.p_stop)), ' dos casos')),
-      card('pa-kpi-ok', 'Alvo (2 × o stop)', v('alvo_price', PA.price(r.alvo_price, tk)),
-        PA.node('span', null, v('alvo', '+' + PA.pct(r.alvo))),
-        PA.node('span', null, 'Atingido antes do stop em ', v('p_alvo', PA.pct(r.p_alvo)), ' dos casos')),
-      card(null, 'Sem stop nem alvo até o fim do prazo', v('p_prazo', PA.pct(r.p_prazo)),
-        'Nesses casos, a saída é no fechamento do último dia, quando a recomendação é revista.'),
-      card(null, 'Tamanho da posição', PA.node('span', null, v('pos_1pct', PA.num(r.pos_1pct, 1).replace(/,0$/, '')), '% do capital'),
-        'Assim, se o stop for atingido, a perda é de 1% do capital (sem contar custos e gaps).')
+      card(null, 'Saída: no fim do prazo', '~' + fmtDay(exit),
+        `Depois de ${zl}, quando a recomendação é revista. Foi a regra testada; stops custaram retorno (teste 9).`),
+      card(null, 'Oscilação típica no prazo (1 desvio-padrão)',
+        PA.node('span', null, v1('stop', '−' + PA.pct(one.stop)), ' a +' + PA.pct((upPx / close - 1) * 100)),
+        PA.node('span', null, v1('stop_price', PA.price(one.stop_price, tk)), ' a ' + PA.price(upPx, tk) + ', pela volatilidade de hoje')),
+      card(null, 'Tamanho da posição', PA.node('span', null, v1('pos_1pct', multTxt(one.pos_1pct)), '% do capital'),
+        'Assim, uma oscilação típica no prazo move o patrimônio em cerca de 1%.'),
+      card('pa-kpi-bad', `Stop de proteção, opcional (${multTxt(prot.mult)} desvio)`, vp('stop_price', PA.price(prot.stop_price, tk)),
+        PA.node('span', null, vp('stop', '−' + PA.pct(prot.stop)), ' · tocado em algum momento do prazo em ', vp('p_stop_any', PA.pct(prot.p_stop_any)), ' dos casos'),
+        b3 && se ? PA.node('span', null, 'Na carteira de momento, mudou o retorno em ', sv(b3, 'vs_top_med', PA.spct(b3.vs_top_med)),
+          ' ao ano na B3 e ', sv(se, 'vs_top_med', PA.spct(se.vs_top_med)), ' na Suécia.') : null)
     );
   });
 
-  const MULT_LABEL = { 0.5: 'Stop curto', 1: 'Stop sugerido', 1.5: 'Stop largo' };
+  // Each stop width: the chance this asset touches it within the horizon, and
+  // what that width did to the momentum portfolio in the test.
   dash.draw('plan-bars', {
     mount: () => ({}),
     update: (el) => {
@@ -282,39 +305,45 @@
       const tk = curTk();
       const rows = tk ? [0.5, 1, 1.5].map((k) => planRow(tk.ticker, p.z, k)).filter(Boolean) : [];
       if (!rows.length) { PA.empty(el, 'plan'); return; }
-      el.replaceChildren(legend([['var(--color-ok)', 'alvo primeiro'], ['var(--cds-chart-muted)', 'nenhum até o fim do prazo'], ['var(--color-bad)', 'stop primeiro']]));
+      el.replaceChildren();
       const tip = PA.tip(el);
       const width = Math.max(el.clientWidth, 280);
-      const labelW = Math.min(150, width * 0.36);
+      const labelW = Math.min(150, width * 0.34);
+      const rightW = Math.min(170, width * 0.3);
       const rowH = 40;
-      const m = { t: 4, r: 8, b: 6, l: labelW };
+      const stack = width < 560;
+      const m = { t: stack ? 36 : 22, r: rightW, b: 6, l: labelW };
       const h = m.t + m.b + rowH * rows.length;
       const x = d3.scaleLinear().domain([0, 100]).range([m.l, width - m.r]);
-      const svg = svgOf(width, h, `Como terminaram as operações históricas de ${tk.ticker} para três larguras de stop`);
+      const svg = svgOf(width, h, `Chance de ${tk.ticker} tocar cada largura de stop em ${PA.zLabel(p.z, tk.cls)} e o efeito de cada largura na carteira de momento`);
+      svg.append('text').attr('class', 'pa-lbl').attr('x', m.l).attr('y', 12).text('chance de ser tocado no prazo');
+      svg.append('text').attr('class', 'pa-lbl').attr('x', width).attr('y', stack ? 28 : 12).attr('text-anchor', 'end').text('efeito ao ano: B3 · Suécia');
       rows.forEach((r, i) => {
         const cy = m.t + i * rowH + rowH / 2;
         const g = svg.append('g');
-        g.append('text').attr('class', 'pa-lbl' + (r.default ? ' pa-lbl-strong' : '')).attr('x', m.l - 8).attr('y', cy - 3).attr('text-anchor', 'end').text(MULT_LABEL[r.mult] || '');
-        g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy + 11).attr('text-anchor', 'end').text(`−${PA.pct(r.stop)} / +${PA.pct(r.alvo)}`);
-        let acc = 0;
-        [['p_alvo', 'var(--color-ok)'], ['p_prazo', 'var(--cds-chart-muted)'], ['p_stop', 'var(--color-bad)']].forEach(([f, c]) => {
-          const v = Math.max(0, Number(r[f]) || 0);
-          const x0 = x(acc);
-          const x1 = x(Math.min(100, acc + v));
-          acc += v;
-          if (x1 - x0 < 0.5) return;
-          g.append('rect').attr('x', x0 + 1).attr('width', Math.max(0, x1 - x0 - 2)).attr('y', cy - 11).attr('height', 22).attr('rx', 3).style('fill', c);
-          if (x1 - x0 > 34) {
-            g.append('text').attr('class', 'pa-lbl pa-lbl-on').attr('x', (x0 + x1) / 2).attr('y', cy + 4).attr('text-anchor', 'middle').text(PA.pct(v).replace(',0%', '%'));
-          }
-        });
+        const strong = r.default === true || r.default === 'true';
+        g.append('text').attr('class', 'pa-lbl' + (strong ? ' pa-lbl-strong' : '')).attr('x', m.l - 8).attr('y', cy - 3).attr('text-anchor', 'end').text(`Stop de ${multTxt(r.mult)} desvio`);
+        g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy + 11).attr('text-anchor', 'end').text(`−${PA.pct(r.stop)} · ${PA.price(r.stop_price, tk)}`);
+        const v = Math.max(0, Math.min(100, Number(r.p_stop_any) || 0));
+        g.append('rect').attr('x', x(0)).attr('width', Math.max(0, x(100) - x(0))).attr('y', cy - 9).attr('height', 18).attr('rx', 3).style('fill', 'var(--cds-chart-grid)');
+        g.append('rect').attr('x', x(0)).attr('width', Math.max(1, x(v) - x(0))).attr('y', cy - 9).attr('height', 18).attr('rx', 3).style('fill', 'var(--color-bad)');
+        const inside = x(v) - x(0) > 44;
+        g.append('text').attr('class', 'pa-lbl ' + (inside ? 'pa-lbl-on' : 'pa-lbl-strong')).attr('x', inside ? x(v) - 6 : x(v) + 6).attr('y', cy + 4)
+          .attr('text-anchor', inside ? 'end' : 'start').text(PA.pct(v));
+        const b3 = stopRow('B3', STOP_KEY[r.mult]);
+        const se = stopRow('Suécia', STOP_KEY[r.mult]);
+        if (b3 && se) {
+          g.append('text').attr('class', 'pa-lbl pa-lbl-strong').attr('x', width).attr('y', cy + 4).attr('text-anchor', 'end')
+            .text(`${PA.spct(b3.vs_top_med)} · ${PA.spct(se.vs_top_med)}`);
+        }
         g.append('rect').attr('x', 0).attr('width', width).attr('y', cy - rowH / 2).attr('height', rowH).style('fill', 'transparent')
           .on('mousemove', (ev) => tip.show(ev, [
-            `${MULT_LABEL[r.mult]}: stop −${PA.pct(r.stop)} (${PA.price(r.stop_price, tk)}), alvo +${PA.pct(r.alvo)} (${PA.price(r.alvo_price, tk)})`,
-            `Alvo primeiro: ${PA.pct(r.p_alvo)} · stop primeiro: ${PA.pct(r.p_stop)} · nenhum: ${PA.pct(r.p_prazo)}`,
-            `Para empatar com os custos, o alvo precisa vir primeiro em ${PA.pct(r.breakeven)} das vezes`,
-            `Posição para arriscar 1% do capital: ${PA.num(r.pos_1pct, 1)}%`,
-          ]))
+            `Stop de ${multTxt(r.mult)} desvio: −${PA.pct(r.stop)} (${PA.price(r.stop_price, tk)})`,
+            `${tk.ticker} toca esse nível em algum momento de ${PA.zLabel(p.z, tk.cls)} em ${PA.pct(r.p_stop_any)} dos casos`,
+            b3 ? `Carteira de momento, B3: ${PA.spct(b3.vs_top_med)} ao ano (de ${PA.spct(b3.vs_top_min)} a ${PA.spct(b3.vs_top_max)} nas 20 grades); queda máxima ${PA.pct(b3.max_dd)}` : '',
+            se ? `Suécia: ${PA.spct(se.vs_top_med)} ao ano (de ${PA.spct(se.vs_top_min)} a ${PA.spct(se.vs_top_max)}); queda máxima ${PA.pct(se.max_dd)}` : '',
+            `Posição para uma perda de 1% do capital no stop: ${PA.num(r.pos_1pct, 1)}%`,
+          ].filter(Boolean)))
           .on('mouseleave', () => tip.hide());
       });
       el.append(svg.node());
@@ -325,7 +354,7 @@
   dash.draw('price-legend', (el) => {
     el.replaceChildren(legend([
       [dash.colors[0], 'preço', 'line'], [dash.colors[1], 'média de 50 pregões', 'line'], [dash.colors[2], 'média de 200 pregões', 'line'],
-      [dash.colors[0], 'faixa provável (10% a 90% dos casos)'], ['var(--color-bad)', 'stop', 'dash'], ['var(--color-ok)', 'alvo', 'dash'],
+      [dash.colors[0], 'faixa provável (10% a 90% dos casos)'], ['var(--color-bad)', 'stop de proteção (opcional)', 'dash'],
     ]));
   });
 
@@ -340,7 +369,7 @@
       const data = px.map((r) => ({ d: parseDay(r.date), c: Number(r.close), m50: r.ma50 == null ? null : Number(r.ma50), m200: r.ma200 == null ? null : Number(r.ma200), date: r.date }))
         .sort((a, b) => a.d - b.d);
       const last = data[data.length - 1];
-      const plan = planRow(tk.ticker, p.z, 1);
+      const plan = protRow(tk.ticker, p.z);
       const fan = [{ z: 0, d: last.d, q10: last.c, q25: last.c, q50: last.c, q75: last.c, q90: last.c }].concat(
         (PA.rows('dist') || []).filter((r) => r.ticker === p.ticker && Number(r.z) <= p.z).sort((a, b) => a.z - b.z)
           .map((r) => ({ z: Number(r.z), d: addSessions(last.d, Number(r.z), crypto),
@@ -352,10 +381,10 @@
       const h = Math.round(Math.max(240, Math.min(380, width * 0.45)));
       const m = { t: 12, r: 12, b: 28, l: 12 };
       const vals = data.flatMap((r) => [r.c, r.m50, r.m200]).concat(fan.flatMap((f) => [f.q10, f.q90]))
-        .concat(plan ? [Number(plan.stop_price), Number(plan.alvo_price)] : []).filter((v) => v != null && Number.isFinite(v));
+        .concat(plan ? [Number(plan.stop_price)] : []).filter((v) => v != null && Number.isFinite(v));
       const y = d3.scaleLinear().domain(d3.extent(vals)).nice();
       const yTicks = y.ticks(5);
-      const svg = svgOf(width, h, `Preço de ${tk.ticker} no último ano com as médias de 50 e 200 pregões, a faixa provável até ${PA.zLabel(p.z, tk.cls)} e o stop e o alvo sugeridos`);
+      const svg = svgOf(width, h, `Preço de ${tk.ticker} no último ano com as médias de 50 e 200 pregões, a faixa provável até ${PA.zLabel(p.z, tk.cls)} e o stop de proteção`);
       const probe = svg.append('text').attr('class', 'pa-lbl').text(PA.price(yTicks[yTicks.length - 1], tk));
       el.append(svg.node());
       m.l = Math.ceil((probe.node().getComputedTextLength() || 50) + 12);
@@ -382,9 +411,9 @@
       svg.append('path').datum(data).attr('d', line('m200')).style('fill', 'none').style('stroke', dash.colors[2]).attr('stroke-width', 1.5);
       svg.append('path').datum(data).attr('d', line('m50')).style('fill', 'none').style('stroke', dash.colors[1]).attr('stroke-width', 1.5);
       svg.append('path').datum(data).attr('d', line('c')).style('fill', 'none').style('stroke', dash.colors[0]).attr('stroke-width', 2);
-      // stop and target from today to the end of the horizon
+      // the optional protective stop, from today to the end of the horizon
       if (plan) {
-        [[Number(plan.stop_price), 'var(--color-bad)', 'stop ' + PA.price(plan.stop_price, tk), 1], [Number(plan.alvo_price), 'var(--color-ok)', 'alvo ' + PA.price(plan.alvo_price, tk), -1]]
+        [[Number(plan.stop_price), 'var(--color-bad)', 'stop de proteção ' + PA.price(plan.stop_price, tk), 1]]
           .forEach(([v, c, label, below]) => {
             svg.append('line').attr('x1', x(last.d)).attr('x2', x(end)).attr('y1', y(v)).attr('y2', y(v))
               .style('stroke', c).attr('stroke-width', 2).attr('stroke-dasharray', '6 4');
@@ -423,9 +452,9 @@
       const tk = curTk();
       const rows = (PA.rows('ladder') || []).filter((r) => r.ticker === p.ticker && Number(r.z) === p.z).sort((a, b) => a.level - b.level);
       if (!tk || !rows.length) { PA.empty(el, 'ladder'); return; }
-      const plan = planRow(tk.ticker, p.z, 1);
+      const plan = protRow(tk.ticker, p.z);
       const lastUseful = rows.find((r) => Number(r.p_up) < 3 && Number(r.p_down) < 3);
-      const maxL = Math.max(10, lastUseful ? Number(lastUseful.level) : Number(rows[rows.length - 1].level), plan ? Math.ceil(Number(plan.alvo)) + 2 : 0);
+      const maxL = Math.max(10, lastUseful ? Number(lastUseful.level) : Number(rows[rows.length - 1].level), plan ? Math.ceil(Number(plan.stop)) + 2 : 0);
       const shown = rows.filter((r) => Number(r.level) <= maxL);
       el.replaceChildren(legend([[dash.colors[0], 'tocar +X% (subir)', 'line'], [dash.colors[1], 'tocar −X% (cair)', 'line']]));
       const tip = PA.tip(el);
@@ -451,12 +480,12 @@
         return Number(a[f]) + t * (Number(b[f]) - Number(a[f]));
       };
       if (plan) {
-        [[Number(plan.stop), 'p_down', 'var(--color-bad)', 'stop'], [Number(plan.alvo), 'p_up', 'var(--color-ok)', 'alvo']].forEach(([lv, f, c, word]) => {
+        [[Number(plan.stop), 'p_down', 'var(--color-bad)', 'stop de proteção']].forEach(([lv, f, c, word]) => {
           if (lv > maxL) return;
           const pv = interp(f, lv);
           svg.append('line').attr('x1', x(lv)).attr('x2', x(lv)).attr('y1', y(pv)).attr('y2', h - m.b).style('stroke', c).attr('stroke-dasharray', '4 3');
           svg.append('circle').attr('cx', x(lv)).attr('cy', y(pv)).attr('r', 5).style('fill', c).style('stroke', 'var(--color-panel)').attr('stroke-width', 2);
-          const label = `${word} ${word === 'stop' ? '−' : '+'}${PA.pct(lv)}: toca em ${PA.pct(pv)}`;
+          const label = `${word} −${PA.pct(lv)}: toca em ${PA.pct(pv)}`;
           const est = label.length * 6.4;
           const right = x(lv) + 8 + est <= width - m.r;
           const lx = right ? x(lv) + 8 : Math.max(m.l + est, x(lv) - 8);
@@ -479,11 +508,11 @@
   });
 
   // ------------------------------------------------------------ momentum, year by year
-  dash.draw('years-chart', {
+  const yearsChart = (id, where) => ({
     mount: () => ({}),
     update: (el) => {
-      const rows = (PA.rows('mom_years') || []).slice().sort((a, b) => a.year - b.year);
-      if (!rows.length) { PA.empty(el, 'mom_years'); return; }
+      const rows = (PA.rows(id) || []).slice().sort((a, b) => a.year - b.year);
+      if (!rows.length) { PA.empty(el, id); return; }
       el.replaceChildren(legend([[tone('COMPRAR'), '▲ terço superior (COMPRAR)'], [tone('EVITAR'), '▼ terço inferior (EVITAR)']]));
       const tip = PA.tip(el);
       const width = Math.max(el.clientWidth, 280);
@@ -493,7 +522,7 @@
       const inner = d3.scaleBand().domain(['superior', 'inferior']).range([0, x.bandwidth()]).paddingInner(0.12);
       const ext = d3.extent(rows.flatMap((r) => [Number(r.superior), Number(r.inferior), 0]));
       const y = d3.scaleLinear().domain(ext).nice().range([h - m.b, m.t]);
-      const svg = svgOf(width, h, 'Retorno acima da média das ações, ano a ano, do terço de maior e do terço de menor momento de 12 meses');
+      const svg = svgOf(width, h, `Retorno acima da média das ações, ano a ano, do terço de maior e do terço de menor momento de 12 meses, ${where}`);
       svg.append('g').attr('class', 'pa-grid').attr('transform', `translate(${m.l},0)`)
         .call(d3.axisLeft(y).ticks(5).tickSize(-(width - m.l - m.r)).tickFormat('')).call((g) => g.select('.domain').remove());
       svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat((v) => (v > 0 ? '+' : '') + v + '%'));
@@ -517,6 +546,8 @@
       el.append(svg.node());
     },
   });
+  dash.draw('years-chart', yearsChart('mom_years', 'na B3'));
+  dash.draw('se-years-chart', yearsChart('se_years', 'na bolsa sueca'));
 
   dash.draw('years-stats', (el) => {
     const top = ms('top_12m_full'); const bot = ms('bot_12m_full'); const sp = ms('spread_12m_full');
@@ -541,8 +572,9 @@
     const fs = ms('fii_spread_12m_full');
     const gf = PA.find(PA.rows('ga_filter_pair'), { period: '2011–2026' });
     const VERD = { ok: ['✓', 'Funciona'], bad: ['✗', 'Não funciona'], warn: ['~', 'Ajuda pouco'] };
-    const card = (id, title, verdict, big, text, href) => {
-      const [icon, word] = VERD[verdict];
+    const card = (id, title, verdict, big, text, href, wordOver) => {
+      const [icon, w0] = VERD[verdict];
+      const word = wordOver || w0;
       const chip = PA.node('span', 'pa-verdict', PA.node('span', 'pa-badge-icon', icon), word);
       chip.setAttribute('data-tone', verdict);
       const c = PA.node('div', 'pa-kpi pa-verdict-card', PA.node('div', 'pa-verdict-head', PA.node('span', 'pa-kpi-label', title), chip),
@@ -559,7 +591,7 @@
     const out = [];
     if (vo) out.push(card('ev-vol', 'Volatilidade de hoje prevê o tamanho do movimento', Number(vo.bss) > 1 ? 'ok' : 'bad',
       PA.v(PA.spct(vo.bss, 2), 'validation_overview', 'bss', { cls: 'Ação', dir: 'up', estimator: 'base_vol' }),
-      'de ganho de acerto (Brier) nas chances de subir, em ações. É o que move as chances e o stop deste painel.', '#teste-metodos'));
+      'de ganho de acerto (Brier) nas chances de subir, em ações. É o que move as chances e o tamanho da posição deste painel.', '#teste-metodos'));
     if (ic && ict) out.push(card('ev-dir', 'Prever a direção (subir ou cair)', Math.abs(Number(ict.value)) >= 2 ? 'ok' : 'bad',
       PA.node('span', null, 'IC ', PA.v(PA.num(ic.value, 3), 'validation_summary', 'value', { metric: 'ic_ticker_mean' })),
       PA.node('span', null, 'correlação de ordem entre o retorno previsto e o real em 20 pregões (t = ', PA.v(PA.num(ict.value), 'validation_summary', 'value', { metric: 'ic_ticker_t' }), '): nenhum método acertou a direção.'), '#teste-ranking'));
@@ -575,7 +607,162 @@
     if (gf) out.push(card('ev-gaf', 'Filtro de momento nas compras do GA', tByT(gf.t_med),
       PA.v(yr(gf.diff_med), 'ga_filter_pair', 'diff_med', { period: gf.period }),
       PA.node('span', null, 'sobre a regra original (t = ', PA.v(PA.num(gf.t_med), 'ga_filter_pair', 't_med', { period: gf.period }), '). Já ligado no ga_run.py.'), '#teste-filtro-ga'));
+    const st = stopRow('B3', 'stop10'); const sst = stopRow('Suécia', 'stop10');
+    if (st && sst) out.push(card('ev-stop', 'Stop por volatilidade na carteira de momento', Number(st.vs_top_med) < 0 && Number(sst.vs_top_med) < 0 ? 'bad' : 'warn',
+      sv(st, 'vs_top_med', yr(st.vs_top_med)),
+      PA.node('span', null, 'com stop de 1 desvio na B3, e ', sv(sst, 'vs_top_med', PA.spct(sst.vs_top_med)), ' na Suécia, contra segurar até o fim do prazo. O plano não usa stop fixo.'), '#teste-stop'));
+    const ses = ms('se_spread_12m_full');
+    if (ses) out.push(card('ev-se', 'Momento de 12 meses na bolsa sueca', tByT(ses.t), msv('se_spread_12m_full', 'value', yr(ses.value)),
+      PA.node('span', null, 'entre o terço superior e o inferior, 2011–2026 (t = ', msv('se_spread_12m_full', 't', PA.num(ses.t)), '). O resultado da B3 não se repetiu: trate a recomendação como sinal moderado.'),
+      '#teste-suecia', Math.abs(Number(ses.t)) < 2 ? 'Não se repetiu' : null));
     if (!out.length) { PA.empty(el, 'mom_summary'); return; }
     el.replaceChildren(...out);
+  });
+
+  // ------------------------------------------------------------ test 9: stops on the momentum portfolio
+  const MKT = [['B3', 0], ['Suécia', 1]];
+  const STOP_ROWS = [
+    ['stop05', 'Momento com stop', 'vs_top', 'de 0,5 desvio'],
+    ['stop10', 'Momento com stop', 'vs_top', 'de 1 desvio'],
+    ['stop15', 'Momento com stop', 'vs_top', 'de 1,5 desvio'],
+    ['plan10', 'Momento com stop', 'vs_top', 'de 1 desvio e alvo 2x'],
+    ['universo_stop10', 'Todas as ações', 'vs', 'com stop de 1 desvio'],
+  ];
+  dash.draw('stop-legend', (el) => {
+    el.replaceChildren(legend(MKT.map(([mk, c]) => [dash.colors[c], mk === 'B3' ? 'B3' : 'Bolsa sueca'])));
+  });
+  dash.draw('stop-chart', {
+    mount: () => ({}),
+    update: (el) => {
+      const all = PA.rows('stop_test');
+      if (!all || !all.length) { PA.empty(el, 'stop_test'); return; }
+      const get = (mk, s) => stopRow(mk, s);
+      el.replaceChildren();
+      const tip = PA.tip(el);
+      const width = Math.max(el.clientWidth, 300);
+      const labelW = Math.min(170, width * 0.38);
+      const rowH = 46;
+      const m = { t: 6, r: 58, b: 28, l: labelW };
+      const h = m.t + m.b + rowH * STOP_ROWS.length;
+      const vals = STOP_ROWS.flatMap(([s, , f]) => MKT.flatMap(([mk]) => {
+        const r = get(mk, s);
+        return r ? [Number(r[f + '_min'] ?? r[f + '_med']), Number(r[f + '_max'] ?? r[f + '_med'])] : [];
+      })).concat([0]).filter(Number.isFinite);
+      const x = d3.scaleLinear().domain(d3.extent(vals)).nice().range([m.l, width - m.r]);
+      const svg = svgOf(width, h, 'Efeito anual de cada stop na carteira de momento, na B3 e na bolsa sueca, 2011–2026: mediana e faixa das 20 grades de datas');
+      svg.append('g').attr('transform', `translate(0,${h - m.b})`)
+        .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor((width - labelW) / 80))).tickFormat((v) => (v > 0 ? '+' : '') + v + '%'));
+      svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.t).attr('y2', h - m.b).style('stroke', 'var(--cds-chart-reference)');
+      STOP_ROWS.forEach(([s, l1, f, l2], i) => {
+        const cy = m.t + rowH * i + rowH / 2;
+        const g = svg.append('g');
+        g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy - 2).attr('text-anchor', 'end').text(l1);
+        g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy + 11).attr('text-anchor', 'end')
+          .text(l2 || '');
+        MKT.forEach(([mk, c], j) => {
+          const r = get(mk, s);
+          if (!r) return;
+          const y = cy + (j ? 7 : -7);
+          const lo = r[f + '_min'] ?? r[f + '_med'];
+          const hi = r[f + '_max'] ?? r[f + '_med'];
+          g.append('line').attr('x1', x(lo)).attr('x2', x(hi)).attr('y1', y).attr('y2', y)
+            .attr('stroke-width', 2).attr('stroke-linecap', 'round').style('stroke', dash.colors[c]);
+          g.append('circle').attr('cx', x(r[f + '_med'])).attr('cy', y).attr('r', 5)
+            .style('fill', dash.colors[c]).style('stroke', 'var(--color-panel)').attr('stroke-width', 2);
+          g.append('text').attr('class', 'pa-lbl').attr('x', width - m.r + 6).attr('y', y + 4).text(PA.spct(r[f + '_med']));
+        });
+        g.append('rect').attr('x', 0).attr('width', width).attr('y', cy - rowH / 2).attr('height', rowH).style('fill', 'transparent')
+          .on('mousemove', (ev) => {
+            const out = [l1 + ' ' + (l2 || (f === 'vs_top' ? 'na carteira de momento' : '')), f === 'vs_top' ? 'Contra a mesma carteira sem stop, 2011–2026:' : 'Contra todas as ações sem stop, 2011–2026:'];
+            MKT.forEach(([mk]) => {
+              const r = get(mk, s);
+              if (r) out.push(`${mk}: ${PA.spct(r[f + '_med'])} ao ano (de ${PA.spct(r[f + '_min'] ?? r[f + '_med'])} a ${PA.spct(r[f + '_max'] ?? r[f + '_med'])}), t ${PA.num(f === 'vs_top' ? r.t_top_med : r.t_med)}, queda máxima ${PA.pct(r.max_dd)}, ${PA.pct(r.left)} das posições saem antes`);
+            });
+            tip.show(ev, out);
+          })
+          .on('mouseleave', () => tip.hide());
+      });
+      el.append(svg.node());
+    },
+  });
+
+  const posRow = (market, strategy) => PA.find(PA.rows('stop_pos'), { market, strategy });
+  const pv = (r, f, txt) => PA.v(txt, 'stop_pos', f, { market: r.market, strategy: r.strategy });
+  const stat = (big, ...label) => PA.node('div', 'pa-stat', PA.node('div', 'pa-stat-num', big), PA.node('div', 'pa-small', ...label));
+
+  dash.draw('stop-stats', (el) => {
+    const b = stopRow('B3', 'stop10'); const s = stopRow('Suécia', 'stop10');
+    const b0 = stopRow('B3', 'top_12m'); const s0 = stopRow('Suécia', 'top_12m');
+    const pb = posRow('B3', 'stop10'); const ps = posRow('Suécia', 'stop10');
+    if (!b || !s || !b0 || !s0 || !pb || !ps) { PA.empty(el, 'stop_test'); return; }
+    el.replaceChildren(
+      stat(sv(b, 'vs_top_med', yr(b.vs_top_med)), 'com stop de 1 desvio na B3 (Suécia: ', sv(s, 'vs_top_med', PA.spct(s.vs_top_med)), '). Pior em todas as 20 grades nos dois mercados.'),
+      stat(PA.node('span', null, sv(b0, 'max_dd', PA.pct(b0.max_dd)), ' → ', sv(b, 'max_dd', PA.pct(b.max_dd))),
+        'queda máxima da carteira na B3, sem → com stop; quase toda pelo crash de out/2026 (Suécia: ', sv(s0, 'max_dd', PA.pct(s0.max_dd)), ' → ', sv(s, 'max_dd', PA.pct(s.max_dd)), ').'),
+      stat(pv(pb, 'recovered', PA.pct(pb.recovered)), 'das ações stopadas terminariam o prazo acima do preço de saída (Suécia: ', pv(ps, 'recovered', PA.pct(ps.recovered)), ').'),
+      stat(PA.node('span', null, pv(pb, 'worst_pos_plain', PA.pct(pb.worst_pos_plain)), ' → ', pv(pb, 'worst_pos', PA.pct(pb.worst_pos))),
+        'pior posição em 20 pregões na B3, sem → com stop: o stop corta a cauda, mas o custo nas demais é maior.')
+    );
+  });
+
+  dash.draw('stop-note', (el) => {
+    const pb = posRow('B3', 'stop10'); const b15 = stopRow('B3', 'stop15'); const s15 = stopRow('Suécia', 'stop15');
+    const b1826 = stopRow('B3', 'stop10', '2011–2018');
+    const b0_1826 = stopRow('B3', 'top_12m', '2011–2018');
+    if (!pb || !b15 || !s15 || !b1826 || !b0_1826) { el.textContent = '—'; return; }
+    el.replaceChildren(
+      PA.p('Por que o stop custa: com stop de 1 desvio, ', pv(pb, 'stopped', PA.pct(pb.stopped)), ' das posições saem antes do fim do prazo. A saída média dessas foi ',
+        pv(pb, 'stopped_ret', PA.spct(pb.stopped_ret)), ', contra ', pv(pb, 'stopped_would_be', PA.spct(pb.stopped_would_be)),
+        ' se tivessem ficado até o fim: o stop não poupou perda nelas. E o dinheiro fica parado até a próxima troca, que muitas vezes recompra a mesma ação, pagando custo de novo.'),
+      PA.p('Quanto mais largo, menos custou: 1,5 desvio mudou o retorno em ', sv(b15, 'vs_top_med', yr(b15.vs_top_med)), ' na B3 e ',
+        sv(s15, 'vs_top_med', yr(s15.vs_top_med)), ' na Suécia. A queda máxima menor na B3 vem do circuit breaker de 26/10/2026; em 2011–2018 a carteira com stop de 1 desvio caiu mais (',
+        sv(b1826, 'max_dd', PA.pct(b1826.max_dd)), ' contra ', sv(b0_1826, 'max_dd', PA.pct(b0_1826.max_dd)), ' sem stop).'),
+      PA.p('Por isso o plano deste painel sai no fim do prazo e controla o risco pelo tamanho da posição. O stop de 1,5 desvio aparece só como proteção opcional contra um evento extremo, com o custo medido aqui.')
+    );
+  });
+
+  dash.draw('stop-table', (el) => {
+    const rows = PA.rows('stop_test');
+    if (!rows) { el.replaceChildren(); return; }
+    const order = ['top_12m', 'stop05', 'stop10', 'stop15', 'plan10', 'universo_stop10'];
+    const out = [];
+    MKT.forEach(([mk]) => order.forEach((s) => {
+      const r = stopRow(mk, s);
+      if (!r) return;
+      const plain = s === 'top_12m';
+      const f = s === 'universo_stop10' ? 'vs' : 'vs_top';
+      out.push(PA.node('tr', null,
+        PA.node('td', null, mk), PA.node('td', 'pa-wrap', r.label),
+        PA.node('td', 'pa-num', plain ? '—' : [sv(r, f + '_med', PA.spct(r[f + '_med'])), ' (', sv(r, f + '_min', PA.spct(r[f + '_min'])), ' a ', sv(r, f + '_max', PA.spct(r[f + '_max'])), ')']),
+        PA.node('td', 'pa-num', sv(r, 'cagr', PA.pct(r.cagr))), PA.node('td', 'pa-num', sv(r, 'vol', PA.pct(r.vol))),
+        PA.node('td', 'pa-num', sv(r, 'max_dd', PA.pct(r.max_dd))), PA.node('td', 'pa-num', sv(r, 'worst', PA.pct(r.worst))),
+        PA.node('td', 'pa-num', sv(r, 'left', PA.pct(r.left)))));
+    }));
+    el.replaceChildren(...out);
+  });
+
+  // ------------------------------------------------------------ test 10: momentum in Stockholm
+  dash.draw('se-stats', (el) => {
+    const top = ms('se_top_12m_full'); const bot = ms('se_bot_12m_full'); const sp = ms('se_spread_12m_full');
+    const yp = ms('se_years_positive'); const yt = ms('se_years_total');
+    const ga = PA.find(PA.rows('se_test'), { period: '2019–2026', strategy: 'ga_comprar' });
+    if (!top || !bot || !sp || !yp || !yt) { PA.empty(el, 'mom_summary'); return; }
+    const out = [
+      stat(msv('se_top_12m_full', 'value', PA.spct(top.value)), 'ao ano, terço superior acima da média (t = ', msv('se_top_12m_full', 't', PA.num(top.t)), '; B3: ',
+        ms('top_12m_full') ? msv('top_12m_full', 'value', PA.spct(ms('top_12m_full').value)) : '—', ')'),
+      stat(msv('se_spread_12m_full', 'value', PA.spct(sp.value)), 'ao ano entre o terço superior e o inferior (t = ', msv('se_spread_12m_full', 't', PA.num(sp.t)), '; B3: ',
+        ms('spread_12m_full') ? msv('spread_12m_full', 'value', PA.spct(ms('spread_12m_full').value)) : '—', ')'),
+      stat(PA.node('span', null, msv('se_years_positive', 'value', PA.int(yp.value)), '/', msv('se_years_total', 'value', PA.int(yt.value))), 'anos com o terço superior acima da média'),
+    ];
+    if (ga) out.push(stat(PA.v(PA.spct(ga.vs_med), 'se_test', 'vs_med', { period: ga.period, strategy: ga.strategy }), 'ao ano, regra de COMPRA do GA em 2019–2026 na Suécia: abaixo da média, como na B3'));
+    el.replaceChildren(...out);
+  });
+
+  dash.draw('se-lede', (el) => {
+    const n = ms('se_n_stocks'); const n11 = ms('se_n_2011');
+    if (!n || !n11) { el.textContent = '—'; return; }
+    el.replaceChildren('Mesmo código, regras e custos do teste 5, em ', msv('se_n_stocks', 'value', PA.int(n.value)),
+      ' ações de grande e média capitalização listadas hoje em Estocolmo (', msv('se_n_2011', 'value', PA.int(n11.value)),
+      ' com preços desde 2011), contra a carteira de todas elas. Calendário e mercado pelo índice OMXS30. Só empresas listadas hoje, como na B3.');
   });
 })();

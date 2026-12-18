@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from analysis.prob_engine import ga_filter_test, momentum_test, signal_audit, stage_rule_test, stage_test, walkforward as wf
+from analysis.prob_engine import ga_filter_test, momentum_test, signal_audit, stage_rule_test, stage_test, stop_test, sweden, walkforward as wf
 from analysis.prob_engine.engine import (
     ESTIMATORS,
     YS,
@@ -42,9 +42,12 @@ COST = 0.0055
 SETUPS = ((0.05, 0.05), (0.10, 0.05), (0.10, 0.10), (0.20, 0.10))
 SETUP_ZS = (20, 60)
 # Volatility-sized trade plan: stop at k standard deviations of the horizon's
-# return, target at twice the stop (reward:risk 2:1). k = 1 is the default.
+# return, target at twice the stop (reward:risk 2:1). In the momentum portfolio
+# every stop cost return (stop_test.py), the tighter the more, so the dashboard
+# shows the widest one as an optional protective stop.
 PLAN_MULTS = (0.5, 1.0, 1.5)
 PLAN_RR = 2.0
+PLAN_DEFAULT = 1.5
 LADDER_LEVELS = tuple(range(1, 21)) + (25, 30, 40, 50)  # percent moves in the touch ladder
 PRICE_SESSIONS = 252  # price history shown on the dashboard
 STAGE_ACTION = {
@@ -318,8 +321,10 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
                 p_alvo = sum(wi * float(np.mean(cd == 1)) for wi, cd in zip(w, codes_list))
                 p_stop = sum(wi * float(np.mean(cd == -1)) for wi, cd in zip(w, codes_list))
                 ev = sum(wi * float(np.mean(r)) for wi, r in zip(w, res_list)) - COST
+                p_any = touch_probs(pool, q, stp, z)["down"][est]  # stop touched at all within z, no target
                 plan.append({
-                    "ticker": short, "z": z, "mult": int(k) if float(k).is_integer() else k, "default": bool(k == 1.0),
+                    "ticker": short, "z": z, "mult": int(k) if float(k).is_integer() else k, "default": bool(k == PLAN_DEFAULT),
+                    "p_stop_any": _pct(p_any),
                     "stop": _pct(stp, 1), "alvo": _pct(tgt, 1),
                     "stop_price": _num(close_now * (1 - stp), 4), "alvo_price": _num(close_now * (1 + tgt), 4),
                     "p_alvo": _pct(p_alvo), "p_stop": _pct(p_stop), "p_prazo": _pct(1 - p_alvo - p_stop),
@@ -499,6 +504,55 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
     mom_years = [{"year": int(r.year), "superior": _pct(r.superior, 1), "meio": _pct(r.meio, 1),
                   "inferior": _pct(r.inferior, 1)} for _, r in momentum_test.years_table(mextra).iterrows()]
 
+    # ---------------------------------------------------------- volatility stops on the momentum portfolio, B3 and Sweden
+    se_assets, omx, se_skipped = sweden.load_sweden()
+    stop_rows, stop_pos = [], []
+    markets = (("B3", assets, market["b3"]), ("Suécia", se_assets, omx))
+    for mk, a_, idx in markets:
+        sgrid, spos = stop_test.study(a_, idx)
+        for _, r in stop_test.table(sgrid).iterrows():
+            stop_rows.append({"market": mk, "period": r.period, "strategy": r.strategy, "label": r.label,
+                              "vs_med": _pct(r.vs_med, 1), "vs_min": _pct(r.vs_min, 1), "vs_max": _pct(r.vs_max, 1),
+                              "t_med": _num(r.t_med, 2), "vs_top_med": _pct(r.vs_top_med, 1),
+                              "vs_top_min": _pct(r.vs_top_min, 1), "vs_top_max": _pct(r.vs_top_max, 1),
+                              "top_pos_share": _pct(r.top_pos_share, 0), "t_top_med": _num(r.t_top_med, 2),
+                              "cagr": _pct(r.cagr, 1), "vol": _pct(r.vol, 1), "max_dd": _pct(r.max_dd, 1),
+                              "worst": _pct(r.worst, 1), "left": _pct(r.left, 1), "turnover": _pct(r.turnover, 0),
+                              "grids": int(r.grids)})
+        for _, r in stop_test.position_table(spos).iterrows():
+            stop_pos.append({"market": mk, "strategy": r.strategy, "label": stop_test.LABELS.get(r.strategy, r.strategy),
+                             "positions": int(r.positions), "stopped": _pct(r.stopped, 1), "target": _pct(r.target, 1),
+                             "stopped_ret": _pct(r.stopped_ret, 1), "stopped_would_be": _pct(r.stopped_would_be, 1),
+                             "recovered": _pct(r.recovered, 0), "p05": _pct(r.p05, 1), "p05_plain": _pct(r.p05_plain, 1),
+                             "worst_pos": _pct(r.worst_pos, 1), "worst_pos_plain": _pct(r.worst_pos_plain, 1),
+                             "mean_pos": _pct(r.mean_pos, 2), "mean_pos_plain": _pct(r.mean_pos_plain, 2)})
+
+    # ---------------------------------------------------------- momentum on a second market: Stockholm
+    se_grid, se_extra = momentum_test.study(se_assets, omx)
+    se_rows = []
+    for _, r in momentum_test.table(se_grid[se_grid.period != momentum_test.FULL[0]]).iterrows():
+        se_rows.append({"period": r.period, "strategy": r.strategy, "label": r.label,
+                        "vs_med": _pct(r.vs_med, 1), "vs_min": _pct(r.vs_min, 1), "vs_max": _pct(r.vs_max, 1),
+                        "pos_share": _pct(r.pos_share, 0), "t_med": _num(r.t_med, 2),
+                        "n_med": _num(r.n_med, 1), "empty_share": _pct(r.empty_share, 0),
+                        "turnover": _pct(r.turnover, 0), "beta": _num(r.beta, 2),
+                        "max_dd": _pct(r.max_dd, 1), "grids": int(r.grids)})
+    se_keep = ("top_12m_full", "bot_12m_full", "mid_12m_full", "spread_12m_full", "top_3m_full",
+               "years_positive", "years_total", "years_bottom_negative")
+    for r in momentum_test.summary(se_grid, se_extra):
+        if r["metric"] in se_keep:
+            mom_summary.append({"metric": "se_" + r["metric"],
+                                "value": int(r["value"]) if r["metric"] in counts else _pct(r["value"], 1),
+                                "t": None if r["t"] is None else _num(r["t"], 2)})
+    first = pd.Series({t: a_.px.index.min() for t, a_ in se_assets.items()})
+    mom_summary += [
+        {"metric": "se_n_stocks", "value": int(len(se_assets)), "t": None},
+        {"metric": "se_n_2011", "value": int((first <= pd.Timestamp("2011-01-31")).sum()), "t": None},
+    ]
+    se_years = [{"year": int(r.year), "superior": _pct(r.superior, 1), "meio": _pct(r.meio, 1),
+                 "inferior": _pct(r.inferior, 1)} for _, r in momentum_test.years_table(se_extra).iterrows()]
+    se_skipped_rows = [{"ticker": k, "reason": v} for k, v in sorted(se_skipped.items())]
+
     # ---------------------------------------------------------- GA audit
     ga_groups, ga_trades = [], []
     if signals_path and signals_path.exists():
@@ -562,6 +616,8 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
     rule_code = (Path(__file__).parent / "stage_rule_test.py").read_text()
     mom_code = (Path(__file__).parent / "momentum_test.py").read_text()
     gf_code = (Path(__file__).parent / "ga_filter_test.py").read_text()
+    stop_code = (Path(__file__).parent / "stop_test.py").read_text()
+    se_code = (Path(__file__).parent / "sweden.py").read_text()
     mf_code = Path(momentum_filter.__file__).read_text()
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     common = [
@@ -597,6 +653,13 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
         "ga_groups": (ga_groups, []),
         "ga_trades": (ga_trades, []),
         "skipped": (skipped_rows, []),
+        "stop_test": (stop_rows, [{"label": "stop_test.py", "value": stop_code, "type": "code", "lang": "python"},
+                                  {"label": "sweden.py", "value": se_code, "type": "code", "lang": "python"}]),
+        "stop_pos": (stop_pos, []),
+        "se_test": (se_rows, [{"label": "sweden.py", "value": se_code, "type": "code", "lang": "python"},
+                              {"label": "Preços da Suécia", "value": "Yahoo Finance, ações de Estocolmo (.ST) e índice OMXS30 (^OMX)"}]),
+        "se_years": (se_years, []),
+        "se_skipped": (se_skipped_rows, []),
     }
     for name, (rows, extra_meta) in files.items():
         payload = {"rows": rows, "meta": extra_meta + common}
@@ -624,6 +687,11 @@ def main():
         for t, v in sorted(status.items()):
             if v[:2] != "20" or (not t.endswith("-USD") and v < newest):
                 print(f"  {t}: {v}")
+        from analysis.prob_engine.sweden import SE_CACHE, SE_INDEX, SE_TICKERS
+        se_status = refresh_prices(list(SE_TICKERS) + [SE_INDEX], SE_CACHE)
+        se_dates = pd.Series({t: v for t, v in se_status.items() if v[:2] == "20"})
+        print(f"precos da Suecia atualizados: {len(se_dates)} de {len(se_status)}; "
+              f"sessao mais recente {se_dates.max() if len(se_dates) else None}")
     build(Path(args.out), Path(args.walkforward) if args.walkforward else None,
           Path(args.signals) if args.signals else None)
 
