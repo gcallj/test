@@ -4,6 +4,7 @@ Usage:
     python -m analysis.prob_engine.report --out output/prob_engine_report \
         --walkforward output/prob_engine_report/wf.pkl
     python -m analysis.prob_engine.report --only-search2   # test 12 only, from the cache
+    python -m analysis.prob_engine.report --only-search3   # test 13 for both dashboards, from the last run
 
 Every file carries this module's own source in `meta` so a reader can see how
 each number was produced. Prices: Yahoo Finance daily bars, dividend/split
@@ -14,6 +15,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import shutil
 import pickle
 from datetime import datetime, timezone
 from pathlib import Path
@@ -705,6 +708,8 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
         **search2_files(),
     }
     write_files(out_dir, files, common)
+    if out_dir.resolve() == Path(SEARCH3_OUT["B3"]).resolve():
+        write_search3()  # test 13 for both dashboards, after the files it copies
     print("chosen estimators:", chosen)
     print({k: len(v[0]) for k, v in files.items()})
     return chosen
@@ -757,6 +762,80 @@ def search2_files() -> dict:
     return {"search2": (rows, code + sources), "search2_verdict": (verdict, [])}
 
 
+SEARCH3_OUT = {"B3": "output/prob_engine_report", "Suécia": "output/prob_engine_report_se"}
+
+
+def search3_files(home: str, tabs: dict | None = None) -> dict:
+    """Test 13 (strategy_search3.py) for one home market's dashboard: every
+    rule in the home market and in its confirmation pool, the verdict, the
+    growth of 1 for the approved rules, and the stocks each rule holds today."""
+    from analysis.prob_engine import dividends, rates, strategy_search3 as T
+    from analysis.prob_engine.data import REPO_ROOT
+
+    if tabs is None:
+        out = REPO_ROOT / "output" / "strategy_search3"
+        tabs = {k: pd.read_csv(out / f"{k}.csv") for k in ("table", "verdict", "curves", "years")} \
+            if (out / "verdict.csv").exists() else T.run(out)
+    pool = T.MARKETS[home]["pool"]
+    mkts = (home, pool)
+    tab = tabs["table"][tabs["table"].market.isin(mkts)]
+    rows = [{"market": r.market, "period": r.period, "strategy": r.strategy, "label": T.LABELS.get(r.strategy, r.strategy),
+             "family": T.FAMILY.get(r.strategy, ""), "alpha_med": _pct(r.alpha_med, 1), "alpha_min": _pct(r.alpha_min, 1),
+             "alpha_max": _pct(r.alpha_max, 1), "alpha_t": _num(r.alpha_t_med, 2), "alpha_pos_share": _pct(r.alpha_pos_share, 0),
+             "alpha_raw": _pct(r.alpha_raw_med, 1), "vs_med": _pct(r.vs_med, 1), "beta": _num(r.beta, 2),
+             "cagr": _pct(r.cagr, 1), "vol": _pct(r.vol, 1), "sharpe": _num(r.sharpe, 2), "max_dd": _pct(r.max_dd, 1),
+             "cash": _pct(r.cash, 1), "turnover": _pct(r.turnover, 0), "invested": _pct(r.invested, 0),
+             "n_med": _num(r.n_med, 1), "grids": int(r.grids)}
+            for _, r in tab.iterrows()]
+    v = tabs["verdict"][tabs["verdict"].market == home]
+    verdict = [{"candidate": r.candidate, "rule": r.rule, "label": r.label, "family": r.family, "detail": r.detail,
+                "market": r.market, "period": r.period, "alpha": _pct(r.alpha, 1), "t": _num(r.t, 2), "sub": r["sub"],
+                "pass_screen": bool(r.pass_screen), "survivors": int(r.survivors), "pool": r.pool,
+                "pool_period": r.pool_period, "alpha_pool": _pct(r.alpha_pool, 1), "t_pool": _num(r.t_pool, 2),
+                "holm_threshold": _num(r.holm_threshold, 5), "t_needed": _num(r.t_needed, 2), "pool_sub": r.pool_sub,
+                "pass_holm": bool(r.pass_holm), "pass_pool_periods": bool(r.pass_pool_periods), "passed": bool(r.passed)}
+               for _, r in v.iterrows()]
+    approved = [r["rule"] for r in verdict if r["passed"]]
+    show = ["universo"] + approved
+    cv = tabs["curves"]
+    cv = cv[cv.market.isin(mkts) & cv.strategy.isin(show)]
+    curves = [{"market": r.market, "strategy": r.strategy, "label": T.LABELS.get(r.strategy, r.strategy),
+               "date": str(pd.Timestamp(r.date).date()), "value": _num(r.value, 4)} for _, r in cv.iterrows()]
+    yr = tabs["years"]
+    yr = yr[yr.market.isin(mkts) & yr.strategy.isin(approved)]
+    years = [{"market": r.market, "strategy": r.strategy, "label": T.LABELS.get(r.strategy, r.strategy),
+              "year": int(r.year), "excess": _pct(r.excess, 1)} for _, r in yr.iterrows()]
+    now, state = T.today(home)
+    keep = sorted(set(approved) | {"mom", "lowbeta", "rot_mom"})
+    now = now.sort_values("rank_mom")
+    picks = [{"ticker": r.ticker, "rank_mom": int(r.rank_mom), "mom_12_1": _pct(r.mom, 1), "beta": _num(r.beta, 2),
+              "vol_year": _pct(r.vol * math.sqrt(252), 1), "dividend_yield": _pct(r.divyield, 1),
+              **{k: bool(r["in_" + k]) for k in keep}} for _, r in now.iterrows()]
+    state.update({"approved": ",".join(approved), "home": home, "pool": pool,
+                  "index_vs_ma200": _pct(state["index_vs_ma200"], 1)})
+    here = Path(__file__).parent
+    code = [{"label": f, "value": (here / f).read_text(), "type": "code", "lang": "python"}
+            for f in ("strategy_search3.py", "markets.py", "rates.py", "dividends.py")]
+    sources = [{"label": "Juros do caixa", "value": "; ".join(rates.SOURCES.values())},
+               {"label": "Preços e dividendos", "value": "Yahoo Finance (preços ajustados; coluna de dividendos)"}]
+    return {"search3": (rows, code + sources), "search3_verdict": (verdict, []), "search3_curves": (curves, []),
+            "search3_years": (years, []), "search3_now": (picks, []), "search3_state": ([state], [])}
+
+
+SE_EARLIER = ("se_test", "se_search_verdict", "search2_verdict")  # earlier Swedish tests the Swedish page sums up
+
+
+def write_search3(tabs: dict | None = None) -> None:
+    """Test 13 into both dashboards' folders; the Swedish one also gets the
+    earlier tests it sums up, copied from the main report."""
+    for home, out in SEARCH3_OUT.items():
+        write_files(Path(out), search3_files(home, tabs), _common_meta())
+    main_dir, se_dir = Path(SEARCH3_OUT["B3"]), Path(SEARCH3_OUT["Suécia"])
+    for k in SE_EARLIER:
+        if (main_dir / f"{k}.json").exists():
+            shutil.copy(main_dir / f"{k}.json", se_dir / f"{k}.json")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="output/prob_engine_report")
@@ -766,9 +845,14 @@ def main():
                     help="download all prices again (closed sessions only) before building")
     ap.add_argument("--only-search2", action="store_true",
                     help="write only test 12 (search2*.json), from the cached prices")
+    ap.add_argument("--only-search3", action="store_true",
+                    help="write only test 13 (search3*.json) for both dashboards, from the last run's tables")
     args = ap.parse_args()
     if args.only_search2:
         write_files(Path(args.out), search2_files(), _common_meta())
+        return
+    if args.only_search3:
+        write_search3()
         return
     if args.refresh_prices:
         from analysis.prob_engine.data import MARKET_TICKER, default_universe, refresh_prices

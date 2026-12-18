@@ -1,6 +1,7 @@
 // Local check of the dashboard on harness/page.html (build it with build_page.py first).
 //   node check.js                 # widths 420 and 1200, screenshots in shots/
 //   node check.js --caption 13.5  # same, with a larger caption font (a wider real font)
+//   node check.js --hash teste13  # the Swedish page (build_page.py --page se.html): open on its own card
 // Reports, per width and tab: script errors, elements past the page's right edge,
 // drawings left at "—", and SVG text that sticks out of its chart. Then checks the
 // tabs: links to a card, group chips, a map click, opening on a #hash, print and keys.
@@ -13,6 +14,7 @@ const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : dflt; };
 const caption = opt('--caption', null);
 const widths = opt('--widths', '420,1200').split(',').map(Number);
+const HASH = opt('--hash', 'teste-busca3');
 const PAGE = 'file://' + path.join(__dirname, 'page.html');
 const SHOTS = path.join(__dirname, 'shots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -66,8 +68,9 @@ fs.mkdirSync(SHOTS, { recursive: true });
       await p.screenshot({ path: path.join(SHOTS, `${w}_${t}.png`), fullPage: true });
     }
     // Behaviour of the tabs.
-    await p.click('[role="tab"][aria-controls="evidencias"]'); await p.waitForTimeout(400);
-    const ev = await p.$('.pa-verdict-card a.pa-link');
+    const evTab = await p.$('[role="tab"][aria-controls="evidencias"]');
+    if (evTab) { await evTab.click(); await p.waitForTimeout(400); }
+    const ev = evTab ? await p.$('.pa-verdict-card a.pa-link') : null;
     if (ev) {
       const href = await ev.getAttribute('href');
       await ev.click(); await p.waitForTimeout(1400);
@@ -95,10 +98,10 @@ fs.mkdirSync(SHOTS, { recursive: true });
     report('script errors', all);
     await p.close();
   }
-  const { p, errs } = await open(1200, '#teste-busca');
+  const { p, errs } = await open(1200, '#' + HASH);
   await p.waitForTimeout(800);
-  const top = await p.evaluate(() => { const e = document.getElementById('teste-busca'); return e ? Math.round(e.getBoundingClientRect().top) : null; });
-  console.log(`opening on #teste-busca: open ${(await visible(p)).join(', ')}, top ${top}px`);
+  const top = await p.evaluate((h) => { const e = document.getElementById(h); return e ? Math.round(e.getBoundingClientRect().top) : null; }, HASH);
+  console.log(`opening on #${HASH}: open ${(await visible(p)).join(', ')}, top ${top}px`);
   if (top === null || top < 0 || top > 120) report('opening on a #hash', [top]);
   report('script errors on #hash', errs);
   await b.close();

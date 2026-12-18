@@ -14,14 +14,24 @@ documento leva a pesquisa para o Mac.
 Em 2026-12-18 o segundo lote foi pré-registrado (`3cca125`), aprovado pelo usuário e rodado no
 Mac: é o teste 12, `strategy_search2.py` (seção "Segundo lote"). Nenhum candidato passou.
 No mesmo dia ele foi para o painel (aba Testes, `#teste-busca2`), com o placar e o cartão do
-beta baixo medidos acima do caixa. O próximo passo é, antes de qualquer rodada nova,
-pré-registrar o terceiro lote (seção "Próximo lote").
+beta baixo medidos acima do caixa.
+
+Depois o usuário pediu "muito mais métodos", sobretudo para a Suécia, e um painel separado
+para cada mercado. O terceiro lote (teste 13, 23 métodos em dois mercados, `strategy_search3.py`)
+foi pré-registrado em `d0f78fd`, aprovado e rodado no mesmo dia: passaram 3 métodos na Suécia
+e 2 na B3 (seção "Terceiro lote"). Os dois painéis foram publicados em seguida. O próximo passo
+é, antes de qualquer rodada nova, pré-registrar o quarto lote (seção "Próximo lote").
 
 ## Onde parou
 
-- **Painel:** artefato do tipo Data, https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn
+- **Painel da B3:** artefato do tipo Data, https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn
   (slug `25dd3395-8a10-49d1-9d84-6f9a934f9661`). Cinco abas: Hoje, Ativos, O que funciona
-  (veredictos e placar), Testes (12 testes por tema) e Método.
+  (veredictos e placar, só B3), Testes (por tema, com o teste 13 em `#teste-busca3`) e Método.
+  Fonte: `dashboard/index.html`.
+- **Painel da Suécia:** artefato do tipo Data, https://claude.ai/artifact/LTejuCDmXM5hDMeJyFE4n4
+  (slug `9d963afe-9aca-4b57-a51f-3b3a15cfd249`). Quatro abas: Hoje (carteira de cada método
+  aprovado e curvas), Os 23 métodos (`#teste13`), Testes anteriores (9, 10 e 12) e Método.
+  Fonte: `dashboard/se.html`. Os dois painéis se ligam pelo cabeçalho.
 - **Testes já feitos** (números 2011–2026 salvo indicação, depois de custos):
 
 | Ideia | B3 | Suécia | Situação |
@@ -39,11 +49,16 @@ pré-registrar o terceiro lote (seção "Próximo lote").
 | Teste 12: beta baixo + momento (B3 principal) | −1,0% (t −0,30) | +5,7% | não passou |
 | Teste 12: beta baixo + momento (Suécia principal) | −1,0% | +5,7% (t 2,67), 2003–2026 | não passou: Holm e subperíodos ok, mas negativo na B3 |
 | Teste 12: momento nos EUA / Alemanha + França | — | — | não passaram: +0,8% (t 0,57) e +1,7% (t 1,13), 2003–2026 |
+| Teste 13: momento 12-1 | +4,4% (t 1,93) | não passou na triagem | **passou na B3**: México + Chile +4,9% (t 3,06) |
+| Teste 13: momento 12-1 por volatilidade | +4,4% (t 1,96) | não passou na triagem | **passou na B3**: México + Chile +4,1% (t 2,58) |
+| Teste 13: rotação de momento com MM200 do índice | +1,7% (t 0,44) | +8,6% (t 2,89), 2003–2026 | **passou na Suécia**: nórdicos +13,3% (t 4,08) |
+| Teste 13: beta baixo + momento | −1,0% | +5,7% (t 2,67) | **passou na Suécia**: nórdicos +7,9% (t 3,90) |
+| Teste 13: beta baixo | +0,8% | +4,5% (t 3,73) | **passou na Suécia**: nórdicos +3,5% (t 3,05) |
 
-O placar do painel lê esses números dos JSON; a tabela acima é só para orientação. No placar,
-a linha "Beta baixo" mostra o alfa acima do caixa (teste 12), com veredito "Só na Suécia", e
-uma nota com o resultado do teste 10; "Beta baixo + momento" é linha nova; momento, MM200 e
-novembro a abril ganharam uma nota com o teste 12.
+Os painéis leem esses números dos JSON; a tabela acima é só para orientação. O placar da B3
+traz só a B3: as linhas de regras de ações usam o alfa acima do CDI do teste 13, com o
+veredito do teste 13 (Passou, Só na B3, Fraco, Perdeu). A Suécia não aparece mais no painel
+da B3; o painel sueco mostra os testes 9, 10, 12 e 13.
 
 ## Configurar o Mac
 
@@ -70,7 +85,7 @@ pip install pandas numpy scipy yfinance pytest
 python -m pytest tests/test_prob_engine.py tests/test_momentum_filter.py -q
 ```
 
-Devem passar 42 testes (eram 37 antes do teste 12). No Mac do usuário o `.venv` usa o Python
+Devem passar 46 testes (42 antes do teste 13). No Mac do usuário o `.venv` usa o Python
 3.9.6 do sistema e funciona. Depois, a primeira rodada completa (baixa ~116 ativos da B3 e ~108
 da Suécia desde 2000, uns 100 MB em CSV):
 
@@ -110,9 +125,18 @@ Tudo em `analysis/prob_engine/`. O `README.md` da pasta tem o detalhe.
 - `rates.py`: juros do caixa (CDI do SGS 12, Riksbank, T-bill `^IRX`, depósito do BCE), em
   `output/prob_engine_rates`.
 - `markets.py`: EUA (lista do S&P 100) e Alemanha + França (DAX 40 + CAC 40), em
-  `output/prob_engine_cache_us` e `output/prob_engine_cache_eu`.
+  `output/prob_engine_cache_us` e `output/prob_engine_cache_eu`; desde o teste 13, também os
+  grupos de confirmação "Nórdicos" (Noruega, Dinamarca, Finlândia) e "América Latina"
+  (México, Chile), por `load_pool`.
+- `strategy_search3.py`: o terceiro lote (teste 13). `today(name)` dá a carteira de cada
+  método aprovado no último fechamento. `report.py` grava os conjuntos `search3*` dos dois
+  painéis: `output/prob_engine_report` (B3) e `output/prob_engine_report_se` (Suécia).
 - `report.py`: roda tudo e grava um JSON `{rows, meta}` por conjunto de dados.
-- `dashboard/`: o painel (`index.html` e scripts) e `dashboard/harness/`, o verificador local.
+- `dashboard/`: os dois painéis e `dashboard/harness/`, o verificador local.
+  - B3: `index.html` com `pa.js`, `app.js`, `tabs.js`, `detail.js`, `tests.js`, `rule.js`,
+    `decide.js`, `search2.js` e `search3.js`;
+  - Suécia: `se.html` com `pa.js`, `tabs.js`, `search3.js` e `se.js`;
+  - `pa.js` (formatos, marcas `PA.v`, dicas) e `search3.js` (teste 13) servem aos dois.
 
 ## Regras para novas estratégias (as mesmas da busca)
 
@@ -155,7 +179,55 @@ As checagens mostram o seguinte (não são resultado do lote):
   Europa +0,8%. O momento não acrescenta nada claro dentro do beta baixo.
 - **Beta baixo fora da B3 e da Suécia:** Europa +4,4% (t 3,24), EUA +1,6% (t 1,17).
 
+## Terceiro lote (teste 13): feito em 2026-12-18, 3 métodos passaram na Suécia e 2 na B3
+
+Pré-registrado em `d0f78fd`, rodado logo depois com os preços até 17/12/2026. Alfa de Jensen
+acima do caixa local, mediana das 20 grades, mesma régua dos testes anteriores.
+
+- **Triagem no mercado de casa:** t ≥ 1,65 no período inteiro (B3 2011–2026, Suécia
+  2003–2026) e alfa positivo em cada subperíodo.
+- **Confirmação em mercados nunca usados:** Holm a 5% (bilateral) pelo número de sobreviventes
+  da triagem, mais alfa positivo nos três subperíodos do grupo. B3 → México + Chile; Suécia →
+  Noruega + Dinamarca + Finlândia. Os preços do grupo são divididos pelo caixa local.
+
+| Mercado | Método | Casa: alfa (t) | Grupo: alfa (t) | Corte | Resultado |
+|---|---|---|---|---|---|
+| Suécia | Rotação de momento com MM200 do índice | +8,6% (2,89) | +13,3% (4,08) | 2,50 | passou |
+| Suécia | Beta baixo + momento | +5,7% (2,67) | +7,9% (3,90) | 2,39 | passou |
+| Suécia | Beta baixo | +4,5% (3,73) | +3,5% (3,05) | 2,24 | passou |
+| Suécia | Baixa volatilidade | +2,4% (2,14) | +0,1% (0,05) | 1,96 | não passou |
+| B3 | Momento 12-1 | +4,4% (1,93) | +4,9% (3,06) | 2,24 | passou |
+| B3 | Momento 12-1 por volatilidade | +4,4% (1,96) | +4,1% (2,58) | 1,96 | passou |
+
+Os outros 19 métodos de cada mercado pararam na triagem. Ressalvas:
+
+- **Viés de sobrevivência:** só entram empresas listadas hoje, nos mercados de casa e nos
+  grupos. A confirmação afasta o acaso, não esse viés, que favorece justamente o momento.
+- **Rotação com MM200 na Suécia:** boa parte do alfa vem de 2003–2010 (as crises de 2008 e
+  2011 passadas em caixa).
+- **Beta baixo nos nórdicos** foi o mais fraco dos aprovados em 2019–2026.
+- **Dados:** a Novo Nordisk tem preços dobrados no Yahoo em feriados dinamarqueses de 2003 a
+  2010 (sem ela, os resultados nórdicos mudam até 0,6 ponto e os aprovados seguem aprovados).
+  Ações que pagam dividendo em outra moeda (ABB, AstraZeneca, Evolution, Nordea) têm o retorno
+  total subestimado.
+- A lista da B3 inclui o IVVB11 (ETF do S&P 500), que entra na régua como uma ação.
+
+Carteiras de hoje (fechamento de 17/12/2026; estão nos painéis, aba Hoje):
+
+- **Suécia:** índice 3,7% acima da MM200, então a rotação está investida: CLAS-B, BRAV, CLA-B,
+  LOOMIS, SOBI, SWED-A, ORES, SHB-A, SAVE e TELIA. Beta baixo + momento tem 12 ações; beta
+  baixo, 35.
+- **B3:** índice 8,0% abaixo da MM200. O momento 12-1 continua a base das recomendações.
+
+Para refazer só os conjuntos do teste 13, com os preços em cache:
+`python -m analysis.prob_engine.report --only-search3`.
+
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
+
+- **Acompanhar os aprovados do teste 13 sem mexer:** registrar a carteira de cada um no dia em
+  que é formada e comparar com a régua mês a mês. É o único teste fora da amostra de verdade.
+- **Momento por volatilidade contra momento puro** na B3: os dois passaram, e a diferença
+  entre eles ainda não foi testada.
 
 - **Evitar o terço de menor momento** (todas as ações menos esse terço). Só foi visto nas
   checagens destes quatro mercados, então o teste precisa de amostra nova: outros mercados
@@ -169,18 +241,22 @@ As checagens mostram o seguinte (não são resultado do lote):
   Com eles dá para testar valor, qualidade e investimento, e tirar o viés de sobrevivência
   (hoje só entram empresas listadas hoje, o que infla os resultados).
 
-Mostrar a lista e a nota de corte ao usuário antes de rodar.
+Mostrar a lista e a nota de corte ao usuário antes de rodar. O quarto lote não pode reusar
+México, Chile nem os nórdicos como confirmação: já foram usados no teste 13.
 
 ## Publicar no painel
 
-O painel é um artefato do tipo **Data**. O conteúdo fica no banco do artefato e se publica
+Os dois painéis são artefatos do tipo **Data** (slugs em "Onde parou"). O conteúdo fica no banco do artefato e se publica
 com as ferramentas do conector `claude-artifacts`: `upload_asset`, `db_list`, `db_get`,
 `db_write`, `db_str_replace` e `db_whoami`. Se a sessão do Mac não tiver esse conector, faça a pesquisa,
 commite e deixe a publicação para uma sessão que tenha (por exemplo, na nuvem).
 
 - **Documentos:**
-  - `files/<nome>` guarda `{text}`, um por arquivo da página (`index.html`, `app.js`,
-    `tabs.js`, `decide.js`, `detail.js`, `tests.js`, `rule.js`, `search.js`, `search2.js`);
+  - `files/<nome>` guarda `{text}`, um por arquivo da página. No painel da B3:
+    `index.html`, `pa.js`, `app.js`, `tabs.js`, `decide.js`, `detail.js`, `tests.js`,
+    `rule.js`, `search2.js` e `search3.js` (`search.js` sobrou de antes e não é mais
+    carregado). No painel sueco: `index.html` (o conteúdo de `se.html`), `pa.js`, `tabs.js`,
+    `search3.js` e `se.js`. Um arquivo compartilhado que muda vai para os dois painéis;
   - `datasets/<id>` guarda `{title, description, source: {kind: "file", url: "/_blob/<id do upload>", name, format: "json"}, updated: {at, by}, fixed: true}`;
   - existem também `dash/meta` e `dash/params`.
 - **Dados novos ou mudados:**
@@ -194,8 +270,8 @@ commite e deixe a publicação para uma sessão que tenha (por exemplo, na nuvem
      o usuário pode ter editado o texto no lápis do painel;
   2. escreva com `ifVersion`.
 
-  Cada chamada de escrita aceita no máximo 64 KB, e `index.html` (66 KB) e `decide.js` (65 KB)
-  já passaram disso. Para eles, use `db_str_replace` no campo `text`, um trecho por chamada,
+  Cada chamada de escrita aceita no máximo 64 KB, e `index.html` da B3 (65 KB) está no
+  limite. Para eles, use `db_str_replace` no campo `text`, um trecho por chamada,
   com `ifVersion` encadeado (cada resposta dá a versão seguinte). Depois, baixe os `files` de
   novo e compare byte a byte com o repositório.
 - **Regras da página** (ela começa com `<meta name="dash-one-writer">`; o tipo explica em
@@ -218,6 +294,10 @@ commite e deixe a publicação para uma sessão que tenha (por exemplo, na nuvem
 - **Conjuntos do teste 12:** `search2` (todas as regras, mercados e períodos) e
   `search2_verdict` (os 4 candidatos). Para refazê-los sem rodar o relatório inteiro:
   `python -m analysis.prob_engine.report --only-search2` (usa os preços em cache; ~1 min).
+- **Conjuntos do teste 13**, em cada painel com os números do seu mercado: `search3`,
+  `search3_verdict`, `search3_curves` e `search3_state`; no sueco também `search3_now`,
+  `se_test`, `se_search_verdict` e `search2_verdict`. O painel da B3 ainda guarda conjuntos
+  `se_*` que a página não lê mais.
 
 ### Verificar o painel no Mac antes de publicar
 
@@ -229,6 +309,12 @@ cd analysis/prob_engine/dashboard/harness && npm install && npx playwright insta
 
 ```bash
 python build_page.py && node check.js && node check.js --caption 13.5 --widths 360,800
+```
+
+Para o painel sueco:
+
+```bash
+python build_page.py --page se.html --report ../../../../output/prob_engine_report_se && node check.js --hash teste13
 ```
 
 `check.js` abre cada aba em várias larguras e aponta erros de script, elementos que passam da

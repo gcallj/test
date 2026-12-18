@@ -221,11 +221,6 @@
       } else if (r.reco === 'NEUTRO' && mid) {
         out.push(PA.node('p', 'pa-reco-why', 'O terço do meio não teve vantagem (t = ', msv('mid_12m_full', 't', PA.num(mid.t)), '): não há motivo de dados para comprar agora.'));
       }
-      const ses = ms('se_spread_12m_full');
-      if (ses && r.reco !== 'NEUTRO') {
-        out.push(PA.node('p', 'pa-small', 'Na bolsa sueca, o mesmo teste não confirmou: diferença entre os terços de ', msv('se_spread_12m_full', 'value', yr(ses.value)),
-          ' (t = ', msv('se_spread_12m_full', 't', PA.num(ses.t)), ').'));
-      }
       out.push(PA.node('div', 'pa-small', 'Carteira de peso igual, revista a cada 20 pregões, depois de custos e sem stop.'));
     } else {
       const ft = ms('fii_top_12m_full'); const fb = ms('fii_bot_12m_full'); const fs = ms('fii_spread_12m_full');
@@ -279,7 +274,6 @@
     const card = (cls, ...kids) => { const k = kpi(...kids); if (cls) k.classList.add(cls); return k; };
     const key = STOP_KEY[prot.mult];
     const b3 = stopRow('B3', key);
-    const se = stopRow('Suécia', key);
     el.replaceChildren(
       card(null, 'Entrada (fechamento de ' + PA.date(tk.date) + ')', PA.v(PA.price(tk.close, tk), 'tickers', 'close', { ticker: tk.ticker })),
       card(null, 'Saída: no fim do prazo', '~' + fmtDay(exit),
@@ -291,8 +285,7 @@
         'Assim, uma oscilação típica no prazo move o patrimônio em cerca de 1%.'),
       card('pa-kpi-bad', `Stop de proteção, opcional (${multTxt(prot.mult)} desvio)`, vp('stop_price', PA.price(prot.stop_price, tk)),
         PA.node('span', null, vp('stop', '−' + PA.pct(prot.stop)), ' · tocado em algum momento do prazo em ', vp('p_stop_any', PA.pct(prot.p_stop_any)), ' dos casos'),
-        b3 && se ? PA.node('span', null, 'Na carteira de momento, mudou o retorno em ', sv(b3, 'vs_top_med', PA.spct(b3.vs_top_med)),
-          ' ao ano na B3 e ', sv(se, 'vs_top_med', PA.spct(se.vs_top_med)), ' na Suécia.') : null)
+        b3 ? PA.node('span', null, 'Na carteira de momento, mudou o retorno em ', sv(b3, 'vs_top_med', PA.spct(b3.vs_top_med)), ' ao ano.') : null)
     );
   });
 
@@ -310,14 +303,13 @@
       const width = Math.max(el.clientWidth, 260);
       const effect = (r) => {
         const b3 = stopRow('B3', STOP_KEY[r.mult]);
-        const se = stopRow('Suécia', STOP_KEY[r.mult]);
-        return b3 && se ? `${PA.spct(b3.vs_top_med)} · ${PA.spct(se.vs_top_med)}` : '';
+        return b3 ? `${PA.spct(b3.vs_top_med)} ao ano` : '';
       };
       const labs = rows.map((r) => [`Stop de ${multTxt(r.mult)} desvio`, `−${PA.pct(r.stop)} · ${PA.price(r.stop_price, tk)}`]);
       const wR = Math.max(0, ...PA.measure(el, rows.map(effect), 'pa-lbl pa-lbl-strong'));
       const fit = PA.rowFit(el, width, labs, { rowH: 40, right: wR + 12, cls: 'pa-lbl pa-lbl-strong', minPlot: 90 });
       const H1 = 'chance de ser tocado no prazo';
-      const H2 = 'efeito ao ano: B3 · Suécia';
+      const H2 = 'efeito na carteira de momento';
       const [w1, w2] = PA.measure(el, [H1, H2]);
       const rowH = fit.rowH;
       const m = { r: Math.ceil(wR) + 12, b: 6, l: fit.l };
@@ -345,8 +337,7 @@
         g.append('text').attr('class', 'pa-lbl ' + (inside ? 'pa-lbl-on' : 'pa-lbl-strong')).attr('x', inside ? x(v) - 6 : x(v) + 6).attr('y', cy + 4)
           .attr('text-anchor', inside ? 'end' : 'start').text(PA.pct(v));
         const b3 = stopRow('B3', STOP_KEY[r.mult]);
-        const se = stopRow('Suécia', STOP_KEY[r.mult]);
-        if (b3 && se) {
+        if (b3) {
           g.append('text').attr('class', 'pa-lbl pa-lbl-strong').attr('x', width).attr('y', cy + 4).attr('text-anchor', 'end').text(effect(r));
         }
         g.append('rect').attr('x', 0).attr('width', width).attr('y', y0).attr('height', rowH).style('fill', 'transparent')
@@ -354,7 +345,6 @@
             `Stop de ${multTxt(r.mult)} desvio: −${PA.pct(r.stop)} (${PA.price(r.stop_price, tk)})`,
             `${tk.ticker} toca esse nível em algum momento de ${PA.zLabel(p.z, tk.cls)} em ${PA.pct(r.p_stop_any)} dos casos`,
             b3 ? `Carteira de momento, B3: ${PA.spct(b3.vs_top_med)} ao ano (de ${PA.spct(b3.vs_top_min)} a ${PA.spct(b3.vs_top_max)} nas 20 grades); queda máxima ${PA.pct(b3.max_dd)}` : '',
-            se ? `Suécia: ${PA.spct(se.vs_top_med)} ao ano (de ${PA.spct(se.vs_top_min)} a ${PA.spct(se.vs_top_max)}); queda máxima ${PA.pct(se.max_dd)}` : '',
             `Posição para uma perda de 1% do capital no stop: ${PA.num(r.pos_1pct, 1)}%`,
           ].filter(Boolean)))
           .on('mouseleave', () => tip.hide());
@@ -560,7 +550,6 @@
     },
   });
   dash.draw('years-chart', yearsChart('mom_years', 'na B3'));
-  dash.draw('se-years-chart', yearsChart('se_years', 'na bolsa sueca'));
 
   dash.draw('years-stats', (el) => {
     const top = ms('top_12m_full'); const bot = ms('bot_12m_full'); const sp = ms('spread_12m_full');
@@ -620,59 +609,48 @@
     if (gf) out.push(card('ev-gaf', 'Filtro de momento nas compras do GA', tByT(gf.t_med),
       PA.v(yr(gf.diff_med), 'ga_filter_pair', 'diff_med', { period: gf.period }),
       PA.node('span', null, 'sobre a regra original (t = ', PA.v(PA.num(gf.t_med), 'ga_filter_pair', 't_med', { period: gf.period }), '). Já ligado no ga_run.py.'), '#teste-filtro-ga'));
-    const st = stopRow('B3', 'stop10'); const sst = stopRow('Suécia', 'stop10');
-    if (st && sst) out.push(card('ev-stop', 'Stop por volatilidade na carteira de momento', Number(st.vs_top_med) < 0 && Number(sst.vs_top_med) < 0 ? 'bad' : 'warn',
+    const st = stopRow('B3', 'stop10');
+    if (st) out.push(card('ev-stop', 'Stop por volatilidade na carteira de momento', Number(st.vs_top_med) < 0 ? 'bad' : 'warn',
       sv(st, 'vs_top_med', yr(st.vs_top_med)),
-      PA.node('span', null, 'com stop de 1 desvio na B3, e ', sv(sst, 'vs_top_med', PA.spct(sst.vs_top_med)), ' na Suécia, contra segurar até o fim do prazo. O plano não usa stop fixo.'), '#teste-stop'));
-    const ses = ms('se_spread_12m_full');
-    if (ses) out.push(card('ev-se', 'Momento de 12 meses na bolsa sueca', tByT(ses.t), msv('se_spread_12m_full', 'value', yr(ses.value)),
-      PA.node('span', null, 'entre o terço superior e o inferior, 2011–2026 (t = ', msv('se_spread_12m_full', 't', PA.num(ses.t)), '). O resultado da B3 não se repetiu: trate a recomendação como sinal moderado.'),
-      '#teste-suecia', Math.abs(Number(ses.t)) < 2 ? 'Não se repetiu' : null));
-    // low beta, as test 12 measured it: alpha above the local cash rate
-    const lbSe = PA.find(PA.rows('search2'), { market: 'Suécia', period: '2003–2026', strategy: 'lowbeta' });
-    const lbB3 = PA.find(PA.rows('search2'), { market: 'B3', period: '2011–2026', strategy: 'lowbeta' });
-    if (lbSe && lbB3) {
-      const lv = (r, f, t) => PA.v(t, 'search2', f, { market: r.market, period: r.period, strategy: 'lowbeta' });
-      const both = Number(lbSe.alpha_t) >= 2 && Number(lbB3.alpha_t) >= 2;
-      const one = Number(lbSe.alpha_t) >= 2 || Number(lbB3.alpha_t) >= 2;
-      out.push(card('ev-search', 'Beta baixo, na Suécia e na B3', both ? 'ok' : one ? 'warn' : 'bad',
-        lv(lbSe, 'alpha_med', yr(lbSe.alpha_med)),
-        PA.node('span', null, 'de alfa acima do caixa na Suécia, 2003–2026 (t = ', lv(lbSe, 'alpha_t', PA.num(lbSe.alpha_t)),
-          '), e ', lv(lbB3, 'alpha_med', PA.spct(lbB3.alpha_med)), ' na B3 acima do CDI (t = ', lv(lbB3, 'alpha_t', PA.num(lbB3.alpha_t)),
-          '). Passou no teste 10, que não descontava os juros; na B3 o ganho era quase todo CDI. Menos risco com retorno parecido, não retorno maior.'),
-        '#teste-busca2', both ? 'Funciona (risco)' : one ? (Number(lbSe.alpha_t) >= 2 ? 'Só na Suécia' : 'Só na B3') : null));
+      'com stop de 1 desvio, contra segurar até o fim do prazo. O plano não usa stop fixo.', '#teste-stop'));
+    // test 13: 23 rules screened on the B3 and confirmed in Mexico + Chile
+    const v3 = PA.rows('search3_verdict');
+    if (v3 && v3.length) {
+      const ok = v3.filter((r) => yes(r.passed));
+      const w = (r, f, t) => PA.v(t, 'search3_verdict', f, { candidate: r.candidate });
+      const best = ok.slice().sort((x, y) => Number(y.alpha) - Number(x.alpha))[0];
+      out.push(card('ev-s3', '23 métodos testados na B3 (teste 13)', ok.length ? 'ok' : 'bad',
+        PA.node('span', null, PA.int(ok.length), ' de ', PA.int(v3.length)),
+        ok.length
+          ? PA.node('span', null, 'passaram e se confirmaram em México e Chile: ', ok.map((r) => r.label.toLowerCase()).join(' e '), '. O melhor, ',
+            best.label.toLowerCase(), ', deu ', w(best, 'alpha', PA.spct(best.alpha)), ' ao ano acima do CDI (t ', w(best, 't', PA.num(best.t)),
+            '). Beta baixo, dividendos e as regras de entrar e sair não passaram na B3.')
+          : 'métodos passaram; nenhum se confirmou em México e Chile.',
+        '#teste-busca3', ok.length ? 'Momento passou' : null));
     }
     if (!out.length) { PA.empty(el, 'mom_summary'); return; }
     el.replaceChildren(...out);
   });
 
-  // ------------------------------------------------------------ scoreboard: every idea, in B3 and Sweden
+  // ------------------------------------------------------------ scoreboard: every idea tested on the B3
   // One drawing for every cell of #tabela-placar: data-k names the idea, data-m the
-  // column (b3, se or v for the verdict). Each spec says where the numbers live.
+  // column (b3, or v for the verdict). Each spec says where the numbers live.
   const P = (id, where, vf, tf, opt = {}) => ({ id, where, vf, tf, ...opt });
-  const SEARCH_KEYS = ['lowbeta', 'lowvol', 'high52', 'resmom', 'trend', 'lowmax', 'rev1m', 'ma200', 'halloween'];
   const PLACAR = {
-    mom: { b3: P('mom_summary', { metric: 'spread_12m_full' }, 'value', 't'), se: P('mom_summary', { metric: 'se_spread_12m_full' }, 'value', 't') },
+    mom: { b3: P('mom_summary', { metric: 'spread_12m_full' }, 'value', 't') },
     fii: { b3: P('mom_summary', { metric: 'fii_spread_12m_full' }, 'value', 't') },
-    ga: { b3: P('rule_test', { period: '2019–2026', strategy: 'ga_comprar' }, 'vs_med', 't_med'), se: P('se_test', { period: '2019–2026', strategy: 'ga_comprar' }, 'vs_med', 't_med') },
+    ga: { b3: P('rule_test', { period: '2019–2026', strategy: 'ga_comprar' }, 'vs_med', 't_med') },
     gaf: { b3: P('ga_filter_pair', { period: '2011–2026' }, 'diff_med', 't_med') },
-    stop: {
-      b3: P('stop_test', { market: 'B3', period: '2011–2026', strategy: 'stop10' }, 'vs_top_med', 't_top_med'),
-      se: P('stop_test', { market: 'Suécia', period: '2011–2026', strategy: 'stop10' }, 'vs_top_med', 't_top_med'),
-    },
+    stop: { b3: P('stop_test', { market: 'B3', period: '2011–2026', strategy: 'stop10' }, 'vs_top_med', 't_top_med') },
     vol: { b3: P('validation_overview', { cls: 'Ação', dir: 'up', estimator: 'base_vol' }, 'bss', null, { fmt: (v) => PA.spct(v, 2) }) },
     dir: { b3: P('validation_summary', { metric: 'ic_ticker_mean' }, 'value', 'value', { fmt: (v) => PA.num(v, 3), tWhere: { metric: 'ic_ticker_t' } }) },
   };
-  SEARCH_KEYS.forEach((k) => {
-    PLACAR[k] = { search: true, b3: P('se_search_verdict', { strategy: k }, 'alpha_b3', 't_b3'), se: P('se_search_verdict', { strategy: k }, 'alpha_se', 't_se') };
+  // Rules of test 13 (placar key -> rule): alpha above the CDI and the whole market, 2011–2026.
+  const S3 = { lowbeta: 'lowbeta', lowbeta_mom: 'lowbeta_mom', mom_vol: 'mom_vol', divyield: 'divyield', rot_mom_ma200: 'rot_mom_ma200',
+    lowvol: 'lowvol', high52: 'high52', resmom: 'resid_mom', trend: 'above200', lowmax: 'lowmax', rev1m: 'strev', ma200: 'ma200', halloween: 'halloween' };
+  Object.entries(S3).forEach(([k, rule]) => {
+    PLACAR[k] = { s3: rule, b3: P('search3', { market: 'B3', period: '2011–2026', strategy: rule }, 'alpha_med', 'alpha_t') };
   });
-  // Low beta is shown as test 12 measured it: alpha above the local cash rate.
-  // Test 10 counted cash as zero, which booked part of the CDI as alpha on the B3.
-  const S2_FULL = { B3: '2011–2026', 'Suécia': '2003–2026' };
-  const s2 = (market, strategy) => P('search2', { market, period: S2_FULL[market], strategy }, 'alpha_med', 'alpha_t');
-  PLACAR.lowbeta = { b3: s2('B3', 'lowbeta'), se: s2('Suécia', 'lowbeta') };
-  PLACAR.lowbeta_mom = { search2: ['lowbeta_mom_b3', 'lowbeta_mom_se'],
-    b3: P('search2_verdict', { candidate: 'lowbeta_mom_b3' }, 'alpha', 't'), se: P('search2_verdict', { candidate: 'lowbeta_mom_se' }, 'alpha', 't') };
   const has = (x) => x !== null && x !== undefined && x !== '';
   const readP = (s) => {
     if (!s) return null;
@@ -691,70 +669,44 @@
     c.setAttribute('data-tone', tone);
     return note.length ? [c, PA.node('div', 'pa-small', ...note)] : [c];
   };
-  const strong = (x) => x && x.t !== null && x.t >= 2;
-  const byT = (b, s) => {
-    if (b && s) {
-      if (strong(b) && strong(s)) return ['ok', 'Funciona nos dois'];
-      if (strong(b)) return ['warn', 'Só na B3', 'não se repetiu na Suécia'];
-      if (strong(s)) return ['warn', 'Só na Suécia', 'não se repetiu na B3'];
-      if (b.v < 0 && s.v < 0) return ['bad', 'Perdeu nos dois'];
-      return ['bad', 'Não funciona'];
-    }
-    const x = b || s;
+  const yes = (x) => x === true || x === 'true';
+  const byT = (x) => {
     if (!x) return null;
-    if (strong(x)) return ['ok', 'Funciona'];
+    if (x.t !== null && x.t >= 2) return ['ok', 'Funciona'];
     if (x.t !== null && x.t >= 1) return ['warn', 'Ajuda pouco'];
     return ['bad', 'Não funciona'];
   };
-  const yes = (x) => x === true || x === 'true';
-  const searchVerdict = (r) => {
-    const w = { strategy: r.strategy };
-    if (yes(r.passed)) return ['ok', 'Passou', 'nos três critérios'];
-    let why;
-    if (!(Number(r.alpha_se) > 0)) why = ['negativa na Suécia'];
-    else if (!yes(r.pass_holm)) why = ['t abaixo do corte de ', PA.v(PA.num(r.t_needed), 'se_search_verdict', 't_needed', w)];
-    else if (!yes(r.pass_periods)) why = ['perdeu num dos períodos suecos'];
-    else why = ['não se repetiu na B3'];
-    const near = Number(r.alpha_se) > 0 && yes(r.pass_periods) && yes(r.pass_b3);
-    return [near ? 'warn' : 'bad', near ? 'Quase' : 'Não passou', ...why];
+  // Test 13 on the B3: screened at home, then confirmed (or not) in Mexico + Chile.
+  const search3Verdict = (rule) => {
+    const r = PA.find(PA.rows('search3_verdict'), { rule, market: 'B3' });
+    if (!r) return null;
+    const w = (f, t) => PA.v(t, 'search3_verdict', f, { candidate: r.candidate });
+    if (yes(r.passed)) return ['ok', 'Passou', 'confirmado em México e Chile (', w('alpha_pool', PA.spct(r.alpha_pool)), ', t ', w('t_pool', PA.num(r.t_pool)), ')'];
+    if (yes(r.pass_screen)) return ['warn', 'Só na B3', 'não se confirmou em México e Chile'];
+    if (!(Number(r.alpha) > 0)) return ['bad', 'Perdeu', 'abaixo do CDI e da régua na B3'];
+    if (Number(r.t) < 1.65) return [Number(r.t) >= 1 ? 'warn' : 'bad', 'Fraco', 't abaixo de 1,65 na B3'];
+    return ['bad', 'Não passou', 'perdeu num dos períodos'];
   };
-  // Test 12: a candidate passes on its own market; the row shows the better of its two.
-  const search2Verdict = (ids) => {
-    const rs = ids.map((c) => PA.find(PA.rows('search2_verdict'), { candidate: c })).filter(Boolean);
-    if (!rs.length) return null;
-    const ok = rs.find((r) => yes(r.passed));
-    if (ok) return ['ok', 'Passou', 'com ' + ok.market + ' como mercado principal'];
-    const near = rs.find((r) => yes(r.pass_holm) && yes(r.pass_periods));
-    if (near) return ['warn', 'Só na ' + near.market, 'passou no corte e em cada período, mas não se repetiu na ' + near.replication];
-    return ['bad', 'Não passou'];
-  };
-  const s2row = (market, strategy) => PA.find(PA.rows('search2'), { market, period: S2_FULL[market], strategy });
-  const s2v = (r, field, text) => PA.v(text, 'search2', field, { market: r.market, period: r.period, strategy: r.strategy });
   const NOTES = {
     mom: () => {
       const us = PA.find(PA.rows('search2_verdict'), { candidate: 'mom_us' });
       const eu = PA.find(PA.rows('search2_verdict'), { candidate: 'mom_eu' });
-      if (!us || !eu) return null;
+      const m3 = PA.find(PA.rows('search3_verdict'), { rule: 'mom', market: 'B3' });
+      if (!us || !eu || !m3) return null;
       const w = (r, f, t) => PA.v(t, 'search2_verdict', f, { candidate: r.candidate });
-      return ['Terço superior nos EUA ', w(us, 'alpha', PA.spct(us.alpha)), ' (t ', w(us, 't', PA.num(us.t)), ') e na Europa ',
-        w(eu, 'alpha', PA.spct(eu.alpha)), ' (t ', w(eu, 't', PA.num(eu.t)), ') acima do caixa: não passou no teste 12.'];
+      const w3 = (f, t) => PA.v(t, 'search3_verdict', f, { candidate: m3.candidate });
+      return ['No teste 13, ', w3('alpha', PA.spct(m3.alpha)), ' ao ano acima do CDI na B3 e ', w3('alpha_pool', PA.spct(m3.alpha_pool)),
+        ' em México e Chile (t ', w3('t_pool', PA.num(m3.t_pool)), '): ', yes(m3.passed) ? 'confirmado' : 'não confirmado', '. Nos EUA (', w(us, 'alpha', PA.spct(us.alpha)),
+        ') e na Europa (', w(eu, 'alpha', PA.spct(eu.alpha)), ') não passou no teste 12.'];
     },
     lowbeta: () => {
       const r = PA.find(PA.rows('se_search_verdict'), { strategy: 'lowbeta' });
       if (!r) return null;
       const w = (f, t) => PA.v(t, 'se_search_verdict', f, { strategy: 'lowbeta' });
-      return ['No teste 10, com o caixa a zero, passou nos dois (B3 ', w('alpha_b3', PA.spct(r.alpha_b3)), ', t ', w('t_b3', PA.num(r.t_b3)),
-        '). Descontado o CDI, o ganho na B3 quase some.'];
+      return ['Com o caixa a zero (teste 10) dava ', w('alpha_b3', PA.spct(r.alpha_b3)), ' na B3 (t ', w('t_b3', PA.num(r.t_b3)),
+        '); descontado o CDI, o ganho quase some.'];
     },
   };
-  ['ma200', 'halloween'].forEach((k) => {
-    NOTES[k] = () => {
-      const b = s2row('B3', k); const se = s2row('Suécia', k);
-      if (!b || !se) return null;
-      return ['Com juros no caixa (teste 12): B3 ', s2v(b, 'alpha_med', PA.spct(b.alpha_med)), ' (t ', s2v(b, 'alpha_t', PA.num(b.alpha_t)),
-        '), Suécia ', s2v(se, 'alpha_med', PA.spct(se.alpha_med)), ' (t ', s2v(se, 'alpha_t', PA.num(se.alpha_t)), ').'];
-    };
-  });
   dash.draw('placar-note', (el) => {
     const f = NOTES[el.getAttribute('data-k')];
     const parts = f ? f() : null;
@@ -766,30 +718,24 @@
     const m = el.getAttribute('data-m');
     const spec = PLACAR[k];
     if (!spec) { el.textContent = '—'; return; }
-    const ids = [spec.b3, spec.se].filter(Boolean).map((s) => s.id);
-    const blank = () => { el.textContent = ids.some((id) => PA.status(id) === 'error') ? 'falhou' : '—'; };
-    if (m === 'b3' || m === 'se') {
-      const got = readP(spec[m]);
-      if (!got) { blank(); return; }
-      el.replaceChildren(got.node);
+    const blank = () => { el.textContent = PA.status(spec.b3.id) === 'error' ? 'falhou' : '—'; };
+    const b = readP(spec.b3);
+    if (m === 'b3') {
+      if (!b) { blank(); return; }
+      el.replaceChildren(b.node);
       return;
     }
-    const b = readP(spec.b3);
-    const s = readP(spec.se);
     let v = null;
-    if (spec.search) {
-      const r = PA.find(PA.rows('se_search_verdict'), { strategy: k });
-      v = r ? searchVerdict(r) : null;
-    } else if (spec.search2) v = search2Verdict(spec.search2);
+    if (spec.s3) v = search3Verdict(spec.s3);
     else if (k === 'vol') v = b ? (b.v > 1 ? ['ok', 'Funciona', 'move as chances e o tamanho da posição'] : ['bad', 'Não ajudou']) : null;
     else if (k === 'dir') v = b && b.t !== null ? (Math.abs(b.t) >= 2 ? ['ok', 'Funciona'] : ['bad', 'Não funciona', 'nenhum método acertou a direção']) : null;
-    else v = byT(b, s);
+    else v = byT(b);
     if (!v) { blank(); return; }
     el.replaceChildren(...chip(...v));
   });
 
   // ------------------------------------------------------------ test 11: stops on the momentum portfolio
-  const MKT = [['B3', 0], ['Suécia', 1]];
+  const MKT = [['B3', 0]];
   const STOP_ROWS = [
     ['stop05', 'Momento com stop', 'vs_top', 'de 0,5 desvio'],
     ['stop10', 'Momento com stop', 'vs_top', 'de 1 desvio'],
@@ -797,9 +743,7 @@
     ['plan10', 'Momento com stop', 'vs_top', 'de 1 desvio e alvo 2x'],
     ['universo_stop10', 'Todas as ações', 'vs', 'com stop de 1 desvio'],
   ];
-  dash.draw('stop-legend', (el) => {
-    el.replaceChildren(legend(MKT.map(([mk, c]) => [dash.colors[c], mk === 'B3' ? 'B3' : 'Bolsa sueca'])));
-  });
+
   dash.draw('stop-chart', {
     mount: () => ({}),
     update: (el) => {
@@ -822,7 +766,7 @@
         return r ? [Number(r[f + '_min'] ?? r[f + '_med']), Number(r[f + '_max'] ?? r[f + '_med'])] : [];
       })).concat([0]).filter(Number.isFinite);
       const x = d3.scaleLinear().domain(d3.extent(vals)).nice().range([m.l, width - m.r]);
-      const svg = svgOf(width, h, 'Efeito anual de cada stop na carteira de momento, na B3 e na bolsa sueca, 2011–2026: mediana e faixa das 20 grades de datas');
+      const svg = svgOf(width, h, 'Efeito anual de cada stop na carteira de momento na B3, 2011–2026: mediana e faixa das 20 grades de datas');
       svg.append('g').attr('transform', `translate(0,${h - m.b})`)
         .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor((width - labelW) / 80))).tickFormat((v) => (v > 0 ? '+' : '') + v + '%'));
       svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.t).attr('y2', h - m.b).style('stroke', 'var(--cds-chart-reference)');
@@ -865,31 +809,29 @@
   const stat = (big, ...label) => PA.node('div', 'pa-stat', PA.node('div', 'pa-stat-num', big), PA.node('div', 'pa-small', ...label));
 
   dash.draw('stop-stats', (el) => {
-    const b = stopRow('B3', 'stop10'); const s = stopRow('Suécia', 'stop10');
-    const b0 = stopRow('B3', 'top_12m'); const s0 = stopRow('Suécia', 'top_12m');
-    const pb = posRow('B3', 'stop10'); const ps = posRow('Suécia', 'stop10');
-    if (!b || !s || !b0 || !s0 || !pb || !ps) { PA.empty(el, 'stop_test'); return; }
+    const b = stopRow('B3', 'stop10'); const b0 = stopRow('B3', 'top_12m'); const pb = posRow('B3', 'stop10');
+    if (!b || !b0 || !pb) { PA.empty(el, 'stop_test'); return; }
     el.replaceChildren(
-      stat(sv(b, 'vs_top_med', yr(b.vs_top_med)), 'com stop de 1 desvio na B3 (Suécia: ', sv(s, 'vs_top_med', PA.spct(s.vs_top_med)), '). Pior em todas as 20 grades nos dois mercados.'),
+      stat(sv(b, 'vs_top_med', yr(b.vs_top_med)), 'com stop de 1 desvio, contra segurar até o fim do prazo. Pior em todas as 20 grades de datas.'),
       stat(PA.node('span', null, sv(b0, 'max_dd', PA.pct(b0.max_dd)), ' → ', sv(b, 'max_dd', PA.pct(b.max_dd))),
-        'queda máxima da carteira na B3, sem → com stop; quase toda pelo crash de out/2026 (Suécia: ', sv(s0, 'max_dd', PA.pct(s0.max_dd)), ' → ', sv(s, 'max_dd', PA.pct(s.max_dd)), ').'),
-      stat(pv(pb, 'recovered', PA.pct(pb.recovered)), 'das ações stopadas terminariam o prazo acima do preço de saída (Suécia: ', pv(ps, 'recovered', PA.pct(ps.recovered)), ').'),
+        'queda máxima da carteira, sem → com stop; quase toda pelo crash de out/2026.'),
+      stat(pv(pb, 'recovered', PA.pct(pb.recovered)), 'das ações stopadas terminariam o prazo acima do preço de saída.'),
       stat(PA.node('span', null, pv(pb, 'worst_pos_plain', PA.pct(pb.worst_pos_plain)), ' → ', pv(pb, 'worst_pos', PA.pct(pb.worst_pos))),
-        'pior posição em 20 pregões na B3, sem → com stop: o stop corta a cauda, mas o custo nas demais é maior.')
+        'pior posição em 20 pregões, sem → com stop: o stop corta a cauda, mas o custo nas demais é maior.')
     );
   });
 
   dash.draw('stop-note', (el) => {
-    const pb = posRow('B3', 'stop10'); const b15 = stopRow('B3', 'stop15'); const s15 = stopRow('Suécia', 'stop15');
+    const pb = posRow('B3', 'stop10'); const b15 = stopRow('B3', 'stop15');
     const b1826 = stopRow('B3', 'stop10', '2011–2018');
     const b0_1826 = stopRow('B3', 'top_12m', '2011–2018');
-    if (!pb || !b15 || !s15 || !b1826 || !b0_1826) { el.textContent = '—'; return; }
+    if (!pb || !b15 || !b1826 || !b0_1826) { el.textContent = '—'; return; }
     el.replaceChildren(
       PA.p('Por que o stop custa: com stop de 1 desvio, ', pv(pb, 'stopped', PA.pct(pb.stopped)), ' das posições saem antes do fim do prazo. A saída média dessas foi ',
         pv(pb, 'stopped_ret', PA.spct(pb.stopped_ret)), ', contra ', pv(pb, 'stopped_would_be', PA.spct(pb.stopped_would_be)),
         ' se tivessem ficado até o fim: o stop não poupou perda nelas. E o dinheiro fica parado até a próxima troca, que muitas vezes recompra a mesma ação, pagando custo de novo.'),
-      PA.p('Quanto mais largo, menos custou: 1,5 desvio mudou o retorno em ', sv(b15, 'vs_top_med', yr(b15.vs_top_med)), ' na B3 e ',
-        sv(s15, 'vs_top_med', yr(s15.vs_top_med)), ' na Suécia. A queda máxima menor na B3 vem do circuit breaker de 26/10/2026; em 2011–2018 a carteira com stop de 1 desvio caiu mais (',
+      PA.p('Quanto mais largo, menos custou: 1,5 desvio mudou o retorno em ', sv(b15, 'vs_top_med', yr(b15.vs_top_med)),
+        '. A queda máxima menor com stop vem do circuit breaker de 26/10/2026; em 2011–2018 a carteira com stop de 1 desvio caiu mais (',
         sv(b1826, 'max_dd', PA.pct(b1826.max_dd)), ' contra ', sv(b0_1826, 'max_dd', PA.pct(b0_1826.max_dd)), ' sem stop).'),
       PA.p('Por isso o plano deste painel sai no fim do prazo e controla o risco pelo tamanho da posição. O stop de 1,5 desvio aparece só como proteção opcional contra um evento extremo, com o custo medido aqui.')
     );
@@ -913,30 +855,5 @@
         PA.node('td', 'pa-num', sv(r, 'left', PA.pct(r.left)))));
     }));
     el.replaceChildren(...out);
-  });
-
-  // ------------------------------------------------------------ test 9: momentum in Stockholm
-  dash.draw('se-stats', (el) => {
-    const top = ms('se_top_12m_full'); const bot = ms('se_bot_12m_full'); const sp = ms('se_spread_12m_full');
-    const yp = ms('se_years_positive'); const yt = ms('se_years_total');
-    const ga = PA.find(PA.rows('se_test'), { period: '2019–2026', strategy: 'ga_comprar' });
-    if (!top || !bot || !sp || !yp || !yt) { PA.empty(el, 'mom_summary'); return; }
-    const out = [
-      stat(msv('se_top_12m_full', 'value', PA.spct(top.value)), 'ao ano, terço superior acima da média (t = ', msv('se_top_12m_full', 't', PA.num(top.t)), '; B3: ',
-        ms('top_12m_full') ? msv('top_12m_full', 'value', PA.spct(ms('top_12m_full').value)) : '—', ')'),
-      stat(msv('se_spread_12m_full', 'value', PA.spct(sp.value)), 'ao ano entre o terço superior e o inferior (t = ', msv('se_spread_12m_full', 't', PA.num(sp.t)), '; B3: ',
-        ms('spread_12m_full') ? msv('spread_12m_full', 'value', PA.spct(ms('spread_12m_full').value)) : '—', ')'),
-      stat(PA.node('span', null, msv('se_years_positive', 'value', PA.int(yp.value)), '/', msv('se_years_total', 'value', PA.int(yt.value))), 'anos com o terço superior acima da média'),
-    ];
-    if (ga) out.push(stat(PA.v(PA.spct(ga.vs_med), 'se_test', 'vs_med', { period: ga.period, strategy: ga.strategy }), 'ao ano, regra de COMPRA do GA em 2019–2026 na Suécia: abaixo da média, como na B3'));
-    el.replaceChildren(...out);
-  });
-
-  dash.draw('se-lede', (el) => {
-    const n = ms('se_n_stocks'); const n11 = ms('se_n_2011');
-    if (!n || !n11) { el.textContent = '—'; return; }
-    el.replaceChildren('Mesmo código, regras e custos do teste 8, em ', msv('se_n_stocks', 'value', PA.int(n.value)),
-      ' ações de grande e média capitalização listadas hoje em Estocolmo (', msv('se_n_2011', 'value', PA.int(n11.value)),
-      ' com preços desde 2011), contra a carteira de todas elas. Calendário e mercado pelo índice OMXS30. Só empresas listadas hoje, como na B3.');
   });
 })();

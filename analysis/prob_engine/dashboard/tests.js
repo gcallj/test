@@ -192,5 +192,4 @@
     el.replaceChildren(...parts);
   };
   dash.draw('skipped', skippedList('skipped'));
-  dash.draw('se-skipped', skippedList('se_skipped'));
 })();

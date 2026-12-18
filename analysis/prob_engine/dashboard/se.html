@@ -1,0 +1,285 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<style>
+.pa { display: flex; flex-direction: column; gap: var(--cds-gap-lg); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+.pa-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
+.pa-lede { margin: var(--cds-gap-xs) 0 0; color: var(--color-fg); max-width: 72ch; }
+.pa-muted { color: var(--color-fg-muted); }
+.pa-small { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.pa-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); align-items: end; }
+.pa-controls label { display: flex; flex-direction: column; gap: var(--cds-gap-xs); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.pa-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: flex; flex-direction: column; gap: var(--cds-gap-md); min-width: 0; }
+.pa-h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0; }
+.pa-h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: var(--cds-gap-sm) 0 0; }
+.pa-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--cds-gap-md); }
+.pa-kpi { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md); display: flex; flex-direction: column; gap: var(--cds-gap-xs); }
+.pa-kpi-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.pa-kpi-num { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; min-height: 1.2em; }
+.pa-why p { margin: 0 0 var(--cds-gap-sm); max-width: 78ch; line-height: 1.5; }
+.pa-why ul { margin: 0 0 var(--cds-gap-sm); padding-left: 1.2em; max-width: 78ch; }
+.pa-why li { margin-bottom: var(--cds-gap-xs); line-height: 1.45; }
+.pa-v { font-variant-numeric: tabular-nums; font-weight: var(--cds-font-weight-medium); }
+.pa-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--cds-gap-md); }
+.pa-heat { width: 100%; border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; font-size: var(--cds-font-size-caption); }
+.pa-heat th { font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); text-align: center; padding: 2px 4px; }
+.pa-heat th.pa-rowh { text-align: right; }
+.pa-heat td { text-align: center; padding: 6px 2px; border-radius: 4px; cursor: pointer; position: relative; }
+.pa-heat td.pa-sel { outline: 2px solid var(--color-fg); outline-offset: -2px; }
+.pa-heat caption { text-align: left; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); padding-bottom: 4px; }
+.pa-table-wrap { overflow-x: auto; max-height: 560px; overflow-y: auto; }
+.pa-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+.pa-table th { text-align: left; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); position: sticky; top: 0; background: var(--color-panel); white-space: nowrap; }
+.pa-table td { padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+.pa-table td.pa-wrap { white-space: normal; min-width: 160px; }
+.pa-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--cds-text-secondary); margin: var(--cds-gap-xs) 0; }
+.pa-legend .pa-sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.pa-table td.pa-num, .pa-table th.pa-num { text-align: right; }
+.pa-table tbody tr { cursor: pointer; }
+.pa-table tbody tr.pa-sel td { background: color-mix(in srgb, var(--color-fg) 7%, transparent); font-weight: var(--cds-font-weight-medium); }
+.pa-chart { position: relative; width: 100%; min-height: 220px; }
+.pa-chart svg { display: block; width: 100%; }
+.pa-chart .tick text, .pa-chart .pa-lbl { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); }
+.pa-chart .domain, .pa-chart .tick line { stroke: var(--cds-chart-axis); }
+.pa-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: 6px 8px; font-size: var(--cds-font-size-caption); color: var(--color-fg); white-space: nowrap; z-index: 2; }
+.pa-tip[hidden] { display: none; }
+.pa-tag { display: inline-block; font-size: var(--cds-font-size-caption); border: 1px solid var(--color-border-line); border-radius: 999px; padding: 0 8px; color: var(--color-fg-muted); }
+.pa-warn { border-left: 3px solid var(--color-warn); padding-left: var(--cds-pad-sm); }
+.pa-list { margin: 0; padding-left: 1.2em; max-width: 80ch; }
+.pa-list li { margin-bottom: var(--cds-gap-sm); line-height: 1.45; }
+.pa-twocol { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--cds-gap-lg); }
+.pa details summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); }
+.pa-thirds { display: flex; flex-direction: column; gap: var(--cds-gap-md); position: relative; }
+.pa-third { display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
+.pa-third h3 { margin: 0; }
+.pa-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pa-chip { font: inherit; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; display: inline-flex; gap: 6px; align-items: baseline; border: 1px solid var(--color-border-line); border-radius: 999px; padding: 3px 10px; background: transparent; color: var(--color-fg); cursor: pointer; }
+.pa-chip:hover { background: color-mix(in srgb, var(--color-fg) 6%, transparent); }
+.pa-chip:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 1px; }
+.pa-chip.pa-sel { border-color: var(--color-fg); background: color-mix(in srgb, var(--color-fg) 9%, transparent); }
+.pa-chip .pa-v { font-weight: 400; color: var(--color-fg-muted); }
+.pa-section { display: flex; flex-direction: column; gap: var(--cds-gap-md); min-width: 0; }
+.pa-kpi { background: var(--color-panel); min-width: 0; }
+.pa-kpi-bad { border-left: 3px solid var(--color-bad); }
+.pa-kpi-ok { border-left: 3px solid var(--color-ok); }
+.pa-delta[data-tone="ok"] .pa-v { color: var(--color-ok); }
+.pa-delta[data-tone="bad"] .pa-v { color: var(--color-bad); }
+.pa-badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 1px 9px; font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); border: 1px solid var(--color-border-line); color: var(--color-fg); white-space: nowrap; line-height: 1.5; }
+.pa-badge-icon { font-size: 0.8em; color: var(--color-fg-muted); }
+.pa-badge[data-tone="ok"] { border-color: var(--color-ok); background: color-mix(in srgb, var(--color-ok) 12%, transparent); }
+.pa-badge[data-tone="ok"] .pa-badge-icon { color: var(--color-ok); }
+.pa-badge[data-tone="bad"] { border-color: var(--color-bad); background: color-mix(in srgb, var(--color-bad) 12%, transparent); }
+.pa-badge[data-tone="bad"] .pa-badge-icon { color: var(--color-bad); }
+.pa-badge-lg { font-size: var(--cds-font-size-heading); padding: 4px 16px; align-self: flex-start; }
+.pa-reco-counts { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm) var(--cds-gap-md); font-variant-numeric: tabular-nums; font-size: var(--cds-font-size-heading); align-items: center; }
+.pa-stack { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; margin-top: var(--cds-gap-xs); }
+.pa-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--cds-gap-md); align-items: start; }
+.pa-hero .pa-kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.pa-reco { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md); display: flex; flex-direction: column; gap: var(--cds-gap-sm); min-width: 0; }
+.pa-reco[data-tone="ok"] { border-left: 4px solid var(--color-ok); }
+.pa-reco[data-tone="bad"] { border-left: 4px solid var(--color-bad); }
+.pa-reco-why { margin: 0; line-height: 1.45; }
+.pa-thirdbars { display: flex; flex-direction: column; gap: 6px; }
+.pa-thirdbar { display: grid; grid-template-columns: minmax(90px, auto) 1fr 4.2em; gap: var(--cds-gap-sm); align-items: center; font-size: var(--cds-font-size-caption); }
+.pa-thirdbar.pa-faded { opacity: 0.5; }
+.pa-thirdbar-track { position: relative; height: 12px; }
+.pa-thirdbar-zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--cds-chart-axis); }
+.pa-thirdbar-fill { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.pa-thirdbar-val { text-align: right; font-variant-numeric: tabular-nums; }
+.pa-legend .pa-sw-line, .pa-legend .pa-sw-dash { width: 16px; height: 0; border-radius: 0; border-top: 2px solid; }
+.pa-legend .pa-sw-dash { border-top-style: dashed; }
+.pa-chart .pa-grid line { stroke: var(--cds-chart-grid); }
+.pa-chart .pa-lbl-strong { fill: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+.pa-chart .pa-lbl-on { fill: var(--color-panel); font-weight: var(--cds-font-weight-medium); }
+.pa-chart .pa-halo { paint-order: stroke; stroke: var(--color-panel); stroke-width: 4px; stroke-linejoin: round; }
+.pa-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--cds-gap-md); }
+.pa-stat { border-left: 2px solid var(--color-border-line); padding-left: var(--cds-pad-sm); }
+.pa-stat-num { font-family: var(--font-anthropic-serif); font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; }
+.pa-verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--cds-gap-md); }
+.pa-nowrap { white-space: nowrap; }
+.pa-verdict-head { display: flex; justify-content: space-between; align-items: start; gap: var(--cds-gap-sm); }
+.pa-verdict { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); border-radius: 999px; padding: 0 8px; border: 1px solid var(--color-border-line); }
+.pa-verdict[data-tone="ok"] { border-color: var(--color-ok); }
+.pa-verdict[data-tone="ok"] .pa-badge-icon { color: var(--color-ok); }
+.pa-verdict[data-tone="bad"] { border-color: var(--color-bad); }
+.pa-verdict[data-tone="bad"] .pa-badge-icon { color: var(--color-bad); }
+.pa-verdict[data-tone="warn"] { border-color: var(--color-warn); }
+.pa-verdict[data-tone="warn"] .pa-badge-icon { color: var(--color-warn); }
+.pa-link { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-top: auto; }
+.pa-test { border-top: 1px solid var(--color-border-line); padding-top: var(--cds-pad-md); display: flex; flex-direction: column; gap: var(--cds-gap-sm); min-width: 0; }
+.pa-twocol > .pa-test { border-top: 0; padding-top: 0; }
+.pa-more { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-sm) var(--cds-pad-md); }
+.pa-more > summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); font-size: var(--cds-font-size-body); }
+.pa-more[open] > summary { margin-bottom: var(--cds-gap-sm); }
+.pa-more p { max-width: 78ch; line-height: 1.5; }
+.pa-state { display: flex; flex-wrap: wrap; gap: 6px; }
+.pa-state .pa-tag { color: var(--color-fg); font-variant-numeric: tabular-nums; }
+.pa-third[data-tone="ok"] { border-left: 3px solid var(--color-ok); padding-left: var(--cds-pad-sm); }
+.pa-third[data-tone="bad"] { border-left: 3px solid var(--color-bad); padding-left: var(--cds-pad-sm); }
+.pa-third[data-tone="muted"] { border-left: 3px solid var(--cds-chart-muted); padding-left: var(--cds-pad-sm); }
+.pa-chart-sm { min-height: 140px; }
+.pa-table td .pa-badge { font-size: 11px; padding: 0 7px; }
+@media print { .pa-table-wrap { max-height: none; overflow: visible; } .pa-more:not([open]) > *:not(summary) { display: block; } }
+.pa-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--color-border-line); overflow-x: auto; scrollbar-width: none; position: sticky; top: 0; z-index: 3; background: var(--color-bg); }
+.pa-tabs::-webkit-scrollbar { display: none; }
+.pa-tab { font: inherit; font-size: var(--cds-font-size-body); background: transparent; border: 0; border-bottom: 2px solid transparent; padding: var(--cds-pad-sm) var(--cds-pad-md); color: var(--color-fg-muted); cursor: pointer; white-space: nowrap; }
+.pa-tab:hover { color: var(--color-fg); }
+.pa-tab[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+.pa-tab:focus-visible { outline: 2px solid var(--color-fg); outline-offset: -2px; }
+.pa-panel { display: flex; flex-direction: column; gap: var(--cds-gap-lg); min-width: 0; }
+.pa-panel[hidden] { display: none; }
+.pa-panel-lede { margin: 0; color: var(--color-fg-muted); max-width: 78ch; line-height: 1.45; }
+.pa-print-only { display: none; }
+.pa [id] { scroll-margin-top: 56px; }
+a.pa-chip { text-decoration: none; }
+.pa-chip .pa-muted { font-variant-numeric: tabular-nums; }
+.pa-group-sub { margin: 0; color: var(--color-fg-muted); max-width: 78ch; }
+.pa-table-wrap.pa-tall { max-height: none; }
+.pa-placar td, .pa-placar th { vertical-align: top; }
+.pa-placar tbody tr { cursor: default; }
+.pa-placar tbody tr.pa-placar-group th { position: static; color: var(--color-fg); padding-top: var(--cds-pad-md); background: transparent; }
+.pa-placar td.pa-idea { white-space: normal; min-width: 190px; max-width: 300px; }
+.pa-placar td.pa-measure { white-space: normal; min-width: 170px; max-width: 240px; color: var(--color-fg-muted); }
+.pa-placar td.pa-verdict-cell { white-space: normal; min-width: 150px; }
+.pa-placar .pa-small { margin-top: 2px; }
+.pa-placar a { color: var(--color-fg-muted); }
+.pa-placar-box { container-type: inline-size; }
+@container (max-width: 640px) {
+  .pa-placar thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .pa-placar, .pa-placar tbody { display: block; }
+  .pa-placar tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px var(--cds-gap-md); padding: var(--cds-pad-sm) 0; border-bottom: 1px solid var(--color-border-line); }
+  .pa-placar tbody tr.pa-placar-group { display: block; border-bottom: 0; padding: var(--cds-pad-md) 0 0; }
+  .pa-placar tbody tr.pa-placar-group th { display: block; border-bottom: 0; padding: 0; }
+  .pa-placar td { display: block; border-bottom: 0; padding: 0; white-space: normal; min-width: 0; max-width: none; }
+  .pa-placar td.pa-num { text-align: left; }
+  .pa-placar td[data-label]::before { content: attr(data-label); display: block; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .pa-placar td.pa-idea, .pa-placar td.pa-verdict-cell, .pa-placar td.pa-measure { grid-column: 1 / -1; }
+  .pa-placar td.pa-verdict-cell { order: 1; }
+  .pa-placar td.pa-measure { order: 2; }
+  .pa-placar td.pa-go { order: 3; }
+}
+@media print { .pa-tabs { display: none; } .pa-print-only { display: block; } .pa-panel ~ .pa-panel { break-before: page; } }
+.pa-nowlist { display: flex; flex-direction: column; gap: var(--cds-gap-lg); }
+.pa-now { display: flex; flex-direction: column; gap: var(--cds-gap-sm); border-top: 1px solid var(--color-border-line); padding-top: var(--cds-pad-md); }
+.pa-now:first-child { border-top: 0; padding-top: 0; }
+.pa-now p { margin: 0; max-width: 80ch; line-height: 1.45; }
+.pa code { overflow-wrap: anywhere; }
+.pa-table.pa-s3 td { white-space: normal; vertical-align: top; }
+.pa-table.pa-s3 td:first-child { min-width: 12em; }
+.pa-table.pa-s3 tbody tr { cursor: default; }
+</style>
+
+<div class="pa" data-read lang="pt-BR">
+
+<header id="topo">
+  <h1 class="pa-title">Ações na Suécia: o que funciona e o que ter hoje</h1>
+  <p class="pa-lede" data-draw="s3-lede" data-source="search3_verdict search3_state">—</p>
+  <p class="pa-small">Bolsa de Estocolmo (Nasdaq Stockholm), ações grandes e médias listadas hoje. Cada método foi testado de 2003 a 2026 contra a carteira com todas as ações em pesos iguais, depois de 0,55% de custo por ida e volta, e medido como alfa acima do caixa (taxa do Riksbank). Só conta como aprovado o que também funcionou em Noruega, Dinamarca e Finlândia, bolsas que a busca nunca tinha usado. A B3 tem o <a href="https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn">seu próprio painel</a>.</p>
+</header>
+
+<nav class="pa-tabs" id="abas" role="tablist" aria-label="Partes do painel">
+  <button class="pa-tab" type="button" role="tab" id="tab-hoje" aria-controls="hoje" aria-selected="true">Hoje</button>
+  <button class="pa-tab" type="button" role="tab" id="tab-metodos" aria-controls="metodos" aria-selected="false" tabindex="-1">Os 23 métodos</button>
+  <button class="pa-tab" type="button" role="tab" id="tab-anteriores" aria-controls="anteriores" aria-selected="false" tabindex="-1">Testes anteriores</button>
+  <button class="pa-tab" type="button" role="tab" id="tab-sobre" aria-controls="sobre" aria-selected="false" tabindex="-1">Método</button>
+</nav>
+
+<section class="pa-panel" id="hoje" role="tabpanel" aria-labelledby="tab-hoje">
+<h2 class="pa-title pa-print-only">Hoje</h2>
+<section class="pa-card" id="carteiras" data-embeddable>
+  <h2 class="pa-h2">O que ter hoje, por método aprovado</h2>
+  <p class="pa-small">Cada método é uma carteira própria, em pesos iguais. As listas usam o fechamento mais recente; a carteira é refeita a cada 20 pregões (cerca de um mês). Escolha um método e siga-o inteiro: misturar listas muda o risco.</p>
+  <div class="pa-nowlist" data-draw="s3-now" data-source="search3_verdict search3_now search3_state search3"></div>
+</section>
+<section class="pa-card" id="curvas">
+  <h2 class="pa-h2">Quanto rendeu 1 investido, depois de custos</h2>
+  <div data-draw="s3-curve-legend" data-source="search3_verdict"></div>
+  <div class="pa-grid2">
+    <div>
+      <h3 class="pa-h3">Suécia, 2003–2026</h3>
+      <div class="pa-chart" data-draw="s3-curve-home" data-source="search3_curves search3_verdict search3_state"></div>
+    </div>
+    <div>
+      <h3 class="pa-h3">Noruega + Dinamarca + Finlândia, acima do caixa de cada país</h3>
+      <div class="pa-chart" data-draw="s3-curve-pool" data-source="search3_curves search3_verdict search3_state"></div>
+    </div>
+  </div>
+  <p class="pa-small">Escala logarítmica: a mesma distância vertical é a mesma variação em %. Mediana das 20 grades de datas. Os finais são inflados para todos, régua inclusive: só entram empresas listadas hoje, e as que quebraram ou saíram da bolsa no caminho não aparecem. Isso favorece comprar as que vinham subindo.</p>
+</section>
+</section>
+
+<section class="pa-panel" id="metodos" role="tabpanel" aria-labelledby="tab-metodos" hidden>
+<h2 class="pa-title pa-print-only">Os 23 métodos</h2>
+<section class="pa-card" id="teste13" data-embeddable>
+  <h2 class="pa-h2">23 métodos na Suécia, confirmados em Noruega, Dinamarca e Finlândia (teste 13)</h2>
+  <p class="pa-small">Lista, medida e nota de corte fixadas e registradas no git antes da rodada (<code>strategy_search3.py</code>). Duas etapas: na Suécia, a triagem pede t de 1,65 ou mais em 2003–2026 e alfa positivo em 2003–2010, 2011–2018 e 2019–2026. Os que passam vão para Noruega + Dinamarca + Finlândia, tratadas como um mercado só e nunca usadas antes: lá precisam passar na correção de Holm a 5% para o número de sobreviventes, com alfa positivo nos três períodos.</p>
+  <div class="pa-stats" data-draw="s3-stats" data-source="search3_verdict search3_state"></div>
+  <h3 class="pa-h3">Cada método, nas duas etapas</h3>
+  <div class="pa-table-wrap pa-tall">
+    <table class="pa-table pa-s3">
+      <thead><tr><th>Método</th><th class="pa-num">Suécia 2003–2026</th><th>Triagem</th><th class="pa-num">Noruega + Dinamarca + Finlândia</th><th>Resultado</th></tr></thead>
+      <tbody data-draw="s3-verdict" data-source="search3_verdict search3 search3_state"></tbody>
+    </table>
+  </div>
+  <h3 class="pa-h3">Alfa acima do caixa, 2003–2026: ponto = mediana das 20 grades de datas, linha = da pior à melhor</h3>
+  <div data-draw="s3-legend" data-source="search3_state"></div>
+  <div class="pa-chart" data-draw="s3-chart" data-source="search3 search3_verdict search3_state"></div>
+  <details class="pa-more" id="tabela13">
+    <summary>Tabela completa: cada método, mercado e período</summary>
+    <div class="pa-table-wrap">
+      <table class="pa-table">
+        <thead><tr><th>Método</th><th>Mercado</th><th>Período</th><th class="pa-num">Alfa ao ano</th><th class="pa-num">t</th><th class="pa-num">Beta</th><th class="pa-num">Retorno ao ano</th><th class="pa-num">Volatilidade</th><th class="pa-num">Sharpe</th><th class="pa-num">Queda máxima</th><th class="pa-num">Giro por período</th><th class="pa-num">Tempo investido</th><th class="pa-num">Ações</th></tr></thead>
+        <tbody data-draw="s3-table" data-source="search3 search3_verdict search3_state"></tbody>
+      </table>
+    </div>
+    <p class="pa-small">Retornos na Suécia em coroas; no grupo nórdico, acima do caixa de cada país (o caixa ali rende zero). Sharpe sobre o retorno acima do caixa.</p>
+  </details>
+</section>
+</section>
+
+<section class="pa-panel" id="anteriores" role="tabpanel" aria-labelledby="tab-anteriores" hidden>
+<h2 class="pa-title pa-print-only">Testes anteriores</h2>
+<section class="pa-card" id="historico">
+  <h2 class="pa-h2">O que os testes anteriores já tinham mostrado na Suécia</h2>
+  <ul class="pa-list" data-draw="se-earlier" data-source="se_test se_search_verdict search2_verdict search3_verdict"></ul>
+  <h3 class="pa-h3">Teste 10: as nove regras, com o caixa a zero</h3>
+  <div class="pa-table-wrap">
+    <table class="pa-table">
+      <thead><tr><th>Regra</th><th class="pa-num">Suécia 2003–2026</th><th class="pa-num">B3 2011–2026</th><th>Resultado</th></tr></thead>
+      <tbody data-draw="se-t10-table" data-source="se_search_verdict"></tbody>
+    </table>
+  </div>
+  <p class="pa-small">O teste 10 media o alfa com o caixa rendendo zero, o que favorece regras que ficam parte do tempo fora ou com beta baixo; a partir do teste 12 o alfa é medido acima do caixa.</p>
+</section>
+</section>
+
+<section class="pa-panel" id="sobre" role="tabpanel" aria-labelledby="tab-sobre" hidden>
+<h2 class="pa-title pa-print-only">Método</h2>
+<section class="pa-card" id="metodo">
+  <h2 class="pa-h2">Como os números foram calculados e limitações</h2>
+  <ul class="pa-list">
+    <li><b>Ações:</b> 111 empresas grandes e médias listadas hoje em Estocolmo (Yahoo Finance, sufixo .ST), uma classe por empresa; 106 com dados. Preços diários ajustados por proventos e desdobramentos.</li>
+    <li><b>Régua:</b> a carteira com todas as ações elegíveis em pesos iguais. Elegível = 777 pregões de história (cerca de 3 anos), com beta e momento definidos. Carteiras refeitas a cada 20 pregões, com entrada no fechamento seguinte ao sinal; as 20 datas de partida possíveis são rodadas e o número mostrado é a mediana.</li>
+    <li><b>Alfa:</b> alfa de Jensen, o intercepto da regressão do retorno do método acima do caixa contra o da régua acima do caixa, anualizado. Desconta o beta: uma carteira que oscila menos não ganha alfa só por ficar parte do tempo no caixa. Caixa na Suécia: taxa básica do Riksbank.</li>
+    <li><b>Custos:</b> 0,275% por lado (0,55% ida e volta) sobre o giro. Sem imposto (conta ISK paga um imposto anual sobre o saldo, igual para todos os métodos).</li>
+    <li><b>Confirmação:</b> Noruega (Oslo), Dinamarca (Copenhague) e Finlândia (Helsinque), 137 ações com dados, num mercado só. Os preços de cada país são divididos pelo caixa local (juro interbancário de 3 meses da OCDE para Noruega e Dinamarca, depósito do BCE para a Finlândia), como para quem protege a moeda.</li>
+    <li><b>Viés de sobrevivência:</b> todas as listas são de empresas que existem hoje. As que quebraram ou foram compradas no caminho não aparecem, o que infla todos os retornos e favorece métodos que compram quem vinha subindo. A confirmação nos outros países tem o mesmo viés: ela afasta o acaso, não esse viés.</li>
+    <li><b>Dados verificados depois da rodada:</b> a Novo Nordisk tem no Yahoo preços dobrados em feriados dinamarqueses de 2003 a 2010; sem ela, os resultados nórdicos mudam no máximo 0,6 ponto e os aprovados continuam aprovados. Empresas que pagam dividendo em outra moeda (ABB, AstraZeneca, Evolution, Nordea) têm o retorno total subestimado pelo Yahoo.</li>
+    <li><b>Mercados parecidos:</b> as bolsas nórdicas andam junto com a sueca, então a confirmação não é independente. Ela diz que o método funcionou em mercados parecidos que a busca não viu.</li>
+    <li><b>Código:</b> <code>analysis/prob_engine/strategy_search3.py</code>, <code>markets.py</code>, <code>rates.py</code> e <code>dividends.py</code> no repositório; também nas Fontes de cada dado.</li>
+  </ul>
+</section>
+<section class="pa-card" id="proximos">
+  <h2 class="pa-h2">O que testar a seguir</h2>
+  <ol class="pa-list">
+    <li><b>Acompanhar os aprovados sem mexer:</b> registrar a carteira de cada método no dia em que é formada e comparar com a régua mês a mês, como teste fora da amostra de verdade.</li>
+    <li><b>Dados sem viés de sobrevivência</b> (Börsdata tem as empresas deslistadas da Suécia): repetir os três aprovados com a lista histórica.</li>
+    <li><b>Imposto e custo reais da conta ISK e da corretora</b> (Avanza), por tamanho de carteira: a rotação gira mais que o beta baixo.</li>
+  </ol>
+</section>
+</section>
+
+</div>
+<script src="pa.js"></script>
+<script src="tabs.js"></script>
+<script src="search3.js"></script>
+<script src="se.js"></script>

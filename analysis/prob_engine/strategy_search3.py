@@ -557,3 +557,32 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def today(name: str) -> tuple[pd.DataFrame, dict]:
+    """For the dashboards, not part of the test: every eligible stock's scores
+    at the market's last close and whether each rule would hold it in a new
+    portfolio formed today (column in_<rule>; rot_mom: the 10 best, and a
+    stock already held stays while its momentum rank is 20 or better), and
+    the market's timing flags."""
+    assets, index, cash, _ = load_market(name)
+    sig = signal_frame(assets, index, cash, yields_for(assets))
+    last = index.index[-1]
+    p = sig[(sig.date == last) & (sig.age >= HIST) & np.isfinite(sig.beta) & np.isfinite(sig.mom)].copy()
+    p["period"] = 0
+    p = p.reset_index(drop=True)
+    mk = masks(p)
+    p["rank_mom"] = p.mom.rank(ascending=False, method="first").astype(int)
+    flags = market_flags(index, cash, pd.Series([last]))
+    on = {k: bool(v.iloc[0]) for k, v in flags.items()}
+    for r in RULES:  # in_<rule>: the scores keep their own names
+        if r in mk:
+            p["in_" + r] = mk[r]
+    p["in_rot_mom"] = p.rank_mom <= ROT_N
+    p["in_rot_mom_ma200"] = p.in_rot_mom & on["ma200"]
+    for r in ("ma200", "halloween", "absmom"):
+        p["in_" + r] = on[r]
+    ma = float(index.rolling(200).mean().iloc[-1])
+    state = {"market": name, "date": str(last.date()), "n": int(len(p)), "index": float(index.iloc[-1]),
+             "index_ma200": ma, "index_vs_ma200": float(index.iloc[-1] / ma - 1.0), **on}
+    return p, state
