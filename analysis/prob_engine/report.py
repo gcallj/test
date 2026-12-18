@@ -41,6 +41,12 @@ import momentum_filter
 COST = 0.0055
 SETUPS = ((0.05, 0.05), (0.10, 0.05), (0.10, 0.10), (0.20, 0.10))
 SETUP_ZS = (20, 60)
+# Volatility-sized trade plan: stop at k standard deviations of the horizon's
+# return, target at twice the stop (reward:risk 2:1). k = 1 is the default.
+PLAN_MULTS = (0.5, 1.0, 1.5)
+PLAN_RR = 2.0
+LADDER_LEVELS = tuple(range(1, 21)) + (25, 30, 40, 50)  # percent moves in the touch ladder
+PRICE_SESSIONS = 252  # price history shown on the dashboard
 STAGE_ACTION = {
     "Stage 1 Base": "OBSERVAR",
     "Stage 2 Alta - cedo": "COMPRAR cautela",
@@ -102,6 +108,10 @@ def _pct(x, nd=1):
 
 def _num(x, nd=4):
     return None if x is None or not np.isfinite(x) else round(float(x), nd)
+
+
+def _sig(x, digits=6):
+    return None if x is None or not np.isfinite(x) else float(f"{float(x):.{digits}g}")
 
 
 
@@ -191,6 +201,7 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
         tk_skill.update(sk)
 
     snap, tick, fac, dist, setups = [], [], [], [], []
+    prices, ladder, plan = [], [], []
     for t, a in sorted(assets.items()):
         pool = pools[a.cls]
         if t not in pool.offsets:
@@ -288,6 +299,49 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
                     "ev_base": _pct(float(np.mean(np.expm1(res_b))) - COST, 2),
                     "breakeven": _pct((stp + COST) / (tgt + stp)),
                 })
+
+        # ---- volatility-sized trade plan (long), stop first when both levels touch the same day
+        close_now = float(a.px["Close"].iloc[i])
+        for z in ZS:
+            comps = components(pool, q, est, z)
+            sig_z = float(a.sigma[i]) * np.sqrt(z)  # std of the z-session log return
+            for k in PLAN_MULTS:
+                stop_log, tgt_log = k * sig_z, PLAN_RR * k * sig_z
+                stp, tgt = -np.expm1(-stop_log), np.expm1(tgt_log)
+                res_list, codes_list = [], []
+                for c in comps:
+                    up, dn, rt = scaled_paths(pool, c, float(a.sigma[i]), z, raw=(est == "base"))
+                    res, code = first_hit_outcome(up, dn, rt, tgt_log, stop_log, z)
+                    res_list.append(np.expm1(res))
+                    codes_list.append(code)
+                w = [1.0 / len(comps)] * len(comps)
+                p_alvo = sum(wi * float(np.mean(cd == 1)) for wi, cd in zip(w, codes_list))
+                p_stop = sum(wi * float(np.mean(cd == -1)) for wi, cd in zip(w, codes_list))
+                ev = sum(wi * float(np.mean(r)) for wi, r in zip(w, res_list)) - COST
+                plan.append({
+                    "ticker": short, "z": z, "mult": int(k) if float(k).is_integer() else k, "default": bool(k == 1.0),
+                    "stop": _pct(stp, 1), "alvo": _pct(tgt, 1),
+                    "stop_price": _num(close_now * (1 - stp), 4), "alvo_price": _num(close_now * (1 + tgt), 4),
+                    "p_alvo": _pct(p_alvo), "p_stop": _pct(p_stop), "p_prazo": _pct(1 - p_alvo - p_stop),
+                    "ev": _pct(ev, 2), "breakeven": _pct((stp + COST) / (tgt + stp)),
+                    "pos_1pct": _num(min(100.0, 1.0 / stp), 1),
+                })
+
+        # ---- chance of touching each level, same estimator as the headline numbers
+        for z in ZS:
+            for lv in LADDER_LEVELS:
+                tp = touch_probs(pool, q, lv / 100.0, z)
+                ladder.append({"ticker": short, "z": z, "level": lv,
+                               "p_up": _pct(tp["up"][est]), "p_down": _pct(tp["down"][est])})
+
+        # ---- one year of prices with the 50 and 200 session averages
+        cl = a.px["Close"]
+        ma50 = cl.rolling(50).mean()
+        ma200 = cl.rolling(200).mean()
+        for d, cv, m5, m2 in zip(cl.index[-PRICE_SESSIONS:], cl.to_numpy()[-PRICE_SESSIONS:],
+                                 ma50.to_numpy()[-PRICE_SESSIONS:], ma200.to_numpy()[-PRICE_SESSIONS:]):
+            prices.append({"ticker": short, "date": str(d.date()), "close": _sig(cv),
+                           "ma50": _sig(m5), "ma200": _sig(m2)})
 
         # ---- factor attribution on the ticker's own resolved history
         buckets = factor_buckets(a.feats, mkt_name)
@@ -431,12 +485,19 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
                          "n_med": _num(r.n_med, 1), "empty_share": _pct(r.empty_share, 0),
                          "turnover": _pct(r.turnover, 0), "beta": _num(r.beta, 2),
                          "max_dd": _pct(r.max_dd, 1), "grids": int(r.grids)})
+    # the same thirds among FIIs, to say whether FIIs get a recommendation
+    fii_grid, fii_extra = momentum_test.study(assets, market["b3"], "fii")
+    counts = ("years_positive", "years_total", "worst_year", "years_bottom_negative")
     mom_summary = []
-    for r in momentum_test.summary(mgrid, mextra):
-        is_year = r["metric"] in ("years_positive", "years_total", "worst_year")
-        mom_summary.append({"metric": r["metric"],
-                            "value": int(r["value"]) if is_year else _pct(r["value"], 1),
-                            "t": None if r["t"] is None else _num(r["t"], 2)})
+    for prefix, (g, e) in (("", (mgrid, mextra)), ("fii_", (fii_grid, fii_extra))):
+        for r in momentum_test.summary(g, e):
+            if prefix and r["metric"] not in ("top_12m_full", "bot_12m_full", "mid_12m_full", "spread_12m_full"):
+                continue
+            mom_summary.append({"metric": prefix + r["metric"],
+                                "value": int(r["value"]) if r["metric"] in counts else _pct(r["value"], 1),
+                                "t": None if r["t"] is None else _num(r["t"], 2)})
+    mom_years = [{"year": int(r.year), "superior": _pct(r.superior, 1), "meio": _pct(r.meio, 1),
+                  "inferior": _pct(r.inferior, 1)} for _, r in momentum_test.years_table(mextra).iterrows()]
 
     # ---------------------------------------------------------- GA audit
     ga_groups, ga_trades = [], []
@@ -525,6 +586,10 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
         "rule_summary": (rule_summary, []),
         "mom_test": (mom_rows, [{"label": "momentum_test.py", "value": mom_code, "type": "code", "lang": "python"}]),
         "mom_summary": (mom_summary, []),
+        "mom_years": (mom_years, []),
+        "plan": (plan, []),
+        "ladder": (ladder, []),
+        "prices": (prices, []),
         "ga_filter": (gf_rows, [{"label": "ga_filter_test.py", "value": gf_code, "type": "code", "lang": "python"}]),
         "ga_filter_pair": (gf_pair, []),
         "ga_filter_real": (gf_real, []),

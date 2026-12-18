@@ -64,6 +64,7 @@ def masks(p: pd.DataFrame) -> dict[str, pd.Series]:
         out[f"top_{k}"] = rank > 2 / 3
         if k == "12m":
             out["bot_12m"] = rank <= 1 / 3
+            out["mid_12m"] = (rank > 1 / 3) & (rank <= 2 / 3)
     out["abs_12m"] = p["mom_12m"] > 0
     return out
 
@@ -71,14 +72,14 @@ def masks(p: pd.DataFrame) -> dict[str, pd.Series]:
 FULL = ("2011–2026", None, None)
 
 
-def study(assets: dict, ibov: pd.Series) -> tuple[pd.DataFrame, pd.DataFrame]:
+def study(assets: dict, ibov: pd.Series, cls: str = "equity") -> tuple[pd.DataFrame, pd.DataFrame]:
     """Per-grid summaries of every rule (as stage_rule_test.offset_study), and
     per-grid full-sample figures for the 12-month legs and their spread, plus
-    the top third's excess return year by year."""
-    prep = make_prep(momentum_frame(assets))
+    each 12-month third's excess return year by year."""
+    prep = make_prep(momentum_frame(assets, cls))
     rows, extra = [], []
     for off in range(R.HOLD):
-        p = prep(R.panel(assets, "equity", ibov, R.rebalance_dates(ibov, offset=off)))
+        p = prep(R.panel(assets, cls, ibov, R.rebalance_dates(ibov, offset=off)))
         long, _ = R.portfolios(p, masks(p), adaptive=False)
         for lab, s, e in R.PERIODS + (FULL,):
             for _, r in R.summarize(long, s, e).iterrows():
@@ -91,8 +92,9 @@ def study(assets: dict, ibov: pd.Series) -> tuple[pd.DataFrame, pd.DataFrame]:
         extra.append({"offset": off, "metric": "spread_12m", "value": spread.mean() * R.PERIODS_PER_YEAR,
                       "t": R._t(spread)})
         dates = long[long.strategy == "universo"].set_index("period").date
-        for y, v in (w.top_12m - w.universo).groupby(dates.dt.year):
-            extra.append({"offset": off, "metric": f"year_{y}", "value": float(v.sum()), "t": np.nan})
+        for key, leg in (("year", "top_12m"), ("ymid", "mid_12m"), ("ybot", "bot_12m")):
+            for y, v in (w[leg] - w.universo).groupby(dates.dt.year):
+                extra.append({"offset": off, "metric": f"{key}_{y}", "value": float(v.sum()), "t": np.nan})
     return pd.DataFrame(rows), pd.DataFrame(extra)
 
 
@@ -106,13 +108,25 @@ def summary(grid: pd.DataFrame, extra: pd.DataFrame) -> list[dict]:
     sp = extra[extra.metric == "spread_12m"][["value", "t"]].median()
     years = extra[extra.metric.str.startswith("year_")].groupby("metric").value.median()
     worst = years.idxmin()
+    bot_years = extra[extra.metric.str.startswith("ybot_")].groupby("metric").value.median()
     return [
         {"metric": "top_12m_full", "value": float(full.loc["top_12m", "vs"]), "t": float(full.loc["top_12m", "t"])},
         {"metric": "bot_12m_full", "value": float(full.loc["bot_12m", "vs"]), "t": float(full.loc["bot_12m", "t"])},
+        {"metric": "mid_12m_full", "value": float(full.loc["mid_12m", "vs"]), "t": float(full.loc["mid_12m", "t"])},
         {"metric": "top_3m_full", "value": float(full.loc["top_3m", "vs"]), "t": float(full.loc["top_3m", "t"])},
         {"metric": "spread_12m_full", "value": float(sp["value"]), "t": float(sp["t"])},
         {"metric": "years_positive", "value": float((years > 0).sum()), "t": None},
         {"metric": "years_total", "value": float(len(years)), "t": None},
         {"metric": "worst_year", "value": float(worst.split("_")[1]), "t": None},
         {"metric": "worst_year_excess", "value": float(years.min()), "t": None},
+        {"metric": "years_bottom_negative", "value": float((bot_years < 0).sum()), "t": None},
     ]
+
+
+def years_table(extra: pd.DataFrame) -> pd.DataFrame:
+    """Excess return over the equal-weight universe of each 12-month third,
+    year by year, median across the 20 grids."""
+    e = extra[extra.metric.str.match(r"^(year|ymid|ybot)_\d{4}$")].copy()
+    e["leg"] = e.metric.str.split("_").str[0].map({"year": "superior", "ymid": "meio", "ybot": "inferior"})
+    e["year"] = e.metric.str.split("_").str[1].astype(int)
+    return e.groupby(["year", "leg"]).value.median().unstack("leg").reset_index()

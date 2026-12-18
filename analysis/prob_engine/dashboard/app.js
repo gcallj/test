@@ -43,10 +43,11 @@
       z: Number(p.z ?? 20) || 20,
       ticker: p.ticker || 'PETR4',
       cls: p.cls ?? '',
-      sort: p.sort || 'p_up',
+      sort: p.sort || 'mom_pct',
       vcls: p.vcls || 'Ação',
       rt: p.rt || 'up_5_20',
       sh: Number(p.sh ?? 60) || 60,
+      reco: p.reco ?? '',
     };
   };
   PA.rows = (id) => {
@@ -79,19 +80,102 @@
     };
   };
   PA.failed = (el, msg) => el.replaceChildren(PA.node('p', 'pa-small', msg || 'Não foi possível carregar estes dados.'));
+  PA.date = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '—');
+  // Prices: R$ for B3, US$ for crypto, plain points for the index.
+  PA.price = (v, tk) => {
+    if (!ok(v)) return '—';
+    const n = Number(v);
+    const body = n >= 1000 ? fInt(Math.round(n)) : n >= 1 ? f2(n) : loc.format('.4f')(n);
+    if (tk && tk.ticker === '^BVSP') return body;
+    return (tk && tk.cls === 'Cripto' ? 'US$ ' : 'R$ ') + body;
+  };
+  // Today's recommendation: icon + word, never color alone.
+  PA.RECO = {
+    COMPRAR: { icon: '▲', word: 'COMPRAR', tone: 'ok' },
+    NEUTRO: { icon: '●', word: 'NEUTRO', tone: 'muted' },
+    EVITAR: { icon: '▼', word: 'EVITAR', tone: 'bad' },
+    'SEM SINAL': { icon: '–', word: 'SEM SINAL', tone: 'muted' },
+  };
+  PA.RECO_COLOR = { ok: 'var(--color-ok)', bad: 'var(--color-bad)', muted: 'var(--cds-chart-muted)' };
+  PA.badge = (reco, big) => {
+    const r = PA.RECO[reco] || PA.RECO['SEM SINAL'];
+    const b = PA.node('span', 'pa-badge' + (big ? ' pa-badge-lg' : ''), PA.node('span', 'pa-badge-icon', r.icon), r.word);
+    b.setAttribute('data-tone', r.tone);
+    return b;
+  };
+  PA.scrollToAsset = () => {
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.querySelectorAll('#ativo').forEach((s) => s.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' }));
+  };
+  PA.empty = (el, id, msg) => el.replaceChildren(PA.node('p', 'pa-small', PA.status(id) === 'error' ? 'Falha ao carregar.' : (msg || '—')));
 })();
 
+// Recommendation per asset. Only the rule that held up in the tests is used:
+// 12-month momentum (skipping the last month) among stocks.
+dash.calc('reco', {
+  inputs: ['tickers', 'mom_now'],
+  title: 'Recomendação de hoje por ativo',
+  description: 'COMPRAR = ação no terço de maior momento de 12 meses (sem o último mês) no último pregão; NEUTRO = terço do meio; EVITAR = terço de menor momento. FIIs, cripto, o índice e ações sem 12 meses de preços ficam SEM SINAL: para eles nenhum sinal testado funcionou ou não houve teste.',
+  fn: (tickers, mom_now) => {
+    const byTicker = new Map(mom_now.map((m) => [m.ticker, m]));
+    return tickers.map((t) => {
+      const m = byTicker.get(t.ticker);
+      const reco = !m ? 'SEM SINAL' : m.third === 'superior' ? 'COMPRAR' : m.third === 'inferior' ? 'EVITAR' : 'NEUTRO';
+      return {
+        ticker: t.ticker, cls: t.cls, reco,
+        third: m ? m.third : null, pct: m ? m.pct : null, mom_12m: m ? m.mom_12m : null,
+      };
+    });
+  },
+});
+
+// The market at a glance, from the per-asset rows.
+dash.calc('mercado', {
+  inputs: ['tickers', 'reco'],
+  title: 'Mercado hoje',
+  description: 'Ibovespa no último pregão, quantas ações (sem o índice) fecharam acima da própria média de 200 pregões, quantas há em cada recomendação e a volatilidade mediana das ações hoje contra a típica de cada uma.',
+  fn: (tickers, reco) => {
+    const stocks = tickers.filter((t) => t.cls === 'Ação' && t.ticker !== '^BVSP');
+    const ibov = tickers.find((t) => t.ticker === '^BVSP') || {};
+    const median = (xs) => {
+      const v = xs.map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+      if (!v.length) return null;
+      const h = Math.floor(v.length / 2);
+      return v.length % 2 ? v[h] : (v[h - 1] + v[h]) / 2;
+    };
+    const above = stocks.filter((t) => Number(t.dist_ma200) > 0).length;
+    const n = (r) => reco.filter((x) => x.reco === r && x.cls === 'Ação').length;
+    return [{
+      date: ibov.date ?? null,
+      ibov_close: ibov.close ?? null,
+      ibov_dist_ma200: ibov.dist_ma200 ?? null,
+      ibov_ret20: ibov.ret20 ?? null,
+      ibov_stage: ibov.stage ?? null,
+      n_acoes: stocks.length,
+      acima_mm200: above,
+      pct_acima_mm200: stocks.length ? Math.round((1000 * above) / stocks.length) / 10 : null,
+      n_comprar: n('COMPRAR'),
+      n_neutro: n('NEUTRO'),
+      n_evitar: n('EVITAR'),
+      vol_mediana: median(stocks.map((t) => t.vol_ann)),
+      vol_tipica_mediana: median(stocks.map((t) => t.vol_hist)),
+    }];
+  },
+});
+
 dash.calc('ranking', {
-  inputs: ['snapshot', 'tickers', 'dist', 'mom_now'],
+  inputs: ['snapshot', 'tickers', 'dist', 'mom_now', 'reco', 'plan'],
   title: 'Ranking no movimento e prazo escolhidos',
-  description: 'Uma linha por ativo com as chances do movimento e prazo selecionados, o estágio, o percentil de momento de 12 meses entre as ações, a volatilidade e o resultado do teste fora da amostra.',
-  fn: (snapshot, tickers, dist, mom_now) => {
+  description: 'Uma linha por ativo com a recomendação de hoje, as chances do movimento e prazo selecionados, o estágio, o percentil de momento de 12 meses entre as ações, o stop sugerido para o prazo (1 desvio-padrão do retorno do prazo), a volatilidade e o resultado do teste fora da amostra.',
+  fn: (snapshot, tickers, dist, mom_now, reco, plan) => {
     const p = dash.params() || {};
     const y = Number(p.y ?? 5) || 5;
     const z = Number(p.z ?? 20) || 20;
     const byTicker = new Map(tickers.map((t) => [t.ticker, t]));
     const closeUp = new Map(dist.filter((d) => Number(d.z) === z).map((d) => [d.ticker, d.p_close_up]));
     const mom = new Map(mom_now.map((m) => [m.ticker, m]));
+    const rec = new Map(reco.map((r) => [r.ticker, r.reco]));
+    const stop = new Map(plan.filter((r) => Number(r.z) === z && r.default === true).map((r) => [r.ticker, r.stop]));
     return snapshot
       .filter((r) => Number(r.y) === y && Number(r.z) === z)
       .map((r) => {
@@ -99,6 +183,7 @@ dash.calc('ranking', {
         return {
           ticker: r.ticker, cls: r.cls, stage: t.stage ?? null,
           mom_pct: mom.get(r.ticker)?.pct ?? null, mom_third: mom.get(r.ticker)?.third ?? null,
+          reco: rec.get(r.ticker) ?? null, stop: stop.get(r.ticker) ?? null,
           p_up: r.p_up, p_down: r.p_down, close_up: closeUp.get(r.ticker) ?? null,
           vol_ann: t.vol_ann ?? null, reliability: t.reliability ?? null,
         };
@@ -138,6 +223,7 @@ dash.calc('mom_now_resumo', {
   bind('sel-vcls', 'vcls', (v) => v);
   bind('sel-rt', 'rt', (v) => v);
   bind('sel-sh', 'sh', Number);
+  bind('sel-reco', 'reco', (v) => v);
   dash.onData(() => {
     const p = window.PA.params();
     const sync = (id, v) =>
@@ -151,6 +237,7 @@ dash.calc('mom_now_resumo', {
     sync('sel-vcls', p.vcls);
     sync('sel-rt', p.rt);
     sync('sel-sh', p.sh);
+    sync('sel-reco', p.reco);
   });
 })();
 
@@ -172,11 +259,6 @@ dash.draw('ticker-select', (sel) => {
   sel.replaceChildren(...kids);
   sel.value = p.ticker;
   sel.onchange = () => dash.setParams({ ticker: sel.value });
-});
-
-dash.draw('asof', (el) => {
-  const r = window.PA.find(window.PA.rows('tickers'), { ticker: '^BVSP' });
-  el.textContent = r ? r.date.split('-').reverse().join('/') : '—';
 });
 
 dash.draw('n-forecasts', (el) => {

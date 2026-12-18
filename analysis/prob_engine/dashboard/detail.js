@@ -14,28 +14,22 @@
     el.textContent = tk ? (tk.ticker === '^BVSP' ? 'Ibovespa (^BVSP)' : `${tk.ticker} · ${tk.cls}`) : p.ticker;
   });
 
-  // Where the stock sits in today's 12-month momentum ranking (stocks only).
-  const momLine = (ticker) => {
-    const m = PA.find(PA.rows('mom_now'), { ticker });
-    if (!m) return [];
-    const w = { ticker };
-    return [' · momento de 12 meses no percentil ', PA.v(PA.int(m.pct), 'mom_now', 'pct', w), ' entre as ações',
-      m.third === 'inferior' ? ' (terço inferior: uma COMPRA do GA vira MANTER)' : ''];
-  };
-
+  // Today's state as small chips: price, trend stage, volatility, RSI, drawdown, momentum.
   dash.draw('tk-state', (el) => {
     const { tk } = cur();
     if (!tk) { el.textContent = '—'; return; }
     const w = { ticker: tk.ticker };
+    const chip = (...parts) => PA.node('span', 'pa-tag', ...parts);
+    const m = PA.find(PA.rows('mom_now'), w);
+    const volHi = Number(tk.vol_ann) > Number(tk.vol_hist);
     el.replaceChildren(
-      'Fechamento ', PA.v(PA.money(tk.close), 'tickers', 'close', w),
-      ' em ', PA.v(tk.date.split('-').reverse().join('/'), 'tickers', 'date', w),
-      ' · ', PA.v(tk.stage, 'tickers', 'stage', w),
-      ' · volatilidade ', PA.v(PA.pct(tk.vol_ann), 'tickers', 'vol_ann', w), ' ao ano (típica do ativo: ',
-      PA.v(PA.pct(tk.vol_hist), 'tickers', 'vol_hist', w), ') · RSI ', PA.v(PA.num(tk.rsi, 1), 'tickers', 'rsi', w),
-      ' · ', PA.v(PA.spct(tk.dd52), 'tickers', 'dd52', w), ' da máxima de 52 semanas · ',
-      PA.v(PA.spct(tk.ret20), 'tickers', 'ret20', w), ' em 20 pregões',
-      ...momLine(tk.ticker)
+      chip('Fechamento ', PA.v(PA.price(tk.close, tk), 'tickers', 'close', w), ' em ', PA.v(PA.date(tk.date), 'tickers', 'date', w)),
+      chip(PA.v(tk.stage || '—', 'tickers', 'stage', w)),
+      chip('Volatilidade ', PA.v(PA.pct(tk.vol_ann), 'tickers', 'vol_ann', w), ' ao ano ', volHi ? '↑' : '↓', ' típica ', PA.v(PA.pct(tk.vol_hist), 'tickers', 'vol_hist', w)),
+      chip('RSI ', PA.v(PA.num(tk.rsi, 1), 'tickers', 'rsi', w)),
+      chip(PA.v(PA.spct(tk.dd52), 'tickers', 'dd52', w), ' da máxima de 52 semanas'),
+      chip(PA.v(PA.spct(tk.ret20), 'tickers', 'ret20', w), ' em 20 pregões'),
+      ...(m ? [chip('Momento 12m: percentil ', PA.v(PA.int(m.pct), 'mom_now', 'pct', w))] : [])
     );
   });
 
@@ -307,10 +301,10 @@
     const p = PA.params();
     const d = dash.data('ranking');
     if (d.status !== 'ok' || !Array.isArray(d.data)) {
-      tb.replaceChildren(PA.node('tr', null, Object.assign(PA.node('td', null, d.status === 'error' ? 'Falha ao carregar.' : '—'), { colSpan: 9 })));
+      tb.replaceChildren(PA.node('tr', null, Object.assign(PA.node('td', null, d.status === 'error' ? 'Falha ao carregar.' : '—'), { colSpan: 11 })));
       return;
     }
-    let rows = d.data.filter((r) => !p.cls || r.cls === p.cls);
+    let rows = d.data.filter((r) => (!p.cls || r.cls === p.cls) && (!p.reco || r.reco === p.reco));
     const key = p.sort;
     const num = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
     rows = [...rows].sort((a, b) => {
@@ -322,18 +316,17 @@
     });
     tb.replaceChildren(...rows.map((r) => {
       const tr = PA.node('tr', r.ticker === p.ticker ? 'pa-sel' : null,
-        PA.node('td', null, r.ticker), PA.node('td', null, r.cls), PA.node('td', null, r.stage ?? '—'),
-        PA.node('td', null, r.mom_pct === null ? '—' : PA.int(r.mom_pct),
-          r.mom_third === 'inferior' ? [' ', PA.node('span', 'pa-tag', 'COMPRA vira MANTER')] : []),
+        PA.node('td', null, r.ticker), PA.node('td', null, PA.badge(r.reco)), PA.node('td', null, r.cls), PA.node('td', null, r.stage ?? '—'),
+        PA.node('td', 'pa-num', r.mom_pct === null ? '—' : PA.int(r.mom_pct)),
         PA.node('td', 'pa-num', PA.pct(r.p_up)), PA.node('td', 'pa-num', PA.pct(r.p_down)),
-        PA.node('td', 'pa-num', PA.pct(r.close_up)), PA.node('td', 'pa-num', PA.pct(r.vol_ann)),
+        PA.node('td', 'pa-num', PA.pct(r.close_up)), PA.node('td', 'pa-num', r.stop === null ? '—' : '−' + PA.pct(r.stop)),
+        PA.node('td', 'pa-num', PA.pct(r.vol_ann)),
         PA.node('td', null, r.reliability ?? '—'));
       tr.setAttribute('data-key', PA.enc(r.ticker));
       tr.tabIndex = 0;
       const pick = () => {
         dash.setParams({ ticker: r.ticker });
-        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        document.querySelectorAll('#ativo').forEach((s) => s.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' }));
+        PA.scrollToAsset();
       };
       tr.addEventListener('click', pick);
       tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(); });

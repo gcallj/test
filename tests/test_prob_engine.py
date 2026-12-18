@@ -231,6 +231,20 @@ class MomentumTest(unittest.TestCase):
         self.assertEqual(p[m["top_12m"]].mom_12m.tolist(), [5, 6, 6, 5])
         self.assertEqual(p[m["bot_12m"]].mom_12m.tolist(), [1, 2, 2, -1])
         self.assertEqual(int(m["abs_12m"].sum()), 11)
+        self.assertEqual(p[m["mid_12m"]].mom_12m.tolist(), [3, 4, 4, 3])
+
+    def test_years_table_takes_median_per_year_and_leg(self):
+        from analysis.prob_engine import momentum_test as M
+        extra = pd.DataFrame({
+            "grid": [0, 1, 2, 0, 1, 2, 0, 0],
+            "metric": ["year_2020"] * 3 + ["ybot_2020"] * 3 + ["ymid_2021", "top_12m_full"],
+            "value": [1.0, 3.0, 2.0, -4.0, -1.0, -2.0, 0.5, 9.0],
+        })
+        t = M.years_table(extra).set_index("year")
+        self.assertEqual(t.loc[2020, "superior"], 2.0)
+        self.assertEqual(t.loc[2020, "inferior"], -2.0)
+        self.assertEqual(t.loc[2021, "meio"], 0.5)
+        self.assertNotIn(9.0, t.to_numpy())
 
 
 class GaFilterTest(unittest.TestCase):

@@ -256,30 +256,18 @@
   dash.draw('momnow-lede', (el) => {
     const r = resumo();
     if (!r) { gone(el); return; }
-    const bot = PA.find(PA.rows('mom_summary'), { metric: 'bot_12m_full' });
-    const low = PA.find(PA.rows('ga_filter_real'), { group: 'menor' });
-    const rest = PA.find(PA.rows('ga_filter_real'), { group: 'sem_menor' });
-    const kids = [
+    el.replaceChildren(
       PA.p('No pregão de ', rv('date', r.date.split('-').reverse().join('/')), ', ', rv('n_ranked', PA.int(r.n_ranked)),
-        ' ações tinham 12 meses de preços para entrar no ranking. Se o GA der COMPRA numa das ', rv('n_inferior', PA.int(r.n_inferior)),
-        ' do terço inferior, o ga_run.py troca o sinal para MANTER e explica o motivo na recomendação. Hoje esse terço reúne as ações com momento de até ',
-        rv('corte', PA.spct(r.corte)), '.'),
-    ];
-    if (bot && low && rest) {
-      kids.push(PA.p('Por quê: de 2011 a 2026, o terço de menor momento rendeu ',
-        PA.v(yr(bot.value), 'mom_summary', 'value', { metric: 'bot_12m_full' }),
-        ' em relação à carteira com todas as ações (gráfico 5). Nas compras reais do GA de março e abril de 2026, as desse terço acertaram ',
-        PA.v(PA.pct(low.win_rate), 'ga_filter_real', 'win_rate', { group: 'menor' }), ', contra ',
-        PA.v(PA.pct(rest.win_rate), 'ga_filter_real', 'win_rate', { group: 'sem_menor' }),
-        ' das demais (gráfico 7). O filtro evita o grupo que mais ficou para trás; ele não transforma as outras compras em boas.'));
-    }
-    el.replaceChildren(...kids);
+        ' ações tinham 12 meses de preços. Elas foram ordenadas pelo retorno de 12 meses até 1 mês atrás e divididas em três grupos iguais: ',
+        rv('n_superior', PA.int(r.n_superior)), ' em COMPRAR, ', rv('n_meio', PA.int(r.n_meio)), ' em NEUTRO e ',
+        rv('n_inferior', PA.int(r.n_inferior)), ' em EVITAR (momento até ', rv('corte', PA.spct(r.corte)), '). Se o GA der COMPRA numa ação em EVITAR, o ga_run.py troca o sinal para MANTER.')
+    );
   });
 
   const THIRDS = [
-    ['inferior', 'Terço inferior: uma COMPRA do GA vira MANTER', 'n_inferior'],
-    ['meio', 'Terço do meio', 'n_meio'],
-    ['superior', 'Terço superior', 'n_superior'],
+    ['superior', 'COMPRAR', 'Terço superior de momento', 'n_superior'],
+    ['meio', 'NEUTRO', 'Terço do meio', 'n_meio'],
+    ['inferior', 'EVITAR', 'Terço inferior: uma COMPRA do GA vira MANTER', 'n_inferior'],
   ];
 
   dash.draw('momnow-groups', (el) => {
@@ -288,10 +276,9 @@
     if (!rows || !rows.length || !r) { gone(el); return; }
     const cur = PA.params().ticker;
     let tip = null;
-    const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const blocks = THIRDS.map(([key, label, nf]) => {
+    const blocks = THIRDS.map(([key, reco, label, nf]) => {
       const list = rows.filter((m) => m.third === key)
-        .sort((a, b) => Number(a.mom_12m) - Number(b.mom_12m) || d3.ascending(a.ticker, b.ticker));
+        .sort((a, b) => Number(b.mom_12m) - Number(a.mom_12m) || d3.ascending(a.ticker, b.ticker));
       const chips = list.map((m) => {
         const b = PA.node('button', 'pa-chip' + (m.ticker === cur ? ' pa-sel' : ''), m.ticker,
           PA.v(PA.spct(m.mom_12m), 'mom_now', 'mom_12m', { ticker: m.ticker }));
@@ -299,7 +286,7 @@
         b.setAttribute('aria-label', `${m.ticker}: momento ${PA.spct(m.mom_12m)}, percentil ${m.pct} entre as ações`);
         b.addEventListener('click', () => {
           dash.setParams({ ticker: m.ticker });
-          document.querySelectorAll('#ativo').forEach((s) => s.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' }));
+          PA.scrollToAsset();
         });
         b.addEventListener('mousemove', (ev) => tip && tip.show(ev, [
           m.ticker,
@@ -309,9 +296,11 @@
         b.addEventListener('mouseleave', () => tip && tip.hide());
         return b;
       });
-      return PA.node('div', 'pa-third' + (key === 'inferior' ? ' pa-warn' : ''),
-        PA.node('h3', 'pa-h3', label, ' (', rv(nf, PA.int(r[nf])), ')'),
+      const box = PA.node('div', 'pa-third',
+        PA.node('h3', 'pa-h3', PA.badge(reco), ' ', label, ' (', rv(nf, PA.int(r[nf])), ')'),
         PA.node('div', 'pa-chips', ...chips));
+      box.setAttribute('data-tone', PA.RECO[reco].tone);
+      return box;
     });
     el.replaceChildren(...blocks);
     tip = PA.tip(el);

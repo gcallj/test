@@ -35,8 +35,24 @@ python -m pytest tests/test_prob_engine.py
 - `ga_filter_test.py`: regra de COMPRA do GA com e sem o terço de menor momento de 12 meses, no
   histórico (régua acima) e nos sinais reais de mar–abr/2026.
 - `signal_history.py` e `signal_audit.py`: sinais do GA gravados no git e o que aconteceu depois.
-- `report.py`: gera os JSON `{rows, meta}` que o painel lê.
-- `dashboard/`: a página do painel (HTML + scripts).
+- `report.py`: gera os JSON `{rows, meta}` que o painel lê, incluindo `plan` (stop e alvo por
+  volatilidade), `ladder` (chance de tocar cada nível), `prices` (último ano com médias) e
+  `mom_years` (momento ano a ano).
+- `dashboard/`: a página do painel (HTML + scripts). `decide.js` desenha a camada de decisão:
+  mercado, mapa momento × risco, recomendação, plano de operação e gráficos de preço e de níveis.
+
+## Recomendação e plano no painel
+
+- Recomendação: só ações com 12 meses de preços, pelo terço de momento de 12 meses no último
+  pregão (mesmo código do `ga_run.py`): superior = COMPRAR, meio = NEUTRO, inferior = EVITAR.
+  FIIs, cripto e o índice ficam SEM SINAL: em FIIs o momento não funcionou (terço superior
+  −2,2% ao ano, inferior −1,2%, diferença t = −0,35) e em cripto não há ativos para terços.
+- Stop = k × volatilidade diária prevista × √prazo, k ∈ {0,5; 1; 1,5} (1 é o sugerido), alvo =
+  2 × o stop, posição = 1% ÷ stop. A chance de cada saída (alvo primeiro, stop primeiro ou
+  nenhum até o fim do prazo; mesmo pregão conta como stop) vem de todos os dias do histórico do
+  ativo reescalados pela volatilidade de hoje. O retorno médio histórico (`ev`) fica no JSON mas
+  não aparece no painel: nenhum teste mostrou que ele prevê o resultado. O teste de momento não
+  usou stop; testar os dois juntos está na lista de próximos testes.
 
 ## O que os testes mostraram
 
