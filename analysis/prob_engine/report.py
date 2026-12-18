@@ -1,0 +1,439 @@
+"""Build the dashboard datasets (JSON {rows, meta}) from the probability engine.
+
+Usage:
+    python -m analysis.prob_engine.report --out output/prob_engine_report \
+        --walkforward output/prob_engine_report/wf.pkl
+
+Every file carries this module's own source in `meta` so a reader can see how
+each number was produced. Prices: Yahoo Finance daily bars, dividend/split
+adjusted (auto_adjust=True).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pickle
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from analysis.prob_engine import signal_audit, stage_test, walkforward as wf
+from analysis.prob_engine.engine import (
+    ESTIMATORS,
+    YS,
+    ZS,
+    Query,
+    close_up_probs,
+    find_neighbours,
+    n_episodes,
+    pool_episodes,
+    touch_probs,
+    wilson,
+)
+from analysis.prob_engine.features import STAGE_LABELS, first_hit_outcome
+from analysis.prob_engine.universe import load_universe
+
+COST = 0.0055
+SETUPS = ((0.05, 0.05), (0.10, 0.05), (0.10, 0.10), (0.20, 0.10))
+SETUP_ZS = (20, 60)
+STAGE_ACTION = {
+    "Stage 1 Base": "OBSERVAR",
+    "Stage 2 Alta - cedo": "COMPRAR cautela",
+    "Stage 2 Alta - ideal": "COMPRAR",
+    "Stage 2 Alta - momentum": "COMPRAR",
+    "Stage 2 Alta - atrasado": "AGUARDAR",
+    "Stage 2 Alta - pullback": "COMPRAR cautela",
+    "Stage 3 Topo": "AGUARDAR",
+    "Stage 4 Queda": "EVITAR",
+    "Indefinido": "OBSERVAR",
+}
+CLASS_LABEL = {"equity": "Ação", "fii": "FII", "crypto": "Cripto"}
+
+# ---------------------------------------------------------------- factors
+
+FACTORS = [
+    ("stage", "Estágio Minervini"),
+    ("rsi", "RSI 14"),
+    ("mom", "Momento 20 pregões"),
+    ("vol", "Volatilidade recente"),
+    ("dd52", "Distância da máxima 52 sem."),
+    ("mkt", "Mercado vs MM200"),
+]
+
+
+FACTOR_COLUMN = {"stage": "stage", "rsi": "rsi14", "mom": "mom20_z", "vol": "vol_ratio",
+                 "dd52": "dd52", "mkt": "mkt_dist_ma200"}
+
+
+def factor_buckets(f: pd.DataFrame, mkt_name: str) -> dict[str, tuple[np.ndarray, list[str]]]:
+    """Bucket index per row and the human label of each bucket, per factor."""
+    out = {}
+    out["stage"] = (f["stage"].to_numpy().astype(int), list(STAGE_LABELS))
+    rsi_edges = [-np.inf, 30, 45, 55, 70, np.inf]
+    out["rsi"] = (np.digitize(f["rsi14"].to_numpy(), rsi_edges[1:-1]),
+                  ["RSI abaixo de 30 (sobrevendido)", "RSI entre 30 e 45", "RSI entre 45 e 55",
+                   "RSI entre 55 e 70", "RSI acima de 70 (sobrecomprado)"])
+    out["mom"] = (np.digitize(f["mom20_z"].to_numpy(), [-1.5, -0.5, 0.5, 1.5]),
+                  ["queda forte nos últimos 20 pregões", "queda nos últimos 20 pregões",
+                   "lateral nos últimos 20 pregões", "alta nos últimos 20 pregões",
+                   "alta forte nos últimos 20 pregões"])
+    out["vol"] = (np.digitize(f["vol_ratio"].to_numpy(), [0.8, 1.25, 1.75]),
+                  ["volatilidade abaixo do normal do ativo", "volatilidade normal do ativo",
+                   "volatilidade acima do normal do ativo", "volatilidade muito acima do normal do ativo"])
+    out["dd52"] = (np.digitize(f["dd52"].to_numpy(), [-0.30, -0.15, -0.05]),
+                   ["mais de 30% abaixo da máxima de 52 semanas", "15% a 30% abaixo da máxima de 52 semanas",
+                    "5% a 15% abaixo da máxima de 52 semanas", "a menos de 5% da máxima de 52 semanas"])
+    out["mkt"] = (np.digitize(f["mkt_dist_ma200"].to_numpy(), [-0.05, 0.05]),
+                  [f"{mkt_name} mais de 5% abaixo da MM200", f"{mkt_name} perto da MM200 (±5%)",
+                   f"{mkt_name} mais de 5% acima da MM200"])
+    return out
+
+
+# ---------------------------------------------------------------- helpers
+
+def _pct(x, nd=1):
+    return None if x is None or not np.isfinite(x) else round(float(x) * 100, nd)
+
+
+def _num(x, nd=4):
+    return None if x is None or not np.isfinite(x) else round(float(x), nd)
+
+
+def choose_estimators(meta, P, Y) -> dict[str, str]:
+    """Per asset class, the touch estimator with the best mean out-of-sample
+    Brier skill. Only 5 candidates over ~11k forecasts, so the selection
+    itself adds little optimism."""
+    out = {}
+    for cls in sorted(meta.cls.unique()):
+        m = (meta.cls == cls).values
+        s = wf.summarize(meta[m], P[m], Y[m])
+        s = s[s.dir != "close"]
+        out[cls] = s.groupby("estimator").bss_vs_base.mean().idxmax()
+    return out
+
+
+def _weighted_quantiles(vals_list, qs):
+    """Average of each component's quantiles (equal weight per component)."""
+    arr = [np.nanquantile(v, qs) for v in vals_list if len(v)]
+    return np.mean(arr, axis=0) if arr else np.full(len(qs), np.nan)
+
+
+def components(pool, q: Query, est: str, z: int):
+    """Analog components used by an estimator: list of (pool indices, kind)."""
+    if est in ("knn_tk",):
+        return [q.tk_rows[z]]
+    if est in ("knn_pool",):
+        return [q.pool_rows[z]]
+    if est == "blend":
+        return [q.tk_rows[z], q.pool_rows[z]]
+    return [q.tk_valid[z]]  # base / base_vol: the ticker's whole history
+
+
+def scaled_paths(pool, rows, sigma_now, z, raw=False):
+    """Analog paths on today's volatility scale (or as they happened, raw=True)."""
+    s = pool.sigma[rows][:, None] if raw else sigma_now
+    return (pool.upn[rows, :z] * s, pool.downn[rows, :z] * s, pool.retn[rows, :z] * s)
+
+
+# ---------------------------------------------------------------- main build
+
+def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
+    out_dir.mkdir(parents=True, exist_ok=True)
+    assets, pools, scale, skipped, market = load_universe()
+    if wf_path and wf_path.exists():
+        d = pickle.load(open(wf_path, "rb"))
+        wmeta, P, Y = d["meta"], d["P"], d["Y"]
+    else:
+        wmeta, P, Y = wf.run(assets, pools, scale)
+        pickle.dump({"meta": wmeta, "P": P, "Y": Y}, open(out_dir / "wf.pkl", "wb"))
+    chosen = choose_estimators(wmeta, P, Y)
+    est_idx = {e: i for i, e in enumerate(ESTIMATORS)}
+
+    # per-ticker out-of-sample skill of the chosen estimator vs base
+    tk_skill = {}
+    for cls, est in chosen.items():
+        m = (wmeta.cls == cls).values
+        sk = wf.per_ticker_skill(wmeta[m].reset_index(drop=True), P[m], Y[m], est=est)
+        tk_skill.update(sk)
+
+    snap, tick, fac, dist, setups = [], [], [], [], []
+    for t, a in sorted(assets.items()):
+        pool = pools[a.cls]
+        if t not in pool.offsets:
+            continue
+        i = a.n - 1
+        f = a.feats.iloc[i]
+        dnum = int(a.day[i])
+        x = a.X[i] / scale
+        if not np.isfinite(x).all() or not np.isfinite(a.sigma[i]):
+            skipped[t] = "indicadores incompletos no último pregão"
+            continue
+        q = find_neighbours(pool, t, x, float(a.sigma[i]), dnum)
+        if q is None:
+            skipped[t] = "histórico resolvido insuficiente"
+            continue
+        est = chosen[a.cls]
+        short = t.replace(".SA", "")
+        mkt_name = "BTC" if a.cls == "crypto" else "IBOV"
+
+        # ---- touch probabilities grid
+        for z in ZS:
+            for y in YS:
+                tp = touch_probs(pool, q, y, z)
+                row = {"ticker": short, "cls": CLASS_LABEL[a.cls], "y": int(round(y * 100)), "z": z,
+                       "method": est}
+                for dname in ("up", "down"):
+                    r = tp[dname]
+                    p = r[est]
+                    if est == "blend":
+                        ne = max(r["ne_tk"], r["ne_pool"])
+                    elif est == "knn_pool":
+                        ne = r["ne_pool"]
+                    elif est == "knn_tk":
+                        ne = r["ne_tk"]
+                    else:
+                        ne = r["n_base"] / z
+                    lo, hi = wilson(p, ne)
+                    row[f"p_{dname}"] = _pct(p)
+                    row[f"p_{dname}_lo"] = _pct(lo)
+                    row[f"p_{dname}_hi"] = _pct(hi)
+                    row[f"base_{dname}"] = _pct(r["base"])
+                    row[f"n_{dname}"] = int(r["n_tk"] + (r["n_pool"] if est in ("blend", "knn_pool") else 0))
+                    row[f"ne_{dname}"] = int(ne)
+                    # second opinion: similar-situation analogs (ticker + same class)
+                    row[f"analog_{dname}"] = _pct(r["blend"])
+                row["analog_n"] = int(tp["up"]["n_tk"] + tp["up"]["n_pool"])
+                row["analog_ne"] = int(max(tp["up"]["ne_tk"], tp["up"]["ne_pool"]))
+                row["analog_n_tk"] = int(tp["up"]["n_tk"])
+                row["saldo"] = _num(row["p_up"] - row["p_down"], 1) if row["p_up"] is not None else None
+                snap.append(row)
+
+        # ---- return distribution + direction
+        for z in ZS:
+            comps = components(pool, q, est, z)
+            col = z - 1
+            raw = est == "base"
+            vals = [np.expm1(pool.retn[c, col] * (pool.sigma[c] if raw else a.sigma[i])) for c in comps]
+            qs = _weighted_quantiles(vals, [0.1, 0.25, 0.5, 0.75, 0.9])
+            base_vals = np.expm1(pool.retn[q.tk_valid[z], col] * pool.sigma[q.tk_valid[z]])
+            bq = np.nanquantile(base_vals, [0.1, 0.25, 0.5, 0.75, 0.9])
+            cu = close_up_probs(pool, q, z)
+            dist.append({
+                "ticker": short, "z": z,
+                **{f"q{k}": _pct(v) for k, v in zip((10, 25, 50, 75, 90), qs)},
+                **{f"base_q{k}": _pct(v) for k, v in zip((10, 25, 50, 75, 90), bq)},
+                "p_close_up": _pct(cu["base"]),
+                "p_close_up_analog": _pct(cu[est] if est in cu else cu["blend"]),
+            })
+
+        # ---- target/stop setups (EV net of round-trip costs)
+        for z in SETUP_ZS:
+            comps = components(pool, q, est, z)
+            for tgt, stp in SETUPS:
+                res_list, codes_list = [], []
+                for c in comps:
+                    up, dn, rt = scaled_paths(pool, c, float(a.sigma[i]), z, raw=(est == "base"))
+                    res, code = first_hit_outcome(up, dn, rt, np.log1p(tgt), -np.log1p(-stp), z)
+                    res_list.append(np.expm1(res))
+                    codes_list.append(code)
+                w = [1.0 / len(comps)] * len(comps)
+                p_alvo = sum(wi * float(np.mean(cd == 1)) for wi, cd in zip(w, codes_list))
+                p_stop = sum(wi * float(np.mean(cd == -1)) for wi, cd in zip(w, codes_list))
+                ev = sum(wi * float(np.mean(r)) for wi, r in zip(w, res_list)) - COST
+                # unconditional (ticker's own history, raw)
+                vt = q.tk_valid[z]
+                up_b = pool.upn[vt, :z] * pool.sigma[vt][:, None]
+                dn_b = pool.downn[vt, :z] * pool.sigma[vt][:, None]
+                rt_b = pool.retn[vt, :z] * pool.sigma[vt][:, None]
+                res_b, code_b = first_hit_outcome(up_b, dn_b, rt_b, np.log1p(tgt), -np.log1p(-stp), z)
+                setups.append({
+                    "ticker": short, "setup": f"alvo +{int(tgt*100)}% / stop -{int(stp*100)}%",
+                    "alvo": int(tgt * 100), "stop": int(stp * 100), "z": z,
+                    "p_alvo": _pct(p_alvo), "p_stop": _pct(p_stop), "p_prazo": _pct(1 - p_alvo - p_stop),
+                    "ev": _pct(ev, 2), "p_alvo_base": _pct(float(np.mean(code_b == 1))),
+                    "ev_base": _pct(float(np.mean(np.expm1(res_b))) - COST, 2),
+                    "breakeven": _pct((stp + COST) / (tgt + stp)),
+                })
+
+        # ---- factor attribution on the ticker's own resolved history
+        buckets = factor_buckets(a.feats, mkt_name)
+        lo_, hi_ = pool.offsets[t]
+        for fid, flabel in FACTORS:
+            b_idx, b_labels = buckets[fid]
+            if not np.isfinite(a.feats[FACTOR_COLUMN[fid]].iloc[i]):
+                continue
+            cur = int(b_idx[i])
+            for z in ZS:
+                vt = q.tk_valid[z]
+                rows_in_asset = pool.row[vt]
+                sel = rows_in_asset[b_idx[rows_in_asset] == cur]
+                if len(sel) < 30:
+                    continue
+                rec = {"ticker": short, "z": z, "factor": fid, "factor_label": flabel,
+                       "bucket": b_labels[cur], "n": int(len(sel)), "ne": n_episodes(sel.astype(np.int64), None, z)}
+                for y in YS:
+                    yk = int(round(y * 100))
+                    rec[f"up_{yk}"] = _pct(float(np.mean(a.up[sel, z - 1] >= np.log1p(y))))
+                    rec[f"down_{yk}"] = _pct(float(np.mean(a.down[sel, z - 1] <= np.log1p(-y))))
+                fac.append(rec)
+
+        # ---- ticker card
+        px = a.px
+        val = (px["Close"] * px["Volume"]).iloc[-20:].mean()
+        sk = tk_skill.get(t, {})
+        bss = sk.get("bss", np.nan)
+        rel = ("sem teste" if not np.isfinite(bss) else
+               "acima da taxa-base" if bss >= 0.02 else
+               "igual à taxa-base" if bss > -0.02 else "abaixo da taxa-base")
+        stage_label = STAGE_LABELS[int(f["stage"])]
+        tick.append({
+            "ticker": short, "yahoo": t, "cls": CLASS_LABEL[a.cls], "date": str(px.index[i].date()),
+            "close": _num(f["close"], 4), "stage": stage_label, "stage_action": STAGE_ACTION.get(stage_label),
+            "rsi": _num(f["rsi14"], 1), "ret20": _pct(np.expm1(np.log(px["Close"].iloc[-1] / px["Close"].iloc[-21])) if a.n > 21 else np.nan),
+            "ret60": _pct(px["Close"].iloc[-1] / px["Close"].iloc[-61] - 1 if a.n > 61 else np.nan),
+            "vol_ann": _pct(f["vol_ann"]), "vol_hist": _pct(float(np.nanmedian(a.feats["vol_ann"].to_numpy()))),
+            "dd52": _pct(f["dd52"]), "dist_ma200": _pct(f["dist_ma200"]),
+            "mkt_dist_ma200": _pct(f["mkt_dist_ma200"]), "mkt": mkt_name,
+            "adv_mm": _num(val / 1e6, 2), "n_hist": int(len(q.tk_valid[5])),
+            "since": str(px.index[0].date()), "method": est,
+            "oos_bss": _pct(bss, 1), "oos_months": int(sk.get("n_months", 0)), "reliability": rel,
+            "notes": "; ".join(n for n in a.notes if "quebra" in n),
+        })
+
+    # ---------------------------------------------------------- validation
+    summ = wf.summarize(wmeta, P, Y)
+    val_rows = []
+    for cls in sorted(wmeta.cls.unique()):
+        m = (wmeta.cls == cls).values
+        s = wf.summarize(wmeta[m], P[m], Y[m])
+        for _, r in s.iterrows():
+            val_rows.append({"cls": CLASS_LABEL[cls], "target": r.target, "dir": r.dir, "y": int(round(r.y * 100)),
+                             "z": int(r.z), "estimator": r.estimator, "brier": _num(r.brier, 5),
+                             "bss": _pct(r.bss_vs_base, 2), "base_rate": _pct(r.base_rate), "n": int(r.n),
+                             "chosen": bool(r.estimator == chosen[cls])})
+    rel_rows = []
+    for cls in sorted(wmeta.cls.unique()):
+        m = (wmeta.cls == cls).values
+        ei = est_idx[chosen[cls]]
+        for tkey in ("up_5_20", "down_5_20", "up_10_60", "down_10_60"):
+            ti = [wf.target_key(tt) for tt in wf.TARGETS].index(tkey)
+            for k, b in enumerate(wf.reliability(P[m, ti, ei], Y[m, ti], bins=10)):
+                rel_rows.append({"cls": CLASS_LABEL[cls], "target": tkey, "bin": k,
+                                 "p_mean": _pct(b["p_mean"]), "freq": _pct(b["freq"]), "n": b["n"]})
+    ic_tk = wf.ranking_ic(wmeta, "pred_ret20_tk")
+    ic_pool = wf.ranking_ic(wmeta, "pred_ret20_pool")
+    ovr = []
+    for cls in sorted(wmeta.cls.unique()):
+        m = (wmeta.cls == cls).values
+        s = wf.summarize(wmeta[m], P[m], Y[m])
+        for d in ("up", "down", "close"):
+            for e in ESTIMATORS:
+                v = s[(s.dir == d) & (s.estimator == e)].bss_vs_base.mean()
+                ovr.append({"cls": CLASS_LABEL[cls], "dir": d, "estimator": e, "bss": _pct(v, 2),
+                            "n_forecasts": int(m.sum()), "chosen": bool(e == chosen[cls])})
+    summary_rows = [
+        {"metric": "forecasts", "value": int(len(wmeta))},
+        {"metric": "months", "value": int(wmeta.date.nunique())},
+        {"metric": "first_month", "value": str(wmeta.date.min().date())},
+        {"metric": "last_month", "value": str(wmeta.date.max().date())},
+        {"metric": "tickers", "value": int(wmeta.ticker.nunique())},
+        {"metric": "ic_ticker_mean", "value": _num(ic_tk["mean_ic"], 3)},
+        {"metric": "ic_ticker_t", "value": _num(ic_tk["t_stat"], 2)},
+        {"metric": "ic_pool_mean", "value": _num(ic_pool["mean_ic"], 3)},
+        {"metric": "ic_pool_t", "value": _num(ic_pool["t_stat"], 2)},
+    ]
+
+    # ---------------------------------------------------------- stages
+    stage_rows = []
+    for cls in ("equity", "fii"):
+        sf = stage_test.stage_frame(assets, cls, market["b3"])
+        tb = stage_test.stage_table(sf)
+        for _, r in tb.iterrows():
+            stage_rows.append({"cls": CLASS_LABEL[cls], "stage": r.stage, "action": STAGE_ACTION.get(r.stage),
+                               "n_obs": int(r.n_obs), "share": _pct(r.share),
+                               "exc20": _pct(r.exc20, 2), "exc20_diff": _pct(r.exc20_diff, 2),
+                               "exc20_t": _num(r.exc20_diff_t, 2), "exc60": _pct(r.exc60, 2),
+                               "exc60_diff": _pct(r.exc60_diff, 2), "exc60_t": _num(r.exc60_diff_t, 2),
+                               "race5": _pct(r.race5), "race5_diff": _pct(r.race5_diff, 2),
+                               "race5_t": _num(r.race5_diff_t, 2)})
+
+    # ---------------------------------------------------------- GA audit
+    ga_groups, ga_trades = [], []
+    if signals_path and signals_path.exists():
+        sig = pd.read_pickle(signals_path)
+    else:
+        from analysis.prob_engine.signal_history import collect
+        sig = collect()
+    sig = sig[sig.Date >= "2026-03-20"]
+    aud = signal_audit.audit(sig, assets, market["b3"])
+    summ_a = signal_audit.summarize(aud)
+    for g in ("buy", "hold", "sell"):
+        if g in summ_a:
+            s = summ_a[g]
+            ga_groups.append({"signal": g.upper(), "n": s["n"], "n_tickers": s["n_tickers"],
+                              "ret20": _pct(s["mean_ret20"], 2), "exc20": _pct(s["mean_exc20"], 2),
+                              "ret60": _pct(s["mean_ret60"], 2), "exc60": _pct(s["mean_exc60"], 2),
+                              "up20": _pct(s["pct_up20"]), "up60": _pct(s["pct_up60"])})
+    bt = summ_a.get("buy_trades", {})
+    if bt:
+        lo, hi = wilson(bt["uniq_realized_wr"], bt["uniq_n"])
+        ga_trades.append({
+            "n_signals": bt["n_signals"], "fill_rate": _pct(bt["fill_rate"]), "n_complete": bt["n_complete"],
+            "claimed_wr": _pct(bt["claimed_wr"]), "realized_wr": _pct(bt["realized_wr"]),
+            "hit_alvo": _pct(bt["hit_alvo"]), "hit_stop": _pct(bt["hit_stop"]),
+            "mean_trade_ret": _pct(bt["mean_trade_ret"], 2), "uniq_n": bt["uniq_n"],
+            "uniq_claimed_wr": _pct(bt["uniq_claimed_wr"]), "uniq_realized_wr": _pct(bt["uniq_realized_wr"]),
+            "uniq_wr_lo": _pct(lo), "uniq_wr_hi": _pct(hi), "uniq_mean_ret": _pct(bt["uniq_mean_ret"], 2),
+            "first_date": str(pd.Timestamp(sig.Date.min()).date()), "last_date": str(pd.Timestamp(sig.Date.max()).date()),
+        })
+
+    skipped_rows = [{"ticker": k.replace(".SA", ""), "reason": v} for k, v in sorted(skipped.items())]
+
+    # ---------------------------------------------------------- write
+    code = Path(__file__).read_text()
+    engine_code = (Path(__file__).parent / "engine.py").read_text()
+    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    common = [
+        {"label": "report.py", "value": code, "type": "code", "lang": "python"},
+        {"label": "Preços", "value": "Yahoo Finance, barras diárias ajustadas (auto_adjust=True), desde 2010"},
+        {"label": "Gerado em", "value": stamp},
+        {"label": "Repositório", "value": "gcallj/test, analysis/prob_engine/"},
+    ]
+    files = {
+        "snapshot": (snap, [{"label": "engine.py", "value": engine_code, "type": "code", "lang": "python"}]),
+        "tickers": (tick, []),
+        "factors": (fac, []),
+        "dist": (dist, []),
+        "setups": (setups, []),
+        "validation": (val_rows, []),
+        "validation_overview": (ovr, []),
+        "validation_summary": (summary_rows, []),
+        "reliability": (rel_rows, []),
+        "stages": (stage_rows, []),
+        "ga_groups": (ga_groups, []),
+        "ga_trades": (ga_trades, []),
+        "skipped": (skipped_rows, []),
+    }
+    for name, (rows, extra_meta) in files.items():
+        payload = {"rows": rows, "meta": extra_meta + common}
+        (out_dir / f"{name}.json").write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False))
+    print("chosen estimators:", chosen)
+    print({k: len(v[0]) for k, v in files.items()})
+    return chosen
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="output/prob_engine_report")
+    ap.add_argument("--walkforward", default=None, help="pickle from a previous walk-forward run")
+    ap.add_argument("--signals", default=None, help="pickle of signal_history.collect()")
+    args = ap.parse_args()
+    build(Path(args.out), Path(args.walkforward) if args.walkforward else None,
+          Path(args.signals) if args.signals else None)
+
+
+if __name__ == "__main__":
+    main()

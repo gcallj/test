@@ -1,0 +1,152 @@
+import ast
+import unittest
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from analysis.prob_engine.engine import (
+    ZS,
+    build_pool,
+    find_neighbours,
+    prepare_asset,
+    touch_probs,
+    wilson,
+)
+from analysis.prob_engine.features import (
+    build_features,
+    clean_ohlcv,
+    first_hit_outcome,
+    forward_paths,
+    minervini_stage_codes,
+    STAGE_LABELS,
+)
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _load_scalar_stage_fn():
+    """Pull `classify_minervini_stage` out of ga_run.py without importing the
+    module (it needs Colab, numba, deap...)."""
+    src = (REPO / "ga_run.py").read_text()
+    tree = ast.parse(src)
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "classify_minervini_stage")
+    mod = ast.Module(body=[fn], type_ignores=[])
+    ns = {"np": np, "ATR_EPS": 1e-12, "Tuple": tuple}
+    exec(compile(mod, "ga_run_stage", "exec"), ns)
+    return ns["classify_minervini_stage"]
+
+
+def _label(stage_num, timing):
+    base = {1: "Stage 1 Base", 2: "Stage 2 Alta", 3: "Stage 3 Topo", 4: "Stage 4 Queda", 0: "Indefinido"}[stage_num]
+    if stage_num == 2:
+        return f"{base} - {timing}"
+    return base
+
+
+def _ohlcv(close, start="2015-01-01", vol=1000.0):
+    idx = pd.bdate_range(start, periods=len(close))
+    c = pd.Series(close, index=idx, dtype=float)
+    return pd.DataFrame({"Open": c, "High": c * 1.01, "Low": c * 0.99, "Close": c, "Volume": vol}, index=idx)
+
+
+class StageParity(unittest.TestCase):
+    def test_vectorised_matches_ga_run(self):
+        scalar = _load_scalar_stage_fn()
+        rng = np.random.default_rng(0)
+        n = 4000
+        ma200 = rng.uniform(5, 100, n)
+        ma50 = ma200 * rng.uniform(0.9, 1.1, n)
+        close = ma50 * rng.uniform(0.8, 1.25, n)
+        ma50_prev = ma50 * rng.uniform(0.98, 1.02, n)
+        ma200_prev = ma200 * rng.uniform(0.995, 1.005, n)
+        ma50_prev[::17] = np.nan
+        codes = minervini_stage_codes(close, ma50, ma200, ma50_prev, ma200_prev)
+        for k in range(n):
+            num, _, timing, _ = scalar(close[k], ma50[k], ma200[k], ma50_prev[k], ma200_prev[k])
+            self.assertEqual(STAGE_LABELS[codes[k]], _label(num, timing), msg=f"row {k}")
+
+
+class ForwardPaths(unittest.TestCase):
+    def test_running_extremes(self):
+        px = _ohlcv([10, 11, 9, 12, 10])
+        p = forward_paths(px, horizon=3)
+        # from t=0 (close 10): highs 11.11, 9.09, 12.12 -> running max
+        np.testing.assert_allclose(np.exp(p["up"][0]), [11.11 / 10, 11.11 / 10, 12.12 / 10], rtol=1e-6)
+        np.testing.assert_allclose(np.exp(p["down"][0]), [10.89 / 10, 8.91 / 10, 8.91 / 10], rtol=1e-6)
+        np.testing.assert_allclose(np.exp(p["ret"][0]), [1.1, 0.9, 1.2], rtol=1e-6)
+        # last row has no future
+        self.assertTrue(np.isnan(p["up"][4]).all())
+        # second-to-last row: only horizon 1 resolved
+        self.assertTrue(np.isfinite(p["up"][3, 0]) and np.isnan(p["up"][3, 1]))
+
+
+class FirstHit(unittest.TestCase):
+    def test_orders(self):
+        lt, ls = np.log(1.05), np.log(1 / 0.95)
+        up = np.array([[0.06, 0.06], [0.0, 0.0], [0.06, 0.06], [0.01, 0.02]])
+        dn = np.array([[0.0, -0.1], [-0.06, -0.06], [-0.06, -0.06], [-0.01, -0.02]])
+        rt = np.array([[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.005, 0.015]])
+        res, code = first_hit_outcome(up, dn, rt, lt, ls, 2)
+        self.assertEqual(code.tolist(), [1, -1, -1, 0])  # same bar -> stop (conservative)
+        self.assertAlmostEqual(res[0], lt)
+        self.assertAlmostEqual(res[1], -ls)
+        self.assertAlmostEqual(res[3], 0.015)
+
+
+class NoLookAhead(unittest.TestCase):
+    def test_features_ignore_future(self):
+        rng = np.random.default_rng(1)
+        close = 50 * np.exp(np.cumsum(rng.normal(0, 0.02, 700)))
+        full = _ohlcv(close)
+        cut = full.iloc[:500]
+        f_full = build_features(full, full["Close"]).iloc[:500]
+        f_cut = build_features(cut, cut["Close"])
+        cols = [c for c in f_cut.columns]
+        pd.testing.assert_frame_equal(f_full[cols], f_cut[cols])
+
+    def test_analogs_resolved_before_asof(self):
+        rng = np.random.default_rng(2)
+        close = 30 * np.exp(np.cumsum(rng.normal(0.0002, 0.02, 1600)))
+        a = prepare_asset("TEST3.SA", _ohlcv(close), {"b3": pd.Series(close, index=_ohlcv(close).index)})
+        scale = np.ones(a.X.shape[1])
+        pool = build_pool("equity", [a], scale)
+        i = 1300
+        asof = int(a.day[i])
+        q = find_neighbours(pool, "TEST3.SA", a.X[i], float(a.sigma[i]), asof)
+        self.assertIsNotNone(q)
+        for z in ZS:
+            self.assertTrue((pool.res_day[z][q.tk_rows[z]] <= asof).all())
+            self.assertTrue((pool.res_day[z][q.pool_rows[z]] <= asof).all())
+            self.assertTrue((pool.res_day[z][q.tk_valid[z]] <= asof).all())
+        tp = touch_probs(pool, q, 0.05, 20)
+        for d in ("up", "down"):
+            for k in ("base", "base_vol", "knn_tk", "knn_pool", "blend"):
+                self.assertTrue(0.0 <= tp[d][k] <= 1.0)
+
+
+class Cleaning(unittest.TestCase):
+    def test_unit_break_back_adjusted(self):
+        close = [100.0] * 30 + [0.1] * 30  # quote unit changed 1000x
+        df = _ohlcv(close)
+        out, notes = clean_ohlcv(df, "XPTO11.SA", start="2000-01-01")
+        self.assertAlmostEqual(out["Close"].iloc[0], 0.1)
+        self.assertTrue(any("quebra" in n for n in notes))
+
+    def test_real_crash_kept(self):
+        close = [100.0] * 30 + [45.0] * 30  # -55% in one day (26/10/2026-like)
+        out, _ = clean_ohlcv(_ohlcv(close), "XPTO3.SA", start="2000-01-01")
+        self.assertAlmostEqual(out["Close"].iloc[0], 100.0)
+
+
+class Wilson(unittest.TestCase):
+    def test_bounds(self):
+        lo, hi = wilson(0.5, 100)
+        self.assertLess(lo, 0.5)
+        self.assertGreater(hi, 0.5)
+        self.assertAlmostEqual(lo, 0.4038, places=3)
+        self.assertEqual(wilson(0.3, 0), (0.0, 1.0))
+
+
+if __name__ == "__main__":
+    unittest.main()

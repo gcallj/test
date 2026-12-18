@@ -1,0 +1,238 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<style>
+.pa { display: flex; flex-direction: column; gap: var(--cds-gap-lg); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+.pa-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
+.pa-lede { margin: var(--cds-gap-xs) 0 0; color: var(--color-fg); max-width: 72ch; }
+.pa-muted { color: var(--color-fg-muted); }
+.pa-small { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.pa-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); align-items: end; }
+.pa-controls label { display: flex; flex-direction: column; gap: var(--cds-gap-xs); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.pa-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: flex; flex-direction: column; gap: var(--cds-gap-md); min-width: 0; }
+.pa-h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0; }
+.pa-h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: var(--cds-gap-sm) 0 0; }
+.pa-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--cds-gap-md); }
+.pa-kpi { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md); display: flex; flex-direction: column; gap: var(--cds-gap-xs); }
+.pa-kpi-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.pa-kpi-num { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; min-height: 1.2em; }
+.pa-why p { margin: 0 0 var(--cds-gap-sm); max-width: 78ch; line-height: 1.5; }
+.pa-why ul { margin: 0 0 var(--cds-gap-sm); padding-left: 1.2em; max-width: 78ch; }
+.pa-why li { margin-bottom: var(--cds-gap-xs); line-height: 1.45; }
+.pa-v { font-variant-numeric: tabular-nums; font-weight: var(--cds-font-weight-medium); }
+.pa-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--cds-gap-md); }
+.pa-heat { width: 100%; border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; font-size: var(--cds-font-size-caption); }
+.pa-heat th { font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); text-align: center; padding: 2px 4px; }
+.pa-heat th.pa-rowh { text-align: right; }
+.pa-heat td { text-align: center; padding: 6px 2px; border-radius: 4px; cursor: pointer; position: relative; }
+.pa-heat td.pa-sel { outline: 2px solid var(--color-fg); outline-offset: -2px; }
+.pa-heat caption { text-align: left; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); padding-bottom: 4px; }
+.pa-table-wrap { overflow-x: auto; max-height: 560px; overflow-y: auto; }
+.pa-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+.pa-table th { text-align: left; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); position: sticky; top: 0; background: var(--color-panel); white-space: nowrap; }
+.pa-table td { padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+.pa-table td.pa-wrap { white-space: normal; min-width: 160px; }
+.pa-table td.pa-num, .pa-table th.pa-num { text-align: right; }
+.pa-table tbody tr { cursor: pointer; }
+.pa-table tbody tr.pa-sel td { background: color-mix(in srgb, var(--color-fg) 7%, transparent); font-weight: var(--cds-font-weight-medium); }
+.pa-chart { position: relative; width: 100%; min-height: 220px; }
+.pa-chart svg { display: block; width: 100%; }
+.pa-chart .tick text, .pa-chart .pa-lbl { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); }
+.pa-chart .domain, .pa-chart .tick line { stroke: var(--cds-chart-axis); }
+.pa-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: 6px 8px; font-size: var(--cds-font-size-caption); color: var(--color-fg); white-space: nowrap; z-index: 2; }
+.pa-tip[hidden] { display: none; }
+.pa-tag { display: inline-block; font-size: var(--cds-font-size-caption); border: 1px solid var(--color-border-line); border-radius: 999px; padding: 0 8px; color: var(--color-fg-muted); }
+.pa-warn { border-left: 3px solid var(--color-warn); padding-left: var(--cds-pad-sm); }
+.pa-list { margin: 0; padding-left: 1.2em; max-width: 80ch; }
+.pa-list li { margin-bottom: var(--cds-gap-sm); line-height: 1.45; }
+.pa-twocol { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--cds-gap-lg); }
+.pa details summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); }
+@media print { .pa-table-wrap { max-height: none; overflow: visible; } }
+</style>
+
+<div class="pa" data-read lang="pt-BR">
+
+<header id="topo">
+  <h1 class="pa-title">Probabilidades por ativo — B3, FIIs e cripto</h1>
+  <p class="pa-lede">Preços até <span data-draw="asof" data-source="tickers" data-field="date" data-where="ticker=^BVSP">—</span>. Em <span class="pa-v" data-draw="n-forecasts" data-source="validation_summary" data-field="value" data-where="metric=forecasts">—</span> previsões feitas fora da amostra (2016–2026), a chance de um ativo subir ou cair X% foi mais bem prevista pela volatilidade atual do próprio ativo; estágio, RSI, momento e os sinais do GA não melhoraram o acerto.</p>
+  <p class="pa-small">“Chance de subir X%” = o preço máximo toca +X% em algum momento dentro do prazo, contado a partir do fechamento mais recente. Prazo em pregões; em cripto, em dias corridos. Não é recomendação de investimento.</p>
+</header>
+
+<div class="pa-controls" id="controles">
+  <label>Movimento
+    <select class="dash-select" id="sel-y" aria-label="Tamanho do movimento">
+      <option value="3">3%</option><option value="5">5%</option><option value="10">10%</option><option value="15">15%</option><option value="20">20%</option>
+    </select>
+  </label>
+  <label>Prazo
+    <select class="dash-select" id="sel-z" aria-label="Prazo em pregões">
+      <option value="5">5 pregões (~1 semana)</option><option value="10">10 pregões (~2 semanas)</option><option value="20">20 pregões (~1 mês)</option><option value="60">60 pregões (~3 meses)</option>
+    </select>
+  </label>
+  <label>Ativo
+    <select class="dash-select" data-draw="ticker-select" aria-label="Ativo" data-source="tickers"></select>
+  </label>
+</div>
+
+<section class="pa-card" id="ativo" data-embeddable>
+  <h2 class="pa-h2" data-draw="tk-name">—</h2>
+  <p class="pa-small" data-draw="tk-state">—</p>
+  <div class="pa-kpis">
+    <div class="pa-kpi" id="kpi-subir">
+      <div class="pa-kpi-label">Chance de <b>subir</b> <span data-draw="lbl-y">—</span> ou mais em algum momento dos próximos <span data-draw="lbl-z">—</span></div>
+      <div class="pa-kpi-num" data-draw="kpi-up">—</div>
+      <div class="pa-small" data-draw="kpi-up-band">—</div>
+    </div>
+    <div class="pa-kpi" id="kpi-cair">
+      <div class="pa-kpi-label">Chance de <b>cair</b> <span data-draw="lbl-y">—</span> ou mais em algum momento dos próximos <span data-draw="lbl-z">—</span></div>
+      <div class="pa-kpi-num" data-draw="kpi-down">—</div>
+      <div class="pa-small" data-draw="kpi-down-band">—</div>
+    </div>
+    <div class="pa-kpi" id="kpi-fechar">
+      <div class="pa-kpi-label">Chance de <b>terminar o prazo acima</b> do preço de hoje (frequência histórica)</div>
+      <div class="pa-kpi-num" data-draw="kpi-close">—</div>
+      <div class="pa-small">Nenhum método testado previu a direção melhor que esta frequência.</div>
+    </div>
+  </div>
+
+  <h3 class="pa-h3" id="porque">Por que esses números</h3>
+  <div class="pa-why" data-draw="why">—</div>
+
+  <h3 class="pa-h3" id="grade">Chance para cada movimento e prazo</h3>
+  <p class="pa-small">Clique numa célula para trocar o movimento e o prazo da página. Cor mais forte = mais provável.</p>
+  <div class="pa-grid2">
+    <div data-draw="grid-up" data-source="snapshot"></div>
+    <div data-draw="grid-down" data-source="snapshot"></div>
+  </div>
+
+  <h3 class="pa-h3" id="faixa">Faixa de resultados ao fim de cada prazo</h3>
+  <p class="pa-small">Barra fina: de 10% a 90% dos casos. Barra grossa: metade central (25% a 75%). Ponto: mediana. Retorno do fechamento de hoje ao fechamento do último dia do prazo.</p>
+  <div class="pa-chart" data-draw="dist-chart" data-source="dist"></div>
+
+  <h3 class="pa-h3" id="operacao">Simulação de uma compra hoje com alvo e stop</h3>
+  <p class="pa-small">Compra no fechamento de hoje; sai no alvo, no stop ou no fim do prazo. Se alvo e stop são tocados no mesmo pregão, conta como stop. Retorno esperado já desconta 0,55% de custos (sem IR). “Precisa bater o alvo em” é a chance mínima para empatar.</p>
+  <div class="pa-table-wrap" data-draw="setups">—</div>
+
+  <h3 class="pa-h3" id="contexto">Contexto: como este ativo se comportou em situações como a de hoje</h3>
+  <p class="pa-small">Frequências do próprio ativo nos dias em que cada condição era igual à de hoje, para o movimento e prazo escolhidos. Descritivo: estas condições não melhoraram as previsões nos testes.</p>
+  <div class="pa-table-wrap" data-draw="factors">—</div>
+</section>
+
+<section class="pa-card" id="ranking">
+  <h2 class="pa-h2">Todos os ativos no movimento e prazo escolhidos</h2>
+  <div class="pa-controls">
+    <label>Classe
+      <select class="dash-select" id="sel-cls" aria-label="Classe de ativo">
+        <option value="">Todas</option><option value="Ação">Ações</option><option value="FII">FIIs</option><option value="Cripto">Cripto</option>
+      </select>
+    </label>
+    <label>Ordenar por
+      <select class="dash-select" id="sel-sort" aria-label="Ordenar">
+        <option value="p_up">Maior chance de subir</option><option value="p_down">Maior chance de cair</option><option value="close_up">Maior chance de fechar acima</option><option value="vol_ann">Maior volatilidade</option><option value="ticker">Ativo (A–Z)</option>
+      </select>
+    </label>
+  </div>
+  <p class="pa-small">Clique numa linha para ver o detalhe acima. Diferenças entre ativos aqui vêm sobretudo da volatilidade: o teste de ranking entre ações não encontrou poder de escolher vencedores.</p>
+  <div class="pa-table-wrap">
+    <table class="pa-table" data-source="ranking" data-row-key="ticker">
+      <thead><tr>
+        <th data-field="ticker">Ativo</th><th data-field="cls">Classe</th><th data-field="stage">Estágio (regra do GA)</th>
+        <th class="pa-num" data-field="p_up">Chance de subir</th><th class="pa-num" data-field="p_down">Chance de cair</th>
+        <th class="pa-num" data-field="close_up">Fecha acima</th><th class="pa-num" data-field="vol_ann">Vol. ao ano</th><th data-field="reliability">Método no teste fora da amostra</th>
+      </tr></thead>
+      <tbody data-draw="ranking-body"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="pa-card" id="testes">
+  <h2 class="pa-h2">O que os testes mostraram</h2>
+  <div class="pa-controls">
+    <label>Classe nos testes
+      <select class="dash-select" id="sel-vcls" aria-label="Classe nos testes">
+        <option value="Ação">Ações</option><option value="FII">FIIs</option><option value="Cripto">Cripto</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="pa-twocol">
+    <div id="teste-metodos" data-embeddable>
+      <h3 class="pa-h3">1. O que acrescenta acerto à taxa-base</h3>
+      <p class="pa-small">Ganho de acerto (Brier skill) sobre a frequência histórica simples do ativo, média de todos os movimentos e prazos. Positivo = ajudou. Previsões mensais de 2016 a 2026, cada uma usando só dados conhecidos naquela data.</p>
+      <div class="pa-table-wrap" data-draw="skill-table" data-source="validation_overview">—</div>
+    </div>
+    <div id="teste-calibracao" data-embeddable>
+      <h3 class="pa-h3">2. Quando o método diz X%, acontece X%?</h3>
+      <label class="pa-small">Pergunta
+        <select class="dash-select" id="sel-rt" aria-label="Pergunta testada">
+          <option value="up_5_20">Subir 5% em 20 pregões</option><option value="down_5_20">Cair 5% em 20 pregões</option><option value="up_10_60">Subir 10% em 60 pregões</option><option value="down_10_60">Cair 10% em 60 pregões</option>
+        </select>
+      </label>
+      <div class="pa-chart" data-draw="rel-chart" data-source="reliability"></div>
+      <p class="pa-small">Pontos sobre a diagonal = probabilidades calibradas.</p>
+    </div>
+  </div>
+
+  <div id="teste-estagio" data-embeddable>
+    <h3 class="pa-h3">3. O estágio Minervini usado pelo GA prevê retorno?</h3>
+    <label class="pa-small">Horizonte
+      <select class="dash-select" id="sel-sh" aria-label="Horizonte do teste de estágio">
+        <option value="60">60 pregões</option><option value="20">20 pregões</option>
+      </select>
+    </label>
+    <p class="pa-small">Retorno acima do IBOV em cada estágio, menos a média de todos os dias, em pontos percentuais. Barras: intervalo de 95% com erros agrupados por mês. Todos os ativos da classe, desde 2011.</p>
+    <div class="pa-chart" data-draw="stage-chart" data-source="stages"></div>
+    <p data-draw="stage-note">—</p>
+  </div>
+
+  <div id="teste-ga" data-embeddable>
+    <h3 class="pa-h3">4. Os sinais de COMPRA do GA acertaram o que prometiam?</h3>
+    <p class="pa-small">Todos os sinais gravados no histórico do repositório entre <span data-draw="ga-from" data-source="ga_trades" data-field="first_date" data-row="0">—</span> e <span data-draw="ga-to" data-source="ga_trades" data-field="last_date" data-row="0">—</span>, comparados com o que o preço fez depois. Ordem limite na entrada válida por 5 pregões; alvo e stop do próprio sinal; sinais repetidos do mesmo ativo em 20 dias contam uma vez.</p>
+    <div class="pa-kpis">
+      <div class="pa-kpi"><div class="pa-kpi-label">Acerto prometido pelo backtest</div><div class="pa-kpi-num" data-draw="ga-claimed" data-source="ga_trades" data-field="uniq_claimed_wr" data-row="0">—</div></div>
+      <div class="pa-kpi"><div class="pa-kpi-label">Acerto real depois do sinal</div><div class="pa-kpi-num" data-draw="ga-real" data-source="ga_trades" data-field="uniq_realized_wr" data-row="0">—</div><div class="pa-small" data-draw="ga-real-band">—</div></div>
+      <div class="pa-kpi"><div class="pa-kpi-label">Retorno médio por operação, líquido de custos</div><div class="pa-kpi-num" data-draw="ga-ret" data-source="ga_trades" data-field="uniq_mean_ret" data-row="0">—</div><div class="pa-small" data-draw="ga-n">—</div></div>
+    </div>
+    <div class="pa-table-wrap">
+      <table class="pa-table" data-source="ga_groups" data-row-key="signal">
+        <thead><tr><th data-field="signal">Sinal</th><th class="pa-num" data-field="n">Sinais</th><th class="pa-num" data-field="exc20">Acima do IBOV em 20 pregões</th><th class="pa-num" data-field="exc60">Acima do IBOV em 60 pregões</th><th class="pa-num" data-field="up20">Subiu em 20 pregões</th></tr></thead>
+        <tbody data-draw="ga-groups"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="teste-ranking">
+    <h3 class="pa-h3">5. Dá para escolher as ações que vão subir mais?</h3>
+    <p data-draw="ic-note">—</p>
+  </div>
+</section>
+
+<section class="pa-card" id="proximos-testes">
+  <h2 class="pa-h2">O que mais testar, em ordem de prioridade</h2>
+  <ol class="pa-list">
+    <li><b>Parar de otimizar os genes do GA e corrigir a régua.</b> Os ciclos automáticos rejeitaram mais de 2 mil variações desde abril e o alpha anualizado segue negativo nos relatórios do próprio repositório. Antes de qualquer novo sweep, trocar o critério de aceite por um holdout intocado e por resultado depois de custos, como fizemos aqui.</li>
+    <li><b>Corrigir o bug do Stage 3 no <code>ga_run.py</code>.</b> A condição <code>ma200_rising is False</code> nunca é verdadeira com números do numpy, então a segunda regra do “Topo” nunca dispara. O teste de paridade em <code>tests/test_prob_engine.py</code> documenta o comportamento atual.</li>
+    <li><b>Revisar as regras de estágio contra os dados.</b> “Ideal” (gatilho de COMPRA) rendeu abaixo da média e “atrasado” (AGUARDAR) rendeu acima, em ações. Testar inverter: comprar força (momento de 3 a 12 meses) em vez de proximidade da MM50.</li>
+    <li><b>Dimensionar posição e stop pela volatilidade.</b> É o único fator que mostrou poder preditivo fora da amostra. Stops e alvos em múltiplos da volatilidade diária, com o mesmo risco em reais por operação.</li>
+    <li><b>Calibrar o “win rate” exibido nos sinais.</b> Mostrar o acerto previsto com o intervalo de confiança e recalibrar com os resultados reais, mês a mês, como no gráfico 2.</li>
+    <li><b>Testar dados que não vêm do preço:</b> fluxo estrangeiro, juros futuros (DI), câmbio, revisões de lucro, datas de resultado e de proventos, e eventos como a eleição de outubro de 2026. Indicadores só de preço já foram exauridos.</li>
+    <li><b>Registrar cada sinal no dia em que é emitido</b> (data, ativo, entrada, alvo, stop, probabilidade) num arquivo que não é sobrescrito. Hoje só o histórico do git guarda isso, e só de março a abril.</li>
+    <li><b>Medir custos reais de execução</b> por liquidez: em ativos com pouco volume diário, slippage pode passar dos 0,10% por lado assumidos.</li>
+  </ol>
+</section>
+
+<details class="pa-card" id="metodo">
+  <summary>Como os números foram calculados e limitações</summary>
+  <ul class="pa-list">
+    <li><b>Dados:</b> barras diárias do Yahoo Finance ajustadas por proventos e desdobramentos, desde 2010. Cotações paradas sem negócio foram removidas e quebras de unidade (como XPML11 em jan/2026) ajustadas. A queda de 26/10/2026 (circuit breaker após a eleição, IBOV −13,9% no dia) foi mantida: é um evento real.</li>
+    <li><b>Número principal:</b> em ações e cripto, a frequência histórica do próprio ativo reescalada pela volatilidade prevista hoje (mistura de 20, 60 e 252 pregões). Em FIIs, a frequência histórica pura, que foi a melhor nos testes. A faixa ao lado é o intervalo de 95% por amostragem; não inclui erro de modelo.</li>
+    <li><b>Situações parecidas:</b> vizinhos mais próximos em tendência (distância das médias de 50 e 200), inclinação da MM50, RSI, momento de 20 e 60 pregões, volatilidade relativa, distância da máxima de 52 semanas e mercado. Conta como episódios independentes os dias cujos prazos não se sobrepõem.</li>
+    <li><b>Validação:</b> no primeiro pregão de cada mês desde 2016, cada ativo recebeu uma previsão usando só resultados já conhecidos naquela data, depois comparada com o que aconteceu.</li>
+    <li><b>Fora da análise:</b> <span data-draw="skipped" data-source="skipped">—</span></li>
+    <li><b>Código:</b> <code>analysis/prob_engine/</code> no repositório; o código que gerou cada arquivo está nas Fontes.</li>
+  </ul>
+</details>
+
+</div>
+<script src="app.js"></script>
+<script src="detail.js"></script>
+<script src="tests.js"></script>

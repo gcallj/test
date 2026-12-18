@@ -1,0 +1,40 @@
+# prob_engine — probabilidades por ativo
+
+Estima, para cada ativo do universo do GA, a chance de tocar +Y% ou −Y% dentro de Z pregões
+(Y ∈ 3/5/10/15/20%, Z ∈ 5/10/20/60), e mede se cada método acerta mais que a frequência
+histórica simples em testes fora da amostra.
+
+## Como rodar
+
+```bash
+python -m analysis.prob_engine.report --out output/prob_engine_report
+```
+
+Sem `--walkforward`, o teste fora da amostra roda do zero (mensal, 2016 em diante, alguns minutos)
+e grava `wf.pkl` na pasta de saída; passe esse arquivo nas execuções seguintes. Os preços vêm do
+Yahoo Finance (`yfinance`) e ficam em cache em `output/prob_engine_cache/`.
+
+```bash
+python -m pytest tests/test_prob_engine.py
+```
+
+## Módulos
+
+- `data.py`: universo (de `apply_last_5d__H5.csv`) e download de preços.
+- `features.py`: limpeza (barras paradas, quebras de unidade), estágio Minervini vetorizado
+  (paridade com `ga_run.classify_minervini_stage`), indicadores, volatilidade HAR e caminhos futuros.
+- `engine.py`: taxa-base, taxa-base reescalada pela volatilidade, vizinhos mais próximos (do ativo
+  e da classe) e intervalos de Wilson.
+- `walkforward.py`: previsões mensais só com dados disponíveis na data; Brier skill, calibração e IC.
+- `stage_test.py`: retorno acima do IBOV por estágio, erro agrupado por mês.
+- `signal_history.py` e `signal_audit.py`: sinais do GA gravados no git e o que aconteceu depois.
+- `report.py`: gera os JSON `{rows, meta}` que o painel lê.
+- `dashboard/`: a página do painel (HTML + scripts).
+
+## O que os testes mostraram
+
+- O que melhora a previsão de toques é a volatilidade atual (ações: +4% de Brier skill para alta).
+- Nenhum método previu a direção (fechar acima) nem ordenou ativos melhor que o acaso.
+- Para FIIs, reescalar pela volatilidade piora: usa-se a frequência histórica pura.
+- `ga_run.py`: `ma200_rising is False` nunca é verdadeiro com `numpy.bool_`, então a segunda
+  cláusula de Stage 3 nunca dispara. O porte vetorizado replica isso para manter paridade.
