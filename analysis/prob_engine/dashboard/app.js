@@ -82,25 +82,46 @@
 })();
 
 dash.calc('ranking', {
-  inputs: ['snapshot', 'tickers', 'dist'],
+  inputs: ['snapshot', 'tickers', 'dist', 'mom_now'],
   title: 'Ranking no movimento e prazo escolhidos',
-  description: 'Uma linha por ativo com as chances do movimento e prazo selecionados, o estágio, a volatilidade e o resultado do teste fora da amostra.',
-  fn: (snapshot, tickers, dist) => {
+  description: 'Uma linha por ativo com as chances do movimento e prazo selecionados, o estágio, o percentil de momento de 12 meses entre as ações, a volatilidade e o resultado do teste fora da amostra.',
+  fn: (snapshot, tickers, dist, mom_now) => {
     const p = dash.params() || {};
     const y = Number(p.y ?? 5) || 5;
     const z = Number(p.z ?? 20) || 20;
     const byTicker = new Map(tickers.map((t) => [t.ticker, t]));
     const closeUp = new Map(dist.filter((d) => Number(d.z) === z).map((d) => [d.ticker, d.p_close_up]));
+    const mom = new Map(mom_now.map((m) => [m.ticker, m]));
     return snapshot
       .filter((r) => Number(r.y) === y && Number(r.z) === z)
       .map((r) => {
         const t = byTicker.get(r.ticker) || {};
         return {
           ticker: r.ticker, cls: r.cls, stage: t.stage ?? null,
+          mom_pct: mom.get(r.ticker)?.pct ?? null, mom_third: mom.get(r.ticker)?.third ?? null,
           p_up: r.p_up, p_down: r.p_down, close_up: closeUp.get(r.ticker) ?? null,
           vol_ann: t.vol_ann ?? null, reliability: t.reliability ?? null,
         };
       });
+  },
+});
+
+dash.calc('mom_now_resumo', {
+  inputs: ['mom_now'],
+  title: 'Resumo do ranking de momento de hoje',
+  description: 'Quantas ações entraram no ranking de momento de 12 meses no último pregão, quantas há em cada terço e o maior momento dentro do terço inferior (o corte).',
+  fn: (mom_now) => {
+    if (!mom_now.length) return [];
+    const third = (t) => mom_now.filter((r) => r.third === t);
+    const low = third('inferior');
+    return [{
+      date: mom_now[0].date,
+      n_ranked: mom_now.length,
+      n_inferior: low.length,
+      n_meio: third('meio').length,
+      n_superior: third('superior').length,
+      corte: low.length ? Math.max(...low.map((r) => Number(r.mom_12m))) : null,
+    }];
   },
 });
 

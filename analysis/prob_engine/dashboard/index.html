@@ -48,6 +48,15 @@
 .pa-list li { margin-bottom: var(--cds-gap-sm); line-height: 1.45; }
 .pa-twocol { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--cds-gap-lg); }
 .pa details summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); }
+.pa-thirds { display: flex; flex-direction: column; gap: var(--cds-gap-md); position: relative; }
+.pa-third { display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
+.pa-third h3 { margin: 0; }
+.pa-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pa-chip { font: inherit; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; display: inline-flex; gap: 6px; align-items: baseline; border: 1px solid var(--color-border-line); border-radius: 999px; padding: 3px 10px; background: transparent; color: var(--color-fg); cursor: pointer; }
+.pa-chip:hover { background: color-mix(in srgb, var(--color-fg) 6%, transparent); }
+.pa-chip:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 1px; }
+.pa-chip.pa-sel { border-color: var(--color-fg); background: color-mix(in srgb, var(--color-fg) 9%, transparent); }
+.pa-chip .pa-v { font-weight: 400; color: var(--color-fg-muted); }
 @media print { .pa-table-wrap { max-height: none; overflow: visible; } }
 </style>
 
@@ -129,7 +138,7 @@
     </label>
     <label>Ordenar por
       <select class="dash-select" id="sel-sort" aria-label="Ordenar">
-        <option value="p_up">Maior chance de subir</option><option value="p_down">Maior chance de cair</option><option value="close_up">Maior chance de fechar acima</option><option value="vol_ann">Maior volatilidade</option><option value="ticker">Ativo (A–Z)</option>
+        <option value="p_up">Maior chance de subir</option><option value="p_down">Maior chance de cair</option><option value="close_up">Maior chance de fechar acima</option><option value="vol_ann">Maior volatilidade</option><option value="mom_pct">Maior momento de 12 meses</option><option value="ticker">Ativo (A–Z)</option>
       </select>
     </label>
   </div>
@@ -137,13 +146,20 @@
   <div class="pa-table-wrap">
     <table class="pa-table" data-source="ranking" data-row-key="ticker">
       <thead><tr>
-        <th data-field="ticker">Ativo</th><th data-field="cls">Classe</th><th data-field="stage">Estágio (regra do GA)</th>
+        <th data-field="ticker">Ativo</th><th data-field="cls">Classe</th><th data-field="stage">Estágio (regra do GA)</th><th data-field="mom_pct">Momento 12m (percentil)</th>
         <th class="pa-num" data-field="p_up">Chance de subir</th><th class="pa-num" data-field="p_down">Chance de cair</th>
         <th class="pa-num" data-field="close_up">Fecha acima</th><th class="pa-num" data-field="vol_ann">Vol. ao ano</th><th data-field="reliability">Método no teste fora da amostra</th>
       </tr></thead>
       <tbody data-draw="ranking-body"></tbody>
     </table>
   </div>
+</section>
+
+<section class="pa-card" id="filtro-hoje" data-embeddable>
+  <h2 class="pa-h2">Filtro de momento nas compras do GA, hoje</h2>
+  <div data-draw="momnow-lede">—</div>
+  <div class="pa-thirds" data-draw="momnow-groups" data-source="mom_now mom_now_resumo"></div>
+  <p class="pa-small">Momento = retorno de 12 meses atrás até 1 mês atrás, ordenado entre as ações (percentil 100 = maior). O último mês fica de fora porque tende a se reverter. Cada grupo vai do menor para o maior momento; clique numa ação para ver as chances dela no topo da página. Calculado com os preços deste painel e o mesmo código do <code>ga_run.py</code> (<code>momentum_filter.py</code>); o GA usa os preços do ETL e o ranking do dia do sinal, então uma ação perto do corte pode trocar de grupo. FIIs, ETFs e cripto não entram; SAPR11 e IVVB11, que este painel trata como ações, também ficam de fora porque o cadastro do GA os classifica como FII. Para desligar o filtro: <code>GA_MOMENTUM_FILTER=0</code>.</p>
 </section>
 
 <section class="pa-card" id="testes">
@@ -230,7 +246,7 @@
 
   <div id="teste-filtro-ga" data-embeddable>
     <h3 class="pa-h3">7. Tirar o terço de menor momento melhora as compras do GA?</h3>
-    <p class="pa-small">Duas visões. No histórico de 2011 a 2026, a regra de COMPRA do GA reconstruída pelo estágio (ideal + momentum), com e sem as ações que estavam no terço de menor momento de 12 meses no dia, na mesma régua dos gráficos 4 e 5. Nos sinais reais, as compras do GA gravadas no repositório em março e abril de 2026, separadas pelo momento da ação no dia do sinal. Só ações: FIIs e cripto não entram no ranking de momento.</p>
+    <p class="pa-small">Duas visões. No histórico de 2011 a 2026, a regra de COMPRA do GA reconstruída pelo estágio (ideal + momentum), com e sem as ações que estavam no terço de menor momento de 12 meses no dia, na mesma régua dos gráficos 4 e 5. Nos sinais reais, as compras do GA gravadas no repositório em março e abril de 2026, separadas pelo momento da ação no dia do sinal. Só ações: FIIs e cripto não entram no ranking de momento. O <code>ga_run.py</code> já aplica este filtro; as ações em que uma compra vira MANTER hoje estão no quadro “Filtro de momento nas compras do GA, hoje”.</p>
     <div class="pa-chart" data-draw="gaf-chart" data-source="ga_filter"></div>
     <div data-draw="gaf-note">—</div>
     <div class="pa-table-wrap">

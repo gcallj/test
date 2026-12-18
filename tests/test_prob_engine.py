@@ -243,3 +243,48 @@ class GaFilterTest(unittest.TestCase):
         self.assertEqual(m["ga_so_bot"].tolist(), [True, False, False, False, False, False])
         self.assertEqual(m["ga_sem_bot"].tolist(), [False, False, True, False, True, False])
         self.assertEqual(m["sem_bot_12m"].tolist(), [False, False, True, True, True, True])
+
+
+class MomentumNowTest(unittest.TestCase):
+    def test_today_ranking_matches_the_ga_filter(self):
+        from types import SimpleNamespace
+        import momentum_filter as MF
+        from analysis.prob_engine.report import momentum_now
+        rng = np.random.default_rng(3)
+        n, k = 300, 18
+        assets = {}
+        for j in range(k):
+            drift = (j - k / 2) * 0.0005
+            close = 20 * np.exp(np.cumsum(rng.normal(drift, 0.01, n)))
+            assets[f"S{j:02d}.SA"] = SimpleNamespace(cls="equity", px=_ohlcv(close))
+        # a FII and the index are left out of the ranking
+        assets["F11.SA"] = SimpleNamespace(cls="fii", px=_ohlcv(np.linspace(10, 30, n)))
+        assets["^BVSP"] = SimpleNamespace(cls="equity", px=_ohlcv(np.linspace(10, 30, n)))
+        rows = momentum_now(assets, class_of=lambda t: assets[t].cls)
+        self.assertEqual(len(rows), k)
+        self.assertEqual([r["rank"] for r in rows], list(range(1, k + 1)))
+        series = {t: (a.px.index, a.px["Close"].to_numpy(float), a.cls) for t, a in assets.items()
+                  if not t.startswith("^")}
+        pcts = MF.momentum_percentiles(series, last_n=1)
+        day = max(pcts)
+        for r in rows:
+            p = pcts[day][r["ticker"] + ".SA"]
+            demoted = MF.demote_low_momentum_buy("buy", p)[0] == "hold"
+            self.assertEqual(r["third"] == "inferior", demoted)
+            self.assertEqual(r["pct"], int(np.floor(p * 100 + 0.5)))
+        self.assertEqual(sum(r["third"] == "inferior" for r in rows), k // 3)
+        self.assertEqual(sum(r["third"] == "superior" for r in rows), k // 3)
+        mom = [r["mom_12m"] for r in rows]
+        self.assertEqual(mom, sorted(mom, reverse=True))
+
+    def test_today_ranking_uses_the_ga_classes(self):
+        from types import SimpleNamespace
+        from analysis.prob_engine.report import momentum_now
+        rng = np.random.default_rng(4)
+        assets = {f"S{j:02d}3.SA": SimpleNamespace(cls="equity", px=_ohlcv(20 * np.exp(np.cumsum(rng.normal(0, 0.01, 300)))))
+                  for j in range(16)}
+        # the engine calls Sanepar units an equity; ticker_metadata (and so ga_run.py) does not
+        assets["SAPR11.SA"] = SimpleNamespace(cls="equity", px=_ohlcv(np.linspace(10, 30, 300)))
+        tickers = {r["ticker"] for r in momentum_now(assets)}
+        self.assertNotIn("SAPR11", tickers)
+        self.assertEqual(len(tickers), 16)

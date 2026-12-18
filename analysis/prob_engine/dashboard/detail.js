@@ -14,6 +14,15 @@
     el.textContent = tk ? (tk.ticker === '^BVSP' ? 'Ibovespa (^BVSP)' : `${tk.ticker} · ${tk.cls}`) : p.ticker;
   });
 
+  // Where the stock sits in today's 12-month momentum ranking (stocks only).
+  const momLine = (ticker) => {
+    const m = PA.find(PA.rows('mom_now'), { ticker });
+    if (!m) return [];
+    const w = { ticker };
+    return [' · momento de 12 meses no percentil ', PA.v(PA.int(m.pct), 'mom_now', 'pct', w), ' entre as ações',
+      m.third === 'inferior' ? ' (terço inferior: uma COMPRA do GA vira MANTER)' : ''];
+  };
+
   dash.draw('tk-state', (el) => {
     const { tk } = cur();
     if (!tk) { el.textContent = '—'; return; }
@@ -25,7 +34,8 @@
       ' · volatilidade ', PA.v(PA.pct(tk.vol_ann), 'tickers', 'vol_ann', w), ' ao ano (típica do ativo: ',
       PA.v(PA.pct(tk.vol_hist), 'tickers', 'vol_hist', w), ') · RSI ', PA.v(PA.num(tk.rsi, 1), 'tickers', 'rsi', w),
       ' · ', PA.v(PA.spct(tk.dd52), 'tickers', 'dd52', w), ' da máxima de 52 semanas · ',
-      PA.v(PA.spct(tk.ret20), 'tickers', 'ret20', w), ' em 20 pregões'
+      PA.v(PA.spct(tk.ret20), 'tickers', 'ret20', w), ' em 20 pregões',
+      ...momLine(tk.ticker)
     );
   });
 
@@ -297,15 +307,24 @@
     const p = PA.params();
     const d = dash.data('ranking');
     if (d.status !== 'ok' || !Array.isArray(d.data)) {
-      tb.replaceChildren(PA.node('tr', null, Object.assign(PA.node('td', null, d.status === 'error' ? 'Falha ao carregar.' : '—'), { colSpan: 8 })));
+      tb.replaceChildren(PA.node('tr', null, Object.assign(PA.node('td', null, d.status === 'error' ? 'Falha ao carregar.' : '—'), { colSpan: 9 })));
       return;
     }
     let rows = d.data.filter((r) => !p.cls || r.cls === p.cls);
     const key = p.sort;
-    rows = [...rows].sort((a, b) => (key === 'ticker' ? d3.ascending(a.ticker, b.ticker) : d3.descending(Number(a[key]), Number(b[key]))));
+    const num = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+    rows = [...rows].sort((a, b) => {
+      if (key === 'ticker') return d3.ascending(a.ticker, b.ticker);
+      const x = num(a[key]);
+      const y = num(b[key]);
+      if (x === null || y === null) return (x === null) - (y === null) || d3.ascending(a.ticker, b.ticker);
+      return y - x || d3.ascending(a.ticker, b.ticker);
+    });
     tb.replaceChildren(...rows.map((r) => {
       const tr = PA.node('tr', r.ticker === p.ticker ? 'pa-sel' : null,
         PA.node('td', null, r.ticker), PA.node('td', null, r.cls), PA.node('td', null, r.stage ?? '—'),
+        PA.node('td', null, r.mom_pct === null ? '—' : PA.int(r.mom_pct),
+          r.mom_third === 'inferior' ? [' ', PA.node('span', 'pa-tag', 'COMPRA vira MANTER')] : []),
         PA.node('td', 'pa-num', PA.pct(r.p_up)), PA.node('td', 'pa-num', PA.pct(r.p_down)),
         PA.node('td', 'pa-num', PA.pct(r.close_up)), PA.node('td', 'pa-num', PA.pct(r.vol_ann)),
         PA.node('td', null, r.reliability ?? '—'));

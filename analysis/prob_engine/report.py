@@ -36,6 +36,8 @@ from analysis.prob_engine.engine import (
 from analysis.prob_engine.features import STAGE_LABELS, first_hit_outcome
 from analysis.prob_engine.universe import load_universe
 
+import momentum_filter
+
 COST = 0.0055
 SETUPS = ((0.05, 0.05), (0.10, 0.05), (0.10, 0.10), (0.20, 0.10))
 SETUP_ZS = (20, 60)
@@ -100,6 +102,35 @@ def _pct(x, nd=1):
 
 def _num(x, nd=4):
     return None if x is None or not np.isfinite(x) else round(float(x), nd)
+
+
+
+def _ga_asset_class(ticker: str) -> str:
+    from ticker_metadata import get_ticker_meta
+    return get_ticker_meta(ticker).get("asset_class", "")
+
+
+def momentum_now(assets: dict, class_of=_ga_asset_class) -> list[dict]:
+    """Today's 12-1 momentum ranking among stocks, computed by the same
+    momentum_filter module that ga_run.py uses to demote BUY signals. Stocks
+    are picked by ticker_metadata, as ga_run.py does, so SAPR11 and IVVB11
+    (equities for this engine) stay out."""
+    series = {t: (a.px.index, a.px["Close"].to_numpy(float), class_of(t))
+              for t, a in assets.items() if not t.startswith("^")}
+    pcts = momentum_filter.momentum_percentiles(series, last_n=1)
+    if not pcts:
+        return []
+    day = max(pcts)
+    ranked = sorted(pcts[day].items(), key=lambda kv: -kv[1])
+    rows = []
+    for k, (t, p) in enumerate(ranked, start=1):
+        close = series[t][1]
+        m = momentum_filter.momentum_12_1(close, len(close) - 1)
+        third = ("inferior" if p <= momentum_filter.BOTTOM_FRACTION
+                 else "superior" if p > 2 / 3 else "meio")
+        rows.append({"ticker": t.replace(".SA", ""), "date": str(day.date()), "mom_12m": _pct(m, 1),
+                     "pct": int(np.floor(p * 100 + 0.5)), "third": third, "rank": k})
+    return rows
 
 
 def choose_estimators(meta, P, Y) -> dict[str, str]:
@@ -460,6 +491,8 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
                         "exc20": _pct(r.exc20, 2), "exc20_se": _pct(r.exc20_se, 2),
                         "exc60": _pct(r.exc60, 2), "exc60_se": _pct(r.exc60_se, 2)})
 
+    mom_now = momentum_now(assets)
+
     skipped_rows = [{"ticker": k.replace(".SA", ""), "reason": v} for k, v in sorted(skipped.items())]
 
     # ---------------------------------------------------------- write
@@ -468,6 +501,7 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
     rule_code = (Path(__file__).parent / "stage_rule_test.py").read_text()
     mom_code = (Path(__file__).parent / "momentum_test.py").read_text()
     gf_code = (Path(__file__).parent / "ga_filter_test.py").read_text()
+    mf_code = Path(momentum_filter.__file__).read_text()
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     common = [
         {"label": "report.py", "value": code, "type": "code", "lang": "python"},
@@ -494,6 +528,7 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
         "ga_filter": (gf_rows, [{"label": "ga_filter_test.py", "value": gf_code, "type": "code", "lang": "python"}]),
         "ga_filter_pair": (gf_pair, []),
         "ga_filter_real": (gf_real, []),
+        "mom_now": (mom_now, [{"label": "momentum_filter.py", "value": mf_code, "type": "code", "lang": "python"}]),
         "ga_groups": (ga_groups, []),
         "ga_trades": (ga_trades, []),
         "skipped": (skipped_rows, []),

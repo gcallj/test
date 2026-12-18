@@ -1,4 +1,4 @@
-// Tests 4, 5 and 7: stage rules and 3-12 month momentum, read on 2011-2018 and judged on 2019-2026.
+// Tests 4, 5 and 7 (stage rules and 3-12 month momentum, read on 2011-2018 and judged on 2019-2026), and today's momentum ranking.
 (function () {
   const PA = window.PA;
   const TEST = '2019–2026';
@@ -240,5 +240,80 @@
         gv(all1, 'vs_med', yr(all1.vs_med)), ' em relação à carteira com todas as ações em 2019–2026, a favor em ',
         gv(all1, 'pos_share', share(all1.pos_share)), ' das datas.')
     );
+  });
+  // Today's 12-month momentum ranking: where a GA BUY would become a HOLD.
+  const resumo = () => (PA.rows('mom_now_resumo') || [])[0];
+  const rv = (f, txt) => {
+    const n = PA.v(txt, 'mom_now_resumo', f);
+    n.setAttribute('data-row', '0');
+    return n;
+  };
+  const gone = (el) => {
+    const st = PA.status('mom_now');
+    el.replaceChildren(PA.node('p', 'pa-small', st === 'error' || st === 'missing' ? 'Não foi possível carregar o ranking de momento.' : '—'));
+  };
+
+  dash.draw('momnow-lede', (el) => {
+    const r = resumo();
+    if (!r) { gone(el); return; }
+    const bot = PA.find(PA.rows('mom_summary'), { metric: 'bot_12m_full' });
+    const low = PA.find(PA.rows('ga_filter_real'), { group: 'menor' });
+    const rest = PA.find(PA.rows('ga_filter_real'), { group: 'sem_menor' });
+    const kids = [
+      PA.p('No pregão de ', rv('date', r.date.split('-').reverse().join('/')), ', ', rv('n_ranked', PA.int(r.n_ranked)),
+        ' ações tinham 12 meses de preços para entrar no ranking. Se o GA der COMPRA numa das ', rv('n_inferior', PA.int(r.n_inferior)),
+        ' do terço inferior, o ga_run.py troca o sinal para MANTER e explica o motivo na recomendação. Hoje esse terço reúne as ações com momento de até ',
+        rv('corte', PA.spct(r.corte)), '.'),
+    ];
+    if (bot && low && rest) {
+      kids.push(PA.p('Por quê: de 2011 a 2026, o terço de menor momento rendeu ',
+        PA.v(yr(bot.value), 'mom_summary', 'value', { metric: 'bot_12m_full' }),
+        ' em relação à carteira com todas as ações (gráfico 5). Nas compras reais do GA de março e abril de 2026, as desse terço acertaram ',
+        PA.v(PA.pct(low.win_rate), 'ga_filter_real', 'win_rate', { group: 'menor' }), ', contra ',
+        PA.v(PA.pct(rest.win_rate), 'ga_filter_real', 'win_rate', { group: 'sem_menor' }),
+        ' das demais (gráfico 7). O filtro evita o grupo que mais ficou para trás; ele não transforma as outras compras em boas.'));
+    }
+    el.replaceChildren(...kids);
+  });
+
+  const THIRDS = [
+    ['inferior', 'Terço inferior: uma COMPRA do GA vira MANTER', 'n_inferior'],
+    ['meio', 'Terço do meio', 'n_meio'],
+    ['superior', 'Terço superior', 'n_superior'],
+  ];
+
+  dash.draw('momnow-groups', (el) => {
+    const rows = PA.rows('mom_now');
+    const r = resumo();
+    if (!rows || !rows.length || !r) { gone(el); return; }
+    const cur = PA.params().ticker;
+    let tip = null;
+    const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const blocks = THIRDS.map(([key, label, nf]) => {
+      const list = rows.filter((m) => m.third === key)
+        .sort((a, b) => Number(a.mom_12m) - Number(b.mom_12m) || d3.ascending(a.ticker, b.ticker));
+      const chips = list.map((m) => {
+        const b = PA.node('button', 'pa-chip' + (m.ticker === cur ? ' pa-sel' : ''), m.ticker,
+          PA.v(PA.spct(m.mom_12m), 'mom_now', 'mom_12m', { ticker: m.ticker }));
+        b.type = 'button';
+        b.setAttribute('aria-label', `${m.ticker}: momento ${PA.spct(m.mom_12m)}, percentil ${m.pct} entre as ações`);
+        b.addEventListener('click', () => {
+          dash.setParams({ ticker: m.ticker });
+          document.querySelectorAll('#ativo').forEach((s) => s.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' }));
+        });
+        b.addEventListener('mousemove', (ev) => tip && tip.show(ev, [
+          m.ticker,
+          `Retorno de 12 meses até 1 mês atrás: ${PA.spct(m.mom_12m)}`,
+          `Percentil ${m.pct} · ${m.rank}º de ${r.n_ranked} ações`,
+        ]));
+        b.addEventListener('mouseleave', () => tip && tip.hide());
+        return b;
+      });
+      return PA.node('div', 'pa-third' + (key === 'inferior' ? ' pa-warn' : ''),
+        PA.node('h3', 'pa-h3', label, ' (', rv(nf, PA.int(r[nf])), ')'),
+        PA.node('div', 'pa-chips', ...chips));
+    });
+    el.replaceChildren(...blocks);
+    tip = PA.tip(el);
   });
 })();
