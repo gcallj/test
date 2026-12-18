@@ -9,6 +9,19 @@
   const PA = (window.PA = {});
   const ok = (v) => v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v));
 
+  // The market this page shows, from the root's data-market (B3 or SE): the
+  // same scripts serve both dashboards.
+  const MARKETS = {
+    B3: { code: 'B3', name: 'B3', na: 'na B3', idx: '^BVSP', idxName: 'Ibovespa', idxShort: 'IBOV', series: 'Ibovespa', cash: 'CDI',
+      period: '2011–2026', subs: ['2011–2018', '2019–2026'], defTicker: 'PETR4', cur: (b) => 'R$ ' + b,
+      momTest: 8, classes: ['Ação', 'FII', 'Cripto'] },
+    SE: { code: 'SE', name: 'Suécia', na: 'na Suécia', idx: '^OMX', idxName: 'OMXS30', idxShort: 'OMXS30', series: 'A média das ações da lista', cash: 'juro do Riksbank',
+      period: '2003–2026', subs: ['2003–2010', '2011–2018', '2019–2026'], defTicker: 'VOLV-B', cur: (b) => b + ' kr',
+      momTest: 9, classes: ['Ação'] },
+  };
+  const root = document.querySelector('.pa[data-market]');
+  PA.MK = MARKETS[(root && root.getAttribute('data-market')) || 'B3'] || MARKETS.B3;
+
   PA.pct = (v) => (ok(v) ? f1(Number(v)) + '%' : '—');
   PA.pp = (v) => (ok(v) ? (Number(v) > 0 ? '+' : '') + f2(Number(v)) + ' p.p.' : '—');
   PA.spct = (v, d = 1) => (ok(v) ? (Number(v) > 0 ? '+' : '') + (d === 2 ? f2 : f1)(Number(v)) + '%' : '—');
@@ -42,13 +55,15 @@
     return {
       y: Number(p.y ?? 5) || 5,
       z: Number(p.z ?? 20) || 20,
-      ticker: p.ticker || 'PETR4',
+      ticker: p.ticker || PA.MK.defTicker,
       cls: p.cls ?? '',
       sort: p.sort || 'mom_pct',
       vcls: p.vcls || 'Ação',
       rt: p.rt || 'up_5_20',
       sh: Number(p.sh ?? 60) || 60,
       reco: p.reco ?? '',
+      metodo: p.metodo || '',
+      carteira: p.carteira || '',
     };
   };
   PA.rows = (id) => {
@@ -103,13 +118,13 @@
   };
   PA.failed = (el, msg) => el.replaceChildren(PA.node('p', 'pa-small', msg || 'Não foi possível carregar estes dados.'));
   PA.date = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '—');
-  // Prices: R$ for B3, US$ for crypto, plain points for the index.
+  // Prices: the market's currency (R$ on the B3, kr in Sweden), US$ for crypto, plain points for the index.
   PA.price = (v, tk) => {
     if (!ok(v)) return '—';
     const n = Number(v);
     const body = n >= 1000 ? fInt(Math.round(n)) : n >= 1 ? f2(n) : loc.format('.4f')(n);
-    if (tk && tk.ticker === '^BVSP') return body;
-    return (tk && tk.cls === 'Cripto' ? 'US$ ' : 'R$ ') + body;
+    if (tk && tk.ticker === PA.MK.idx) return body;
+    return tk && tk.cls === 'Cripto' ? 'US$ ' + body : PA.MK.cur(body);
   };
   // Today's recommendation: icon + word, never color alone.
   PA.RECO = {

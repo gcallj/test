@@ -1,254 +1,340 @@
 <meta name="dash-one-writer">
 <meta name="dash-form" content="dashboard">
-<style>
-.pa { display: flex; flex-direction: column; gap: var(--cds-gap-lg); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
-.pa-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
-.pa-lede { margin: var(--cds-gap-xs) 0 0; color: var(--color-fg); max-width: 72ch; }
-.pa-muted { color: var(--color-fg-muted); }
-.pa-small { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
-.pa-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); align-items: end; }
-.pa-controls label { display: flex; flex-direction: column; gap: var(--cds-gap-xs); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
-.pa-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: flex; flex-direction: column; gap: var(--cds-gap-md); min-width: 0; }
-.pa-h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0; }
-.pa-h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: var(--cds-gap-sm) 0 0; }
-.pa-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--cds-gap-md); }
-.pa-kpi { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md); display: flex; flex-direction: column; gap: var(--cds-gap-xs); }
-.pa-kpi-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
-.pa-kpi-num { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; min-height: 1.2em; }
-.pa-why p { margin: 0 0 var(--cds-gap-sm); max-width: 78ch; line-height: 1.5; }
-.pa-why ul { margin: 0 0 var(--cds-gap-sm); padding-left: 1.2em; max-width: 78ch; }
-.pa-why li { margin-bottom: var(--cds-gap-xs); line-height: 1.45; }
-.pa-v { font-variant-numeric: tabular-nums; font-weight: var(--cds-font-weight-medium); }
-.pa-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--cds-gap-md); }
-.pa-heat { width: 100%; border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; font-size: var(--cds-font-size-caption); }
-.pa-heat th { font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); text-align: center; padding: 2px 4px; }
-.pa-heat th.pa-rowh { text-align: right; }
-.pa-heat td { text-align: center; padding: 6px 2px; border-radius: 4px; cursor: pointer; position: relative; }
-.pa-heat td.pa-sel { outline: 2px solid var(--color-fg); outline-offset: -2px; }
-.pa-heat caption { text-align: left; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); padding-bottom: 4px; }
-.pa-table-wrap { overflow-x: auto; max-height: 560px; overflow-y: auto; }
-.pa-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
-.pa-table th { text-align: left; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); position: sticky; top: 0; background: var(--color-panel); white-space: nowrap; }
-.pa-table td { padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
-.pa-table td.pa-wrap { white-space: normal; min-width: 160px; }
-.pa-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--cds-text-secondary); margin: var(--cds-gap-xs) 0; }
-.pa-legend .pa-sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
-.pa-table td.pa-num, .pa-table th.pa-num { text-align: right; }
-.pa-table tbody tr { cursor: pointer; }
-.pa-table tbody tr.pa-sel td { background: color-mix(in srgb, var(--color-fg) 7%, transparent); font-weight: var(--cds-font-weight-medium); }
-.pa-chart { position: relative; width: 100%; min-height: 220px; }
-.pa-chart svg { display: block; width: 100%; }
-.pa-chart .tick text, .pa-chart .pa-lbl { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); }
-.pa-chart .domain, .pa-chart .tick line { stroke: var(--cds-chart-axis); }
-.pa-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: 6px 8px; font-size: var(--cds-font-size-caption); color: var(--color-fg); white-space: nowrap; z-index: 2; }
-.pa-tip[hidden] { display: none; }
-.pa-tag { display: inline-block; font-size: var(--cds-font-size-caption); border: 1px solid var(--color-border-line); border-radius: 999px; padding: 0 8px; color: var(--color-fg-muted); }
-.pa-warn { border-left: 3px solid var(--color-warn); padding-left: var(--cds-pad-sm); }
-.pa-list { margin: 0; padding-left: 1.2em; max-width: 80ch; }
-.pa-list li { margin-bottom: var(--cds-gap-sm); line-height: 1.45; }
-.pa-twocol { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--cds-gap-lg); }
-.pa details summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); }
-.pa-thirds { display: flex; flex-direction: column; gap: var(--cds-gap-md); position: relative; }
-.pa-third { display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
-.pa-third h3 { margin: 0; }
-.pa-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.pa-chip { font: inherit; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; display: inline-flex; gap: 6px; align-items: baseline; border: 1px solid var(--color-border-line); border-radius: 999px; padding: 3px 10px; background: transparent; color: var(--color-fg); cursor: pointer; }
-.pa-chip:hover { background: color-mix(in srgb, var(--color-fg) 6%, transparent); }
-.pa-chip:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 1px; }
-.pa-chip.pa-sel { border-color: var(--color-fg); background: color-mix(in srgb, var(--color-fg) 9%, transparent); }
-.pa-chip .pa-v { font-weight: 400; color: var(--color-fg-muted); }
-.pa-section { display: flex; flex-direction: column; gap: var(--cds-gap-md); min-width: 0; }
-.pa-kpi { background: var(--color-panel); min-width: 0; }
-.pa-kpi-bad { border-left: 3px solid var(--color-bad); }
-.pa-kpi-ok { border-left: 3px solid var(--color-ok); }
-.pa-delta[data-tone="ok"] .pa-v { color: var(--color-ok); }
-.pa-delta[data-tone="bad"] .pa-v { color: var(--color-bad); }
-.pa-badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 1px 9px; font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); border: 1px solid var(--color-border-line); color: var(--color-fg); white-space: nowrap; line-height: 1.5; }
-.pa-badge-icon { font-size: 0.8em; color: var(--color-fg-muted); }
-.pa-badge[data-tone="ok"] { border-color: var(--color-ok); background: color-mix(in srgb, var(--color-ok) 12%, transparent); }
-.pa-badge[data-tone="ok"] .pa-badge-icon { color: var(--color-ok); }
-.pa-badge[data-tone="bad"] { border-color: var(--color-bad); background: color-mix(in srgb, var(--color-bad) 12%, transparent); }
-.pa-badge[data-tone="bad"] .pa-badge-icon { color: var(--color-bad); }
-.pa-badge-lg { font-size: var(--cds-font-size-heading); padding: 4px 16px; align-self: flex-start; }
-.pa-reco-counts { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm) var(--cds-gap-md); font-variant-numeric: tabular-nums; font-size: var(--cds-font-size-heading); align-items: center; }
-.pa-stack { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; margin-top: var(--cds-gap-xs); }
-.pa-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--cds-gap-md); align-items: start; }
-.pa-hero .pa-kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-.pa-reco { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md); display: flex; flex-direction: column; gap: var(--cds-gap-sm); min-width: 0; }
-.pa-reco[data-tone="ok"] { border-left: 4px solid var(--color-ok); }
-.pa-reco[data-tone="bad"] { border-left: 4px solid var(--color-bad); }
-.pa-reco-why { margin: 0; line-height: 1.45; }
-.pa-thirdbars { display: flex; flex-direction: column; gap: 6px; }
-.pa-thirdbar { display: grid; grid-template-columns: minmax(90px, auto) 1fr 4.2em; gap: var(--cds-gap-sm); align-items: center; font-size: var(--cds-font-size-caption); }
-.pa-thirdbar.pa-faded { opacity: 0.5; }
-.pa-thirdbar-track { position: relative; height: 12px; }
-.pa-thirdbar-zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--cds-chart-axis); }
-.pa-thirdbar-fill { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
-.pa-thirdbar-val { text-align: right; font-variant-numeric: tabular-nums; }
-.pa-legend .pa-sw-line, .pa-legend .pa-sw-dash { width: 16px; height: 0; border-radius: 0; border-top: 2px solid; }
-.pa-legend .pa-sw-dash { border-top-style: dashed; }
-.pa-chart .pa-grid line { stroke: var(--cds-chart-grid); }
-.pa-chart .pa-lbl-strong { fill: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
-.pa-chart .pa-lbl-on { fill: var(--color-panel); font-weight: var(--cds-font-weight-medium); }
-.pa-chart .pa-halo { paint-order: stroke; stroke: var(--color-panel); stroke-width: 4px; stroke-linejoin: round; }
-.pa-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--cds-gap-md); }
-.pa-stat { border-left: 2px solid var(--color-border-line); padding-left: var(--cds-pad-sm); }
-.pa-stat-num { font-family: var(--font-anthropic-serif); font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; }
-.pa-verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--cds-gap-md); }
-.pa-nowrap { white-space: nowrap; }
-.pa-verdict-head { display: flex; justify-content: space-between; align-items: start; gap: var(--cds-gap-sm); }
-.pa-verdict { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); border-radius: 999px; padding: 0 8px; border: 1px solid var(--color-border-line); }
-.pa-verdict[data-tone="ok"] { border-color: var(--color-ok); }
-.pa-verdict[data-tone="ok"] .pa-badge-icon { color: var(--color-ok); }
-.pa-verdict[data-tone="bad"] { border-color: var(--color-bad); }
-.pa-verdict[data-tone="bad"] .pa-badge-icon { color: var(--color-bad); }
-.pa-verdict[data-tone="warn"] { border-color: var(--color-warn); }
-.pa-verdict[data-tone="warn"] .pa-badge-icon { color: var(--color-warn); }
-.pa-link { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-top: auto; }
-.pa-test { border-top: 1px solid var(--color-border-line); padding-top: var(--cds-pad-md); display: flex; flex-direction: column; gap: var(--cds-gap-sm); min-width: 0; }
-.pa-twocol > .pa-test { border-top: 0; padding-top: 0; }
-.pa-more { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-sm) var(--cds-pad-md); }
-.pa-more > summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); font-size: var(--cds-font-size-body); }
-.pa-more[open] > summary { margin-bottom: var(--cds-gap-sm); }
-.pa-more p { max-width: 78ch; line-height: 1.5; }
-.pa-state { display: flex; flex-wrap: wrap; gap: 6px; }
-.pa-state .pa-tag { color: var(--color-fg); font-variant-numeric: tabular-nums; }
-.pa-third[data-tone="ok"] { border-left: 3px solid var(--color-ok); padding-left: var(--cds-pad-sm); }
-.pa-third[data-tone="bad"] { border-left: 3px solid var(--color-bad); padding-left: var(--cds-pad-sm); }
-.pa-third[data-tone="muted"] { border-left: 3px solid var(--cds-chart-muted); padding-left: var(--cds-pad-sm); }
-.pa-chart-sm { min-height: 140px; }
-.pa-table td .pa-badge { font-size: 11px; padding: 0 7px; }
-@media print { .pa-table-wrap { max-height: none; overflow: visible; } .pa-more:not([open]) > *:not(summary) { display: block; } }
-.pa-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--color-border-line); overflow-x: auto; scrollbar-width: none; position: sticky; top: 0; z-index: 3; background: var(--color-bg); }
-.pa-tabs::-webkit-scrollbar { display: none; }
-.pa-tab { font: inherit; font-size: var(--cds-font-size-body); background: transparent; border: 0; border-bottom: 2px solid transparent; padding: var(--cds-pad-sm) var(--cds-pad-md); color: var(--color-fg-muted); cursor: pointer; white-space: nowrap; }
-.pa-tab:hover { color: var(--color-fg); }
-.pa-tab[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
-.pa-tab:focus-visible { outline: 2px solid var(--color-fg); outline-offset: -2px; }
-.pa-panel { display: flex; flex-direction: column; gap: var(--cds-gap-lg); min-width: 0; }
-.pa-panel[hidden] { display: none; }
-.pa-panel-lede { margin: 0; color: var(--color-fg-muted); max-width: 78ch; line-height: 1.45; }
-.pa-print-only { display: none; }
-.pa [id] { scroll-margin-top: 56px; }
-a.pa-chip { text-decoration: none; }
-.pa-chip .pa-muted { font-variant-numeric: tabular-nums; }
-.pa-group-sub { margin: 0; color: var(--color-fg-muted); max-width: 78ch; }
-.pa-table-wrap.pa-tall { max-height: none; }
-.pa-placar td, .pa-placar th { vertical-align: top; }
-.pa-placar tbody tr { cursor: default; }
-.pa-placar tbody tr.pa-placar-group th { position: static; color: var(--color-fg); padding-top: var(--cds-pad-md); background: transparent; }
-.pa-placar td.pa-idea { white-space: normal; min-width: 190px; max-width: 300px; }
-.pa-placar td.pa-measure { white-space: normal; min-width: 170px; max-width: 240px; color: var(--color-fg-muted); }
-.pa-placar td.pa-verdict-cell { white-space: normal; min-width: 150px; }
-.pa-placar .pa-small { margin-top: 2px; }
-.pa-placar a { color: var(--color-fg-muted); }
-.pa-placar-box { container-type: inline-size; }
-@container (max-width: 640px) {
-  .pa-placar thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .pa-placar, .pa-placar tbody { display: block; }
-  .pa-placar tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px var(--cds-gap-md); padding: var(--cds-pad-sm) 0; border-bottom: 1px solid var(--color-border-line); }
-  .pa-placar tbody tr.pa-placar-group { display: block; border-bottom: 0; padding: var(--cds-pad-md) 0 0; }
-  .pa-placar tbody tr.pa-placar-group th { display: block; border-bottom: 0; padding: 0; }
-  .pa-placar td { display: block; border-bottom: 0; padding: 0; white-space: normal; min-width: 0; max-width: none; }
-  .pa-placar td.pa-num { text-align: left; }
-  .pa-placar td[data-label]::before { content: attr(data-label); display: block; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
-  .pa-placar td.pa-idea, .pa-placar td.pa-verdict-cell, .pa-placar td.pa-measure { grid-column: 1 / -1; }
-  .pa-placar td.pa-verdict-cell { order: 1; }
-  .pa-placar td.pa-measure { order: 2; }
-  .pa-placar td.pa-go { order: 3; }
-}
-@media print { .pa-tabs { display: none; } .pa-print-only { display: block; } .pa-panel ~ .pa-panel { break-before: page; } }
-.pa-nowlist { display: flex; flex-direction: column; gap: var(--cds-gap-lg); }
-.pa-now { display: flex; flex-direction: column; gap: var(--cds-gap-sm); border-top: 1px solid var(--color-border-line); padding-top: var(--cds-pad-md); }
-.pa-now:first-child { border-top: 0; padding-top: 0; }
-.pa-now p { margin: 0; max-width: 80ch; line-height: 1.45; }
-.pa code { overflow-wrap: anywhere; }
-.pa-table.pa-s3 td { white-space: normal; vertical-align: top; }
-.pa-table.pa-s3 td:first-child { min-width: 12em; }
-.pa-table.pa-s3 tbody tr { cursor: default; }
-</style>
+<link rel="stylesheet" href="pa.css">
 
-<div class="pa" data-read lang="pt-BR">
+<div class="pa" data-read lang="pt-BR" data-market="SE">
 
 <header id="topo">
-  <h1 class="pa-title">Ações na Suécia: o que funciona e o que ter hoje</h1>
-  <p class="pa-lede" data-draw="s3-lede" data-source="search3_verdict search3_state">—</p>
-  <p class="pa-small">Bolsa de Estocolmo (Nasdaq Stockholm), ações grandes e médias listadas hoje. Cada método foi testado de 2003 a 2026 contra a carteira com todas as ações em pesos iguais, depois de 0,55% de custo por ida e volta, e medido como alfa acima do caixa (taxa do Riksbank). Só conta como aprovado o que também funcionou em Noruega, Dinamarca e Finlândia, bolsas que a busca nunca tinha usado. A B3 tem o <a href="https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn">seu próprio painel</a>.</p>
+  <h1 class="pa-title">Ações na Suécia: o que ter hoje e o que funciona</h1>
+  <p class="pa-lede" data-draw="page-lede" data-source="search4_state carteira_info search4_verdict">—</p>
+  <p class="pa-small">Ações grandes e médias da bolsa de Estocolmo (Nasdaq Stockholm). Cada número vem de testes que usam só dados conhecidos em cada data; o placar está em “O que funciona”. <a href="https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn">Painel da B3</a>. Não é recomendação de investimento.</p>
 </header>
 
 <nav class="pa-tabs" id="abas" role="tablist" aria-label="Partes do painel">
   <button class="pa-tab" type="button" role="tab" id="tab-hoje" aria-controls="hoje" aria-selected="true">Hoje</button>
-  <button class="pa-tab" type="button" role="tab" id="tab-metodos" aria-controls="metodos" aria-selected="false" tabindex="-1">Os 23 métodos</button>
-  <button class="pa-tab" type="button" role="tab" id="tab-anteriores" aria-controls="anteriores" aria-selected="false" tabindex="-1">Testes anteriores</button>
+  <button class="pa-tab" type="button" role="tab" id="tab-ativos" aria-controls="ativos" aria-selected="false" tabindex="-1">Ativos</button>
+  <button class="pa-tab" type="button" role="tab" id="tab-evidencias" aria-controls="evidencias" aria-selected="false" tabindex="-1">O que funciona</button>
+  <button class="pa-tab" type="button" role="tab" id="tab-testes" aria-controls="testes" aria-selected="false" tabindex="-1">Testes</button>
   <button class="pa-tab" type="button" role="tab" id="tab-sobre" aria-controls="sobre" aria-selected="false" tabindex="-1">Método</button>
 </nav>
 
 <section class="pa-panel" id="hoje" role="tabpanel" aria-labelledby="tab-hoje">
 <h2 class="pa-title pa-print-only">Hoje</h2>
-<section class="pa-card" id="carteiras" data-embeddable>
-  <h2 class="pa-h2">O que ter hoje, por método aprovado</h2>
-  <p class="pa-small">Cada método é uma carteira própria, em pesos iguais. As listas usam o fechamento mais recente; a carteira é refeita a cada 20 pregões (cerca de um mês). Escolha um método e siga-o inteiro: misturar listas muda o risco.</p>
-  <div class="pa-nowlist" data-draw="s3-now" data-source="search3_verdict search3_now search3_state search3"></div>
+<section class="pa-card" id="carteira" data-embeddable>
+  <h2 class="pa-h2">Carteira do mês</h2>
+  <div class="pa-section" data-draw="cart-head" data-source="carteira_info search4_verdict search4_state">—</div>
+  <div class="pa-section" data-draw="cart-groups" data-source="carteira carteira_info"></div>
+  <p class="pa-small" data-draw="cart-foot" data-source="carteira_info">—</p>
 </section>
-<section class="pa-card" id="curvas">
-  <h2 class="pa-h2">Quanto rendeu 1 investido, depois de custos</h2>
-  <div data-draw="s3-curve-legend" data-source="search3_verdict"></div>
-  <div class="pa-grid2">
-    <div>
-      <h3 class="pa-h3">Suécia, 2003–2026</h3>
-      <div class="pa-chart" data-draw="s3-curve-home" data-source="search3_curves search3_verdict search3_state"></div>
-    </div>
-    <div>
-      <h3 class="pa-h3">Noruega + Dinamarca + Finlândia, acima do caixa de cada país</h3>
-      <div class="pa-chart" data-draw="s3-curve-pool" data-source="search3_curves search3_verdict search3_state"></div>
-    </div>
-  </div>
-  <p class="pa-small">Escala logarítmica: a mesma distância vertical é a mesma variação em %. Mediana das 20 grades de datas. Os finais são inflados para todos, régua inclusive: só entram empresas listadas hoje, e as que quebraram ou saíram da bolsa no caminho não aparecem. Isso favorece comprar as que vinham subindo.</p>
+
+<section class="pa-section" id="mercado">
+  <div class="pa-kpis" data-draw="mkt-cards" data-source="mercado"></div>
+</section>
+
+<section class="pa-card" id="acompanhamento" data-embeddable>
+  <h2 class="pa-h2">Acompanhamento real</h2>
+  <p class="pa-small">A cada 20 pregões cada método forma a sua carteira, que fica gravada como foi formada. É o resultado fora do teste, depois de custos, contra todas as ações em pesos iguais.</p>
+  <div data-draw="track-table" data-source="acompanhamento carteira_info"></div>
+</section>
+
+<section class="pa-card" id="mapa" data-embeddable>
+  <h2 class="pa-h2">Mapa das ações</h2>
+  <p class="pa-small" data-draw="map-note" data-source="reco_now">—</p>
+  <div class="pa-legend" data-draw="map-legend" data-source="reco"></div>
+  <div class="pa-chart" data-draw="map-chart" data-source="reco tickers reco_now"></div>
 </section>
 </section>
 
-<section class="pa-panel" id="metodos" role="tabpanel" aria-labelledby="tab-metodos" hidden>
-<h2 class="pa-title pa-print-only">Os 23 métodos</h2>
-<section class="pa-card" id="teste13" data-embeddable>
-  <h2 class="pa-h2">23 métodos na Suécia, confirmados em Noruega, Dinamarca e Finlândia (teste 13)</h2>
-  <p class="pa-small">Lista, medida e nota de corte fixadas e registradas no git antes da rodada (<code>strategy_search3.py</code>). Duas etapas: na Suécia, a triagem pede t de 1,65 ou mais em 2003–2026 e alfa positivo em 2003–2010, 2011–2018 e 2019–2026. Os que passam vão para Noruega + Dinamarca + Finlândia, tratadas como um mercado só e nunca usadas antes: lá precisam passar na correção de Holm a 5% para o número de sobreviventes, com alfa positivo nos três períodos.</p>
-  <div class="pa-stats" data-draw="s3-stats" data-source="search3_verdict search3_state"></div>
-  <h3 class="pa-h3">Cada método, nas duas etapas</h3>
-  <div class="pa-table-wrap pa-tall">
-    <table class="pa-table pa-s3">
-      <thead><tr><th>Método</th><th class="pa-num">Suécia 2003–2026</th><th>Triagem</th><th class="pa-num">Noruega + Dinamarca + Finlândia</th><th>Resultado</th></tr></thead>
-      <tbody data-draw="s3-verdict" data-source="search3_verdict search3 search3_state"></tbody>
-    </table>
-  </div>
-  <h3 class="pa-h3">Alfa acima do caixa, 2003–2026: ponto = mediana das 20 grades de datas, linha = da pior à melhor</h3>
-  <div data-draw="s3-legend" data-source="search3_state"></div>
-  <div class="pa-chart" data-draw="s3-chart" data-source="search3 search3_verdict search3_state"></div>
-  <details class="pa-more" id="tabela13">
-    <summary>Tabela completa: cada método, mercado e período</summary>
-    <div class="pa-table-wrap">
-      <table class="pa-table">
-        <thead><tr><th>Método</th><th>Mercado</th><th>Período</th><th class="pa-num">Alfa ao ano</th><th class="pa-num">t</th><th class="pa-num">Beta</th><th class="pa-num">Retorno ao ano</th><th class="pa-num">Volatilidade</th><th class="pa-num">Sharpe</th><th class="pa-num">Queda máxima</th><th class="pa-num">Giro por período</th><th class="pa-num">Tempo investido</th><th class="pa-num">Ações</th></tr></thead>
-        <tbody data-draw="s3-table" data-source="search3 search3_verdict search3_state"></tbody>
-      </table>
+<section class="pa-panel" id="ativos" role="tabpanel" aria-labelledby="tab-ativos" hidden>
+<h2 class="pa-title pa-print-only">Ativos</h2>
+<div class="pa-controls" id="controles">
+  <label>Ativo
+    <select class="dash-select" data-draw="ticker-select" aria-label="Ativo" data-source="tickers"></select>
+  </label>
+  <label>Prazo
+    <select class="dash-select" id="sel-z" aria-label="Prazo em pregões">
+      <option value="5">5 pregões (~1 semana)</option><option value="10">10 pregões (~2 semanas)</option><option value="20">20 pregões (~1 mês)</option><option value="60">60 pregões (~3 meses)</option>
+    </select>
+  </label>
+  <label>Movimento
+    <select class="dash-select" id="sel-y" aria-label="Tamanho do movimento">
+      <option value="3">3%</option><option value="5">5%</option><option value="10">10%</option><option value="15">15%</option><option value="20">20%</option>
+    </select>
+  </label>
+</div>
+
+<section class="pa-card" id="ativo" data-embeddable>
+  <h2 class="pa-h2" data-draw="tk-name">—</h2>
+  <div class="pa-state" data-draw="tk-state">—</div>
+
+  <div class="pa-hero">
+    <div class="pa-reco" id="recomendacao" data-draw="reco-card" data-source="reco reco_now mom_summary carteira_info">—</div>
+    <div class="pa-kpis">
+      <div class="pa-kpi pa-kpi-ok" id="kpi-subir">
+        <div class="pa-kpi-label">Chance de <b>subir</b> <span data-draw="lbl-y">—</span> ou mais em algum momento dos próximos <span data-draw="lbl-z">—</span></div>
+        <div class="pa-kpi-num" data-draw="kpi-up">—</div>
+        <div class="pa-small" data-draw="kpi-up-band">—</div>
+      </div>
+      <div class="pa-kpi pa-kpi-bad" id="kpi-cair">
+        <div class="pa-kpi-label">Chance de <b>cair</b> <span data-draw="lbl-y">—</span> ou mais em algum momento dos próximos <span data-draw="lbl-z">—</span></div>
+        <div class="pa-kpi-num" data-draw="kpi-down">—</div>
+        <div class="pa-small" data-draw="kpi-down-band">—</div>
+      </div>
+      <div class="pa-kpi" id="kpi-fechar">
+        <div class="pa-kpi-label">Chance de <b>terminar o prazo acima</b> do preço de hoje</div>
+        <div class="pa-kpi-num" data-draw="kpi-close">—</div>
+        <div class="pa-small">Frequência histórica: nenhum método testado previu a direção melhor que ela.</div>
+      </div>
     </div>
-    <p class="pa-small">Retornos na Suécia em coroas; no grupo nórdico, acima do caixa de cada país (o caixa ali rende zero). Sharpe sobre o retorno acima do caixa.</p>
+  </div>
+
+  <div class="pa-section" id="plano">
+    <h3 class="pa-h3" data-draw="plan-title">—</h3>
+    <div class="pa-kpis" data-draw="plan-cards" data-source="plan tickers"></div>
+    <h3 class="pa-h3">Se for usar stop: quanto cada largura custou</h3>
+    <div class="pa-chart pa-chart-sm" data-draw="plan-bars" data-source="plan stop_test"></div>
+    <p class="pa-small">Barras: chance de tocar o stop dentro do prazo, pela volatilidade de hoje. À direita: quanto o mesmo stop mudou o retorno anual da carteira de momento (teste 11). Posição = 1% ÷ oscilação típica do prazo.</p>
+  </div>
+
+  <div id="preco">
+    <h3 class="pa-h3">Preço no último ano, médias e faixa provável até o fim do prazo</h3>
+    <div data-draw="price-legend"></div>
+    <div class="pa-chart" data-draw="price-chart" data-source="prices dist plan"></div>
+  </div>
+
+  <div class="pa-twocol">
+    <div id="escada">
+      <h3 class="pa-h3">Chance de tocar cada nível dentro do prazo</h3>
+      <div class="pa-chart" data-draw="ladder-chart" data-source="ladder plan"></div>
+    </div>
+    <div id="faixa">
+      <h3 class="pa-h3">Faixa de resultados ao fim de cada prazo</h3>
+      <p class="pa-small">Barra fina: 10% a 90% dos casos. Barra grossa: metade central. Ponto: mediana.</p>
+      <div class="pa-chart" data-draw="dist-chart" data-source="dist"></div>
+    </div>
+  </div>
+
+  <div id="grade">
+    <h3 class="pa-h3">Chance para cada movimento e prazo</h3>
+    <p class="pa-small">Clique numa célula para trocar o movimento e o prazo da página.</p>
+    <div class="pa-grid2">
+      <div data-draw="grid-up" data-source="snapshot"></div>
+      <div data-draw="grid-down" data-source="snapshot"></div>
+    </div>
+  </div>
+
+  <details class="pa-more" id="porque">
+    <summary>Por que essas chances: a conta passo a passo</summary>
+    <div class="pa-why" data-draw="why">—</div>
+  </details>
+  <details class="pa-more" id="operacao">
+    <summary>Alvos e stops em percentuais redondos (simulação no ativo)</summary>
+    <p class="pa-small">Compra no fechamento de hoje; sai no alvo, no stop ou no fim do prazo. Retorno já desconta 0,55% de custos (sem imposto).</p>
+    <div class="pa-table-wrap" data-draw="setups">—</div>
+  </details>
+  <details class="pa-more" id="contexto">
+    <summary>Contexto: como este ativo se comportou em situações como a de hoje</summary>
+    <p class="pa-small">Frequências do próprio ativo nos dias em que cada condição era igual à de hoje. Descritivo: estas condições não melhoraram as previsões nos testes.</p>
+    <div class="pa-table-wrap" data-draw="factors">—</div>
   </details>
 </section>
-</section>
 
-<section class="pa-panel" id="anteriores" role="tabpanel" aria-labelledby="tab-anteriores" hidden>
-<h2 class="pa-title pa-print-only">Testes anteriores</h2>
-<section class="pa-card" id="historico">
-  <h2 class="pa-h2">O que os testes anteriores já tinham mostrado na Suécia</h2>
-  <ul class="pa-list" data-draw="se-earlier" data-source="se_test se_search_verdict search2_verdict search3_verdict"></ul>
-  <h3 class="pa-h3">Teste 10: as nove regras, com o caixa a zero</h3>
+<section class="pa-card" id="ranking">
+  <h2 class="pa-h2">Todos os ativos no movimento e prazo escolhidos</h2>
+  <div class="pa-controls">
+    <label>Recomendação
+      <select class="dash-select" id="sel-reco" aria-label="Recomendação">
+        <option value="">Todas</option><option value="COMPRAR">COMPRAR</option><option value="NEUTRO">NEUTRO</option><option value="SEM SINAL">SEM SINAL</option>
+      </select>
+    </label>
+    <label>Ordenar por
+      <select class="dash-select" id="sel-sort" aria-label="Ordenar">
+        <option value="mom_pct">Melhor nota do método</option><option value="p_up">Maior chance de subir</option><option value="p_down">Maior chance de cair</option><option value="close_up">Maior chance de fechar acima</option><option value="stop">Stop mais largo</option><option value="vol_ann">Maior volatilidade</option><option value="ticker">Ativo (A–Z)</option>
+      </select>
+    </label>
+  </div>
+  <p class="pa-small">Clique numa linha para abrir o ativo. As chances diferem entre ativos sobretudo pela volatilidade; a recomendação vem só do método do painel.</p>
   <div class="pa-table-wrap">
-    <table class="pa-table">
-      <thead><tr><th>Regra</th><th class="pa-num">Suécia 2003–2026</th><th class="pa-num">B3 2011–2026</th><th>Resultado</th></tr></thead>
-      <tbody data-draw="se-t10-table" data-source="se_search_verdict"></tbody>
+    <table class="pa-table" data-source="ranking" data-row-key="ticker">
+      <thead><tr>
+        <th data-field="ticker">Ativo</th><th data-field="reco">Recomendação</th><th data-field="cls">Classe</th><th data-field="stage">Estágio (regra do GA)</th><th class="pa-num" data-field="mom_pct">Nota do método (percentil)</th>
+        <th class="pa-num" data-field="p_up">Chance de subir</th><th class="pa-num" data-field="p_down">Chance de cair</th>
+        <th class="pa-num" data-field="close_up">Fecha acima</th><th class="pa-num" data-field="stop">Stop de proteção</th><th class="pa-num" data-field="vol_ann">Vol. ao ano</th><th data-field="reliability">Método no teste fora da amostra</th>
+      </tr></thead>
+      <tbody data-draw="ranking-body"></tbody>
     </table>
   </div>
-  <p class="pa-small">O teste 10 media o alfa com o caixa rendendo zero, o que favorece regras que ficam parte do tempo fora ou com beta baixo; a partir do teste 12 o alfa é medido acima do caixa.</p>
+</section>
+</section>
+
+<section class="pa-panel" id="evidencias" role="tabpanel" aria-labelledby="tab-evidencias" hidden>
+<h2 class="pa-title pa-print-only">O que funciona</h2>
+<section class="pa-card" id="veredictos">
+  <h2 class="pa-h2">O que os testes mostraram</h2>
+  <p class="pa-small">✓ funciona · ~ fraco · ✗ não ajudou.</p>
+  <div class="pa-verdicts" data-draw="verdicts" data-source="search4_verdict validation_overview validation_summary rule_test mom_summary ga_filter_pair stop_test"></div>
+</section>
+
+<section class="pa-card" id="placar" data-embeddable>
+  <h2 class="pa-h2">Placar dos 68 métodos de escolher ações e de entrar e sair (teste 14)</h2>
+  <p class="pa-small">Alfa = ganho ao ano acima do juro do Riksbank e da carteira com todas as ações em pesos iguais, 2003–2026, depois de custos. Aprovado = t acima do corte da correção pelos 68 métodos testados e ganho em cada subperíodo. Clique num método para explorá-lo.</p>
+  <div data-draw="placar4" data-source="search4_verdict search4_state"></div>
+</section>
+
+<section class="pa-card" id="explorar" data-embeddable>
+  <h2 class="pa-h2">Explorar um método</h2>
+  <div class="pa-controls">
+    <label>Método
+      <select class="dash-select" data-draw="explore-select" data-source="search4_verdict" aria-label="Método"></select>
+    </label>
+  </div>
+  <div class="pa-section" data-draw="explore-head" data-source="search4_verdict search4">—</div>
+  <div class="pa-grid2">
+    <div>
+      <h3 class="pa-h3">Quanto rendeu 1 investido, depois de custos</h3>
+      <div data-draw="explore-legend" data-source="search4_verdict"></div>
+      <div class="pa-chart" data-draw="explore-curve" data-source="search4_curves search4_verdict"></div>
+    </div>
+    <div>
+      <h3 class="pa-h3">Queda a partir do topo</h3>
+      <div class="pa-chart" data-draw="explore-dd" data-source="search4_curves search4_verdict"></div>
+    </div>
+  </div>
+  <h3 class="pa-h3">Ano a ano, acima de todas as ações</h3>
+  <div class="pa-chart pa-chart-sm" data-draw="explore-years" data-source="search4_years search4_verdict"></div>
+  <h3 class="pa-h3">Em cada período</h3>
+  <div class="pa-table-wrap">
+    <table class="pa-table" id="tabela-explorar">
+      <thead><tr><th>Período</th><th class="pa-num">Alfa ao ano</th><th class="pa-num">t</th><th class="pa-num">Retorno ao ano</th><th class="pa-num">Volatilidade</th><th class="pa-num">Queda máxima</th><th class="pa-num">Beta</th><th class="pa-num">Investido</th><th class="pa-num">Ações</th></tr></thead>
+      <tbody data-draw="explore-table" data-source="search4 search4_verdict"></tbody>
+    </table>
+  </div>
+  <h3 class="pa-h3">As ações que teria hoje</h3>
+  <div data-draw="explore-now" data-source="search4_now search4_verdict search4_state"></div>
+  <p class="pa-small">Curva em escala logarítmica, mediana das 20 grades de datas. Só entram empresas listadas hoje, o que favorece quem vinha subindo.</p>
+</section>
+
+<section class="pa-card" id="outras">
+  <h2 class="pa-h2">Outras ideias testadas</h2>
+  <div class="pa-table-wrap pa-tall pa-placar-box">
+    <table class="pa-table pa-placar" id="tabela-placar">
+      <thead><tr><th>Ideia</th><th class="pa-num">Suécia</th><th>Medida</th><th>Veredito</th><th>Detalhe</th></tr></thead>
+      <tbody>
+        <tr><td class="pa-idea">Momento de 12 meses, terços<div class="pa-small">terço de maior alta menos o de menor, sem o último mês</div></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="mom" data-m="b3" data-source="mom_summary"></td><td class="pa-measure">Ao ano, 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="mom" data-m="v" data-source="mom_summary"></td><td class="pa-go"><a href="#teste-momento">teste 9</a></td></tr>
+        <tr><td class="pa-idea">Volatilidade de hoje<div class="pa-small">para medir o tamanho provável do movimento</div></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="vol" data-m="b3" data-source="validation_overview"></td><td class="pa-measure">Ganho de acerto (Brier) nas chances de subir, em ações</td><td class="pa-verdict-cell" data-draw="placar" data-k="vol" data-m="v" data-source="validation_overview"></td><td class="pa-go"><a href="#teste-metodos">teste 1</a></td></tr>
+        <tr><td class="pa-idea">Prever a direção<div class="pa-small">subir ou cair, pelo retorno previsto</div></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="dir" data-m="b3" data-source="validation_summary"></td><td class="pa-measure">Correlação de ordem (IC) em 20 pregões</td><td class="pa-verdict-cell" data-draw="placar" data-k="dir" data-m="v" data-source="validation_summary"></td><td class="pa-go"><a href="#teste-ranking">teste 3</a></td></tr>
+        <tr><td class="pa-idea">Stop de 1 desvio<div class="pa-small">na carteira de momento, checado na mínima do dia</div></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="stop" data-m="b3" data-source="stop_test"></td><td class="pa-measure">Efeito no retorno da carteira de momento, ao ano, 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="stop" data-m="v" data-source="stop_test"></td><td class="pa-go"><a href="#teste-stop">teste 11</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+</section>
+
+<section class="pa-panel" id="testes" role="tabpanel" aria-labelledby="tab-testes" hidden>
+<h2 class="pa-title pa-print-only">Testes</h2>
+<nav class="pa-chips" id="grupos" aria-label="Grupos de testes">
+  <a class="pa-chip" href="#grupo-acoes">Escolher ações e entrar e sair <span class="pa-muted">9, 10, 12, 13 e 14</span></a>
+  <a class="pa-chip" href="#grupo-previsao">Prever chances e risco <span class="pa-muted">1–3</span></a>
+  <a class="pa-chip" href="#grupo-risco">Stops <span class="pa-muted">11</span></a>
+</nav>
+
+<section class="pa-card" id="grupo-acoes">
+  <h2 class="pa-h2">Escolher ações e entrar e sair na Suécia</h2>
+
+  <details class="pa-test-box" id="teste-busca4" data-embeddable open>
+    <summary>14. 68 métodos, com a correção pelo número de métodos testados<span class="pa-small">quarto lote com critério fixado antes, só Suécia; o mais recente e o que vale</span></summary>
+    <p class="pa-small">Lista, medida e nota de corte gravadas no repositório antes da rodada (<code>strategy_search4.py</code>): os 23 métodos do teste 13 e 45 novos, cada um com um ajuste só. Alfa acima do juro do Riksbank e da carteira com todas as ações, 2003–2026, depois de 0,55% de custo por ida e volta, mediana de 20 grades de datas. Aprovado: passa na correção de Romano e Wolf a 5% para os 68 (bootstrap de 20 mil sorteios que mantém a dependência entre os métodos e no tempo) e tem alfa positivo em 2003–2010, 2011–2018 e 2019–2026. Promissor: passa a 10% de falsas descobertas, sem a correção completa.</p>
+    <div class="pa-stats" data-draw="s4-stats" data-source="search4_state search4_verdict"></div>
+    <div class="pa-table-wrap pa-tall">
+      <table class="pa-table pa-s4" id="tabela-busca4">
+        <thead><tr><th>Método</th><th class="pa-num">Alfa ao ano</th><th class="pa-num">t</th><th class="pa-num">p corrigido</th><th class="pa-num">q</th><th>Cada subperíodo</th><th class="pa-num">Custo dobrado</th><th class="pa-num">p, blocos de 3 · 12</th><th>Resultado</th></tr></thead>
+        <tbody data-draw="s4-table" data-source="search4_verdict"></tbody>
+      </table>
+    </div>
+    <p class="pa-small">Tudo dentro da amostra: os mesmos anos já foram usados nos testes anteriores, e só entram empresas listadas hoje. O teste de verdade é o acompanhamento real, na aba “Hoje”.</p>
+  </details>
+
+  <details class="pa-test-box" id="teste-momento" data-embeddable>
+    <summary>9. O momento de 3 a 12 meses escolhe ações melhores?<span class="pa-small">terços de maior e de menor alta, contra a média das ações, 2011–2026</span></summary>
+    <div class="pa-stats" data-draw="years-stats" data-source="mom_summary"></div>
+    <div class="pa-chart" data-draw="mom-chart" data-source="mom_test"></div>
+    <h3 class="pa-h3">Ano a ano: terço superior contra terço inferior</h3>
+    <div class="pa-chart" data-draw="years-chart" data-source="mom_years"></div>
+    <details class="pa-more">
+      <summary>Leitura do resultado e tabela</summary>
+      <div data-draw="mom-note">—</div>
+      <div class="pa-table-wrap">
+        <table class="pa-table" id="tabela-momento">
+          <thead><tr><th>Regra</th><th class="pa-num">2011–2018: mediana (pior a melhor)</th><th class="pa-num">2019–2026: mediana (pior a melhor)</th><th class="pa-num">Datas com ganho, 2019–2026</th><th class="pa-num">Ações na carteira, 2019–2026</th></tr></thead>
+          <tbody data-draw="mom-table"></tbody>
+        </table>
+      </div>
+    </details>
+  </details>
+
+  <details class="pa-test-box" id="teste-anteriores">
+    <summary>10, 12 e 13. As buscas anteriores<span class="pa-small">o que cada uma achou na Suécia antes do teste 14</span></summary>
+    <ul class="pa-list" data-draw="se-earlier" data-source="mom_test se_search_verdict search2_verdict search3_verdict"></ul>
+    <h3 class="pa-h3">Teste 10: as nove regras, com o caixa a zero</h3>
+    <div class="pa-table-wrap">
+      <table class="pa-table">
+        <thead><tr><th>Regra</th><th class="pa-num">Suécia 2003–2026</th><th class="pa-num">B3 2011–2026</th><th>Resultado</th></tr></thead>
+        <tbody data-draw="se-t10-table" data-source="se_search_verdict"></tbody>
+      </table>
+    </div>
+  </details>
+
+  <details class="pa-test-box" id="teste-busca3" data-embeddable>
+    <summary>13. 23 métodos, confirmados em Noruega + Dinamarca + Finlândia<span class="pa-small">terceiro lote; a confirmação em outros países foi deixada de lado no teste 14</span></summary>
+    <p class="pa-small" data-draw="s3-lede" data-source="search3_verdict search3_state">—</p>
+    <div class="pa-table-wrap pa-tall">
+      <table class="pa-table pa-s3">
+        <thead><tr><th>Método</th><th class="pa-num">Suécia 2003–2026</th><th>Triagem</th><th class="pa-num">Noruega + Dinamarca + Finlândia 2003–2026</th><th>Resultado</th></tr></thead>
+        <tbody data-draw="s3-verdict" data-source="search3_verdict search3 search3_state"></tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+<section class="pa-card" id="grupo-previsao">
+  <h2 class="pa-h2">Prever chances e risco</h2>
+  <details class="pa-test-box" id="teste-metodos" data-embeddable open>
+    <summary>1. O que acrescenta acerto à taxa-base<span class="pa-small">ganho de acerto (Brier) sobre a frequência histórica de cada ativo, previsões mensais de 2016 a 2026</span></summary>
+    <div class="pa-table-wrap" data-draw="skill-table" data-source="validation_overview">—</div>
+  </details>
+  <details class="pa-test-box" id="teste-calibracao" data-embeddable>
+    <summary>2. Quando o método diz X%, acontece X%?<span class="pa-small">pontos sobre a diagonal = chances calibradas</span></summary>
+    <label class="pa-small">Pergunta
+      <select class="dash-select" id="sel-rt" aria-label="Pergunta testada">
+        <option value="up_5_20">Subir 5% em 20 pregões</option><option value="down_5_20">Cair 5% em 20 pregões</option><option value="up_10_60">Subir 10% em 60 pregões</option><option value="down_10_60">Cair 10% em 60 pregões</option>
+      </select>
+    </label>
+    <div class="pa-chart" data-draw="rel-chart" data-source="reliability"></div>
+  </details>
+  <details class="pa-test-box" id="teste-ranking">
+    <summary>3. Dá para escolher as ações que vão subir mais?<span class="pa-small">correlação de ordem entre o retorno previsto e o real</span></summary>
+    <p data-draw="ic-note">—</p>
+  </details>
+</section>
+
+
+<section class="pa-card" id="grupo-risco">
+  <h2 class="pa-h2">Stops</h2>
+  <details class="pa-test-box" id="teste-stop" data-embeddable open>
+    <summary>11. Um stop por volatilidade melhora a carteira de momento?<span class="pa-small">stops de 0,5, 1 e 1,5 desvio na mínima de cada pregão, contra segurar até o fim do prazo, 2011–2026</span></summary>
+    <div class="pa-chart" data-draw="stop-chart" data-source="stop_test"></div>
+    <div class="pa-stats" data-draw="stop-stats" data-source="stop_test stop_pos"></div>
+    <details class="pa-more">
+      <summary>Leitura do resultado e tabela</summary>
+      <div data-draw="stop-note">—</div>
+      <div class="pa-table-wrap">
+        <table class="pa-table" id="tabela-stop">
+          <thead><tr><th>Mercado</th><th>Carteira</th><th class="pa-num">Efeito do stop ao ano (pior a melhor grade)</th><th class="pa-num">Retorno ao ano</th><th class="pa-num">Volatilidade</th><th class="pa-num">Queda máxima</th><th class="pa-num">Pior período</th><th class="pa-num">Posições que saem antes</th></tr></thead>
+          <tbody data-draw="stop-table"></tbody>
+        </table>
+      </div>
+    </details>
+  </details>
 </section>
 </section>
 
@@ -257,29 +343,36 @@ a.pa-chip { text-decoration: none; }
 <section class="pa-card" id="metodo">
   <h2 class="pa-h2">Como os números foram calculados e limitações</h2>
   <ul class="pa-list">
-    <li><b>Ações:</b> 111 empresas grandes e médias listadas hoje em Estocolmo (Yahoo Finance, sufixo .ST), uma classe por empresa; 106 com dados. Preços diários ajustados por proventos e desdobramentos.</li>
-    <li><b>Régua:</b> a carteira com todas as ações elegíveis em pesos iguais. Elegível = 777 pregões de história (cerca de 3 anos), com beta e momento definidos. Carteiras refeitas a cada 20 pregões, com entrada no fechamento seguinte ao sinal; as 20 datas de partida possíveis são rodadas e o número mostrado é a mediana.</li>
-    <li><b>Alfa:</b> alfa de Jensen, o intercepto da regressão do retorno do método acima do caixa contra o da régua acima do caixa, anualizado. Desconta o beta: uma carteira que oscila menos não ganha alfa só por ficar parte do tempo no caixa. Caixa na Suécia: taxa básica do Riksbank.</li>
-    <li><b>Custos:</b> 0,275% por lado (0,55% ida e volta) sobre o giro. Sem imposto (conta ISK paga um imposto anual sobre o saldo, igual para todos os métodos).</li>
-    <li><b>Confirmação:</b> Noruega (Oslo), Dinamarca (Copenhague) e Finlândia (Helsinque), 137 ações com dados, num mercado só. Os preços de cada país são divididos pelo caixa local (juro interbancário de 3 meses da OCDE para Noruega e Dinamarca, depósito do BCE para a Finlândia), como para quem protege a moeda.</li>
-    <li><b>Viés de sobrevivência:</b> todas as listas são de empresas que existem hoje. As que quebraram ou foram compradas no caminho não aparecem, o que infla todos os retornos e favorece métodos que compram quem vinha subindo. A confirmação nos outros países tem o mesmo viés: ela afasta o acaso, não esse viés.</li>
-    <li><b>Dados verificados depois da rodada:</b> a Novo Nordisk tem no Yahoo preços dobrados em feriados dinamarqueses de 2003 a 2010; sem ela, os resultados nórdicos mudam no máximo 0,6 ponto e os aprovados continuam aprovados. Empresas que pagam dividendo em outra moeda (ABB, AstraZeneca, Evolution, Nordea) têm o retorno total subestimado pelo Yahoo.</li>
-    <li><b>Mercados parecidos:</b> as bolsas nórdicas andam junto com a sueca, então a confirmação não é independente. Ela diz que o método funcionou em mercados parecidos que a busca não viu.</li>
-    <li><b>Código:</b> <code>analysis/prob_engine/strategy_search3.py</code>, <code>markets.py</code>, <code>rates.py</code> e <code>dividends.py</code> no repositório; também nas Fontes de cada dado.</li>
+    <li><b>Dados:</b> barras diárias do Yahoo Finance (sufixo .ST) ajustadas por proventos e desdobramentos, desde 2000 nos testes de métodos e desde 2010 nas chances; o OMXS30 (^OMX) como índice. Nos testes de métodos o índice é a média das ações da lista, que começa antes. Empresas que pagam dividendo em outra moeda (ABB, AstraZeneca, Evolution, Nordea) têm o retorno total subestimado pelo Yahoo. Caixa: taxa do Riksbank.</li>
+    <li><b>Carteira do mês:</b> o método aprovado com o maior t no teste 14; sem aprovado, o método que o painel já usava. Pesos iguais, refeita a cada 20 pregões, compra no pregão seguinte ao sinal, 0,55% de custo por ida e volta.</li>
+    <li><b>Acompanhamento real:</b> desde a primeira carteira gravada, cada método aprovado ou promissor forma a sua no mesmo dia; o arquivo só cresce. É a única medida fora da amostra.</li>
+    <li><b>Teste 14:</b> correção de Romano e Wolf: o t de cada método é comparado com o maior t que os 68 métodos atingiriam por acaso, medido por bootstrap estacionário (blocos de 6 períodos em média, 20 mil sorteios). Alfa de Jensen acima do juro do Riksbank.</li>
+    <li><b>Chances de subir e cair:</b> a frequência histórica do próprio ativo, reescalada pela volatilidade prevista hoje. Validação mensal desde 2016, com <span class="pa-v" data-draw="n-forecasts" data-source="validation_summary" data-field="value" data-where="metric=forecasts">—</span> previsões: a volatilidade atual foi o único fator que melhorou o acerto.</li>
+    <li><b>Viés de sobrevivência:</b> todas as listas são de empresas que existem hoje; as que quebraram ou foram compradas no caminho não aparecem. Isso infla todos os retornos e favorece quem vinha subindo.</li>
+    <li><b>Fora da análise:</b> <span data-draw="skipped" data-source="skipped">—</span></li>
+    <li><b>Código:</b> <code>analysis/prob_engine/</code> no repositório; o código que gerou cada arquivo está nas Fontes.</li>
   </ul>
 </section>
-<section class="pa-card" id="proximos">
+
+<section class="pa-card" id="proximos-testes">
   <h2 class="pa-h2">O que testar a seguir</h2>
   <ol class="pa-list">
-    <li><b>Acompanhar os aprovados sem mexer:</b> registrar a carteira de cada método no dia em que é formada e comparar com a régua mês a mês, como teste fora da amostra de verdade.</li>
-    <li><b>Dados sem viés de sobrevivência</b> (Börsdata tem as empresas deslistadas da Suécia): repetir os três aprovados com a lista histórica.</li>
-    <li><b>Imposto e custo reais da conta ISK e da corretora</b> (Avanza), por tamanho de carteira: a rotação gira mais que o beta baixo.</li>
+    <li><b>Acompanhar sem mexer:</b> o registro real já começou; depois de um ano dá para ver se os aprovados se mantêm.</li>
+    <li><b>Dados sem viés de sobrevivência</b> (Börsdata): repetir o teste 14 com as empresas que saíram da bolsa.</li>
+    <li><b>Custos e impostos reais</b> (conta ISK e corretora, como a Avanza), por tamanho de carteira.</li>
+
   </ol>
 </section>
 </section>
 
 </div>
 <script src="pa.js"></script>
+<script src="app.js"></script>
 <script src="tabs.js"></script>
+<script src="detail.js"></script>
+<script src="tests.js"></script>
+<script src="rule.js"></script>
+<script src="decide.js"></script>
 <script src="search3.js"></script>
+<script src="search4.js"></script>
 <script src="se.js"></script>

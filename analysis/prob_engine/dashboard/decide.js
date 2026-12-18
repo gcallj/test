@@ -2,6 +2,7 @@
 // the volatility-sized trade plan and the charts behind them.
 (function () {
   const PA = window.PA;
+  const MK = PA.MK;
   const row0 = (id) => (PA.rows(id) || [])[0];
   const m0 = (id, field, text) => {
     const n = PA.v(text, id, field);
@@ -38,20 +39,6 @@
     return PA.node('span', null, sw, text);
   }));
 
-  // ------------------------------------------------------------ headline sentence
-  dash.draw('page-lede', (el) => {
-    const r = row0('mercado');
-    if (!r || r.n_acoes == null) { el.textContent = '—'; return; }
-    const below = Number(r.ibov_dist_ma200) < 0;
-    el.replaceChildren(
-      'Preços até ', m0('mercado', 'date', PA.date(r.date)), '. Hoje ', m0('mercado', 'n_comprar', PA.int(r.n_comprar)),
-      ' ações estão em COMPRAR e ', m0('mercado', 'n_evitar', PA.int(r.n_evitar)),
-      ' em EVITAR pelo momento de 12 meses, o único sinal de escolha de ações que passou nos testes. O Ibovespa fechou ',
-      below ? 'abaixo' : 'acima', ' da média de 200 pregões (', m0('mercado', 'ibov_dist_ma200', PA.spct(r.ibov_dist_ma200)),
-      '), e ', m0('mercado', 'pct_acima_mm200', PA.pct(r.pct_acima_mm200)), ' das ações fecharam acima da própria média.'
-    );
-  });
-
   // ------------------------------------------------------------ market cards
   dash.draw('mkt-cards', (el) => {
     const r = row0('mercado');
@@ -63,8 +50,9 @@
       return s;
     };
     const total = Number(r.n_comprar) + Number(r.n_neutro) + Number(r.n_evitar);
+    const kinds = [['COMPRAR', 'n_comprar'], ['NEUTRO', 'n_neutro'], ['EVITAR', 'n_evitar']].filter(([k, f]) => k !== 'EVITAR' || Number(r[f]) > 0);
     const bar = PA.node('div', 'pa-stack');
-    [['COMPRAR', r.n_comprar], ['NEUTRO', r.n_neutro], ['EVITAR', r.n_evitar]].forEach(([k, n]) => {
+    kinds.map(([k, f]) => [k, r[f]]).forEach(([k, n]) => {
       const seg = PA.node('span');
       seg.style.flex = String(Number(n) || 0);
       seg.style.background = tone(k);
@@ -72,17 +60,17 @@
     });
     bar.setAttribute('aria-hidden', 'true');
     const counts = PA.node('div', 'pa-reco-counts',
-      ...[['COMPRAR', 'n_comprar'], ['NEUTRO', 'n_neutro'], ['EVITAR', 'n_evitar']].map(([k, f]) =>
+      ...kinds.map(([k, f]) =>
         PA.node('span', null, PA.badge(k), ' ', m0('mercado', f, PA.int(r[f])))));
     const volUp = Number(r.vol_mediana) > Number(r.vol_tipica_mediana);
     el.replaceChildren(
-      kpi('Ibovespa · fechamento', m0('mercado', 'ibov_close', PA.int(r.ibov_close)),
+      kpi(`${MK.idxName} · fechamento`, m0('mercado', 'ibov_close', PA.int(r.ibov_close)),
         PA.node('span', null, delta('ibov_dist_ma200', r.ibov_dist_ma200, ' da média de 200 pregões')),
         PA.node('span', null, delta('ibov_ret20', r.ibov_ret20, ' em 20 pregões'), ' · ', m0('mercado', 'ibov_stage', r.ibov_stage || '—'))),
       kpi('Ações acima da própria média de 200 pregões', m0('mercado', 'pct_acima_mm200', PA.pct(r.pct_acima_mm200)),
         PA.node('span', null, m0('mercado', 'acima_mm200', PA.int(r.acima_mm200)), ' de ', m0('mercado', 'n_acoes', PA.int(r.n_acoes)), ' ações')),
       PA.node('div', 'pa-kpi',
-        PA.node('div', 'pa-kpi-label', 'Recomendações de hoje, em ', PA.int(total), ' ações com 12 meses de preços'),
+        PA.node('div', 'pa-kpi-label', 'Recomendação de hoje, em ', PA.int(total), ' ações'),
         counts, bar),
       kpi('Volatilidade mediana das ações', m0('mercado', 'vol_mediana', PA.pct(r.vol_mediana)),
         PA.node('span', null, 'ao ano · típica: ', m0('mercado', 'vol_tipica_mediana', PA.pct(r.vol_tipica_mediana))),
@@ -91,8 +79,25 @@
   });
 
   // ------------------------------------------------------------ opportunity map
+  // The horizontal axis is the score of the dashboard's method (reco_now):
+  // 12-1 momentum on the B3, the low-risk measure in Sweden.
+  const SCORE = {
+    mom: ['momento de 12 meses (sem o último mês)', 'momento de 12 meses', (v) => (v > 0 ? '+' : '') + v + '%', (v) => PA.spct(v)],
+    lowcorr: ['correlação com o mercado, 1 ano', 'correlação com o mercado', (v) => PA.num(v, 1), (v) => PA.num(v)],
+    lowbeta_fp: ['beta de 3 anos', 'beta de 3 anos', (v) => PA.num(v, 1), (v) => PA.num(v)],
+    lowvol: ['volatilidade de 1 ano', 'volatilidade', (v) => PA.num(v, 3), (v) => PA.num(v, 3)],
+    lowdbeta: ['beta nos dias de queda, 1 ano', 'beta de queda', (v) => PA.num(v, 1), (v) => PA.num(v)],
+  };
+  const scoreOf = (method) => SCORE[method] || ['beta de 1 ano', 'beta', (v) => PA.num(v, 1), (v) => PA.num(v)];
+  const methodOf = () => ((PA.rows('reco_now') || [])[0] || {}).method;
   dash.draw('map-legend', (el) => {
-    el.replaceChildren(...['COMPRAR', 'NEUTRO', 'EVITAR'].map((k) => PA.node('span', null, PA.badge(k))));
+    const kinds = new Set((PA.rows('reco') || []).map((r) => r.reco));
+    el.replaceChildren(...['COMPRAR', 'NEUTRO', 'EVITAR'].filter((k) => k !== 'EVITAR' || kinds.has(k)).map((k) => PA.node('span', null, PA.badge(k))));
+  });
+  dash.draw('map-note', (el) => {
+    const mth = methodOf();
+    if (!mth) { el.textContent = '—'; return; }
+    el.textContent = `Cada ponto é uma ação. Na horizontal, ${scoreOf(mth)[0]}, a nota do método do painel; na vertical, a volatilidade (mais alto: stop mais largo e posição menor). As linhas tracejadas separam os grupos. Clique num ponto para abrir a ação.`;
   });
 
   const SYMBOL = { COMPRAR: d3.symbolTriangle, EVITAR: d3.symbolTriangle, NEUTRO: d3.symbolCircle };
@@ -103,9 +108,10 @@
       const tks = PA.rows('tickers');
       if (!reco || !tks) { PA.empty(el, 'tickers'); return; }
       const byT = new Map(tks.map((t) => [t.ticker, t]));
-      const pts = reco.filter((r) => r.mom_12m != null && r.reco !== 'SEM SINAL').map((r) => {
+      const [axisLong, axisShort, tickFmt, valFmt] = scoreOf(methodOf());
+      const pts = reco.filter((r) => r.score != null && r.reco !== 'SEM SINAL').map((r) => {
         const t = byT.get(r.ticker) || {};
-        return { ...r, vol: Number(t.vol_ann), stage: t.stage };
+        return { ...r, mom_12m: Number(r.score), third: r.group, vol: Number(t.vol_ann), stage: t.stage };
       }).filter((d) => Number.isFinite(d.vol) && Number.isFinite(Number(d.mom_12m)));
       if (!pts.length) { el.replaceChildren(PA.node('p', 'pa-small', '—')); return; }
       el.replaceChildren();
@@ -116,25 +122,24 @@
       const m = { t: 42, r: 22, b: 42, l: 50 };
       const x = d3.scaleLinear().domain(d3.extent(pts, (d) => Number(d.mom_12m))).nice().range([m.l, width - m.r]);
       const y = d3.scaleLinear().domain([0, d3.max(pts, (d) => d.vol)]).nice().range([h - m.b, m.t]);
-      const svg = svgOf(width, h, 'Mapa das ações: momento de 12 meses no eixo horizontal, volatilidade anual no vertical, forma e cor pela recomendação');
+      const svg = svgOf(width, h, `Mapa das ações: ${axisLong} no eixo horizontal, volatilidade anual no vertical, forma e cor pela recomendação`);
       svg.append('g').attr('class', 'pa-grid').attr('transform', `translate(${m.l},0)`)
         .call(d3.axisLeft(y).ticks(5).tickSize(-(width - m.l - m.r)).tickFormat(''))
         .call((g) => g.select('.domain').remove());
       svg.append('g').attr('transform', `translate(0,${h - m.b})`)
-        .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(width / 90))).tickFormat((v) => (v > 0 ? '+' : '') + v + '%'));
+        .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(width / 90))).tickFormat(tickFmt));
       svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat((v) => v + '%'));
-      svg.append('text').attr('class', 'pa-lbl').attr('x', width - m.r).attr('y', h - 6).attr('text-anchor', 'end').text(width < 420 ? 'momento de 12 meses →' : 'momento de 12 meses (sem o último mês) →');
+      svg.append('text').attr('class', 'pa-lbl').attr('x', width - m.r).attr('y', h - 6).attr('text-anchor', 'end').text((width < 420 ? axisShort : axisLong) + ' →');
       svg.append('text').attr('class', 'pa-lbl').attr('x', m.l).attr('y', 12).text('↑ volatilidade ao ano');
-      // the two cuts between thirds
-      const third = (k) => pts.filter((d) => d.third === k).map((d) => Number(d.mom_12m));
-      const cuts = [[d3.max(third('inferior')), d3.min(third('meio'))], [d3.max(third('meio')), d3.min(third('superior'))]]
-        .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b)).map(([a, b]) => (a + b) / 2);
+      // the cuts between the groups, in the order of the score
+      const groups = d3.groups(pts, (d) => d.reco).map(([k, g]) => ({ k, lo: d3.min(g, (d) => d.mom_12m), hi: d3.max(g, (d) => d.mom_12m) }))
+        .sort((a, b) => a.lo - b.lo);
+      const cuts = groups.slice(1).map((g, i) => (groups[i].hi + g.lo) / 2);
       cuts.forEach((c) => svg.append('line').attr('x1', x(c)).attr('x2', x(c)).attr('y1', m.t).attr('y2', h - m.b)
         .style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3'));
-      if (cuts.length === 2) {
-        [['EVITAR', (m.l + x(cuts[0])) / 2], ['NEUTRO', (x(cuts[0]) + x(cuts[1])) / 2], ['COMPRAR', (x(cuts[1]) + width - m.r) / 2]]
-          .forEach(([k, cx]) => svg.append('text').attr('class', 'pa-lbl').attr('x', cx).attr('y', m.t - 8).attr('text-anchor', 'middle').text(k));
-      }
+      const edges = [m.l, ...cuts.map((c) => x(c)), width - m.r];
+      groups.forEach((g, i) => svg.append('text').attr('class', 'pa-lbl').attr('x', (edges[i] + edges[i + 1]) / 2).attr('y', m.t - 8)
+        .attr('text-anchor', 'middle').text(g.k));
       const sym = (d) => d3.symbol().type(SYMBOL[d.reco] || d3.symbolCircle).size(d.ticker === cur ? 150 : 70)();
       const g = svg.append('g');
       g.selectAll('path').data(pts.sort((a, b) => (a.ticker === cur) - (b.ticker === cur))).join('path')
@@ -157,7 +162,7 @@
         .attr('cx', (d) => x(d.mom_12m)).attr('cy', (d) => y(d.vol)).attr('r', 10).style('fill', 'transparent').style('cursor', 'pointer')
         .on('mousemove', (ev, d) => tip.show(ev, [
           `${d.ticker} · ${d.reco}`,
-          `Momento de 12 meses: ${PA.spct(d.mom_12m)} (percentil ${d.pct})`,
+          `${axisShort[0].toUpperCase() + axisShort.slice(1)}: ${valFmt(d.mom_12m)} (percentil ${d.pct})`,
           `Volatilidade: ${PA.pct(d.vol)} ao ano`,
           d.stage || '',
           'Clique para abrir o ativo',
@@ -202,13 +207,26 @@
     const tk = curTk();
     if (!r || !tk) { PA.empty(el, 'tickers'); return; }
     const out = [PA.node('div', 'pa-kpi-label', 'Recomendação de hoje'), PA.badge(r.reco, true)];
-    const nRanked = (PA.rows('mom_now') || []).length;
+    const nRanked = (PA.rows('reco_now') || []).length;
+    const w = { ticker: r.ticker };
+    if (r.reco !== 'SEM SINAL' && r.method && r.method !== 'mom') {
+      const info = PA.find(PA.rows('carteira_info'), { rule: r.method });
+      const [, short, , fmt] = scoreOf(r.method);
+      out.push(PA.node('p', 'pa-reco-why', r.reco === 'COMPRAR' ? 'Está' : 'Não está', ' na carteira do mês de ', PA.node('b', null, info ? info.label.toLowerCase() : r.method),
+        info && info.status === 'aprovado' ? ', aprovado no teste 14' : '', '.'));
+      out.push(PA.node('p', 'pa-reco-why', short[0].toUpperCase() + short.slice(1), ': ', PA.v(fmt(r.score), 'reco_now', 'score', w),
+        ' · ', PA.v(PA.int(r.rank), 'reco_now', 'rank', w), 'ª menor entre ', PA.int(nRanked), ' ações'));
+      if (info) out.push(PA.node('div', 'pa-small', 'O método rendeu ', PA.v(PA.spct(info.alpha), 'carteira_info', 'alpha', { rule: info.rule }),
+        ` ao ano acima do ${MK.cash} e de todas as ações, ${MK.period} (t `, PA.v(PA.num(info.t), 'carteira_info', 't', { rule: info.rule }), '). Ver a aba “Hoje”.'));
+      el.setAttribute('data-tone', (PA.RECO[r.reco] || PA.RECO['SEM SINAL']).tone);
+      el.replaceChildren(...out);
+      return;
+    }
     if (r.reco !== 'SEM SINAL') {
-      const w = { ticker: r.ticker };
-      out.push(PA.node('p', 'pa-reco-why', 'Momento de 12 meses (sem o último mês): ', PA.v(PA.spct(r.mom_12m), 'mom_now', 'mom_12m', w),
-        ' · percentil ', PA.v(PA.int(r.pct), 'mom_now', 'pct', w), ' entre ', PA.int(nRanked), ' ações'));
+      out.push(PA.node('p', 'pa-reco-why', 'Momento de 12 meses (sem o último mês): ', PA.v(PA.spct(r.score), 'reco_now', 'score', w),
+        ' · percentil ', PA.v(PA.int(r.pct), 'reco_now', 'pct', w), ' entre ', PA.int(nRanked), ' ações'));
       out.push(PA.node('div', 'pa-small', 'Quanto cada terço rendeu por ano acima da média das ações, 2011–2026:'));
-      const bars = thirdsBars(r.third);
+      const bars = thirdsBars(r.group);
       if (bars) out.push(bars);
       const top = ms('top_12m_full'); const bot = ms('bot_12m_full'); const mid = ms('mid_12m_full');
       const yp = ms('years_positive'); const yt = ms('years_total'); const yb = ms('years_bottom_negative');
@@ -231,7 +249,8 @@
       } else if (tk.cls === 'Cripto') {
         out.push(PA.node('p', 'pa-reco-why', 'Cripto não teve teste de escolha: são só 6 ativos, poucos para separar em terços.'));
       } else {
-        out.push(PA.node('p', 'pa-reco-why', tk.ticker === '^BVSP' ? 'O índice não entra no ranking.' : 'Sem 12 meses de preços ou fora do cadastro de ações do GA: não entra no ranking de momento.'));
+        out.push(PA.node('p', 'pa-reco-why', tk.ticker === MK.idx ? 'O índice não entra no ranking.'
+          : MK.code === 'B3' ? 'Sem 12 meses de preços ou fora do cadastro de ações do GA: não entra no ranking de momento.' : 'Sem 3 anos de pregão: fora do método.'));
       }
       out.push(PA.node('div', 'pa-small', 'Use o plano abaixo só para dimensionar o risco.'));
     }
@@ -273,7 +292,7 @@
     const exit = addSessions(parseDay(tk.date), p.z, tk.cls === 'Cripto');
     const card = (cls, ...kids) => { const k = kpi(...kids); if (cls) k.classList.add(cls); return k; };
     const key = STOP_KEY[prot.mult];
-    const b3 = stopRow('B3', key);
+    const b3 = stopRow(MK.name, key);
     el.replaceChildren(
       card(null, 'Entrada (fechamento de ' + PA.date(tk.date) + ')', PA.v(PA.price(tk.close, tk), 'tickers', 'close', { ticker: tk.ticker })),
       card(null, 'Saída: no fim do prazo', '~' + fmtDay(exit),
@@ -302,7 +321,7 @@
       const tip = PA.tip(el);
       const width = Math.max(el.clientWidth, 260);
       const effect = (r) => {
-        const b3 = stopRow('B3', STOP_KEY[r.mult]);
+        const b3 = stopRow(MK.name, STOP_KEY[r.mult]);
         return b3 ? `${PA.spct(b3.vs_top_med)} ao ano` : '';
       };
       const labs = rows.map((r) => [`Stop de ${multTxt(r.mult)} desvio`, `−${PA.pct(r.stop)} · ${PA.price(r.stop_price, tk)}`]);
@@ -336,7 +355,7 @@
         const inside = x(v) - x(0) > 44;
         g.append('text').attr('class', 'pa-lbl ' + (inside ? 'pa-lbl-on' : 'pa-lbl-strong')).attr('x', inside ? x(v) - 6 : x(v) + 6).attr('y', cy + 4)
           .attr('text-anchor', inside ? 'end' : 'start').text(PA.pct(v));
-        const b3 = stopRow('B3', STOP_KEY[r.mult]);
+        const b3 = stopRow(MK.name, STOP_KEY[r.mult]);
         if (b3) {
           g.append('text').attr('class', 'pa-lbl pa-lbl-strong').attr('x', width).attr('y', cy + 4).attr('text-anchor', 'end').text(effect(r));
         }
@@ -344,7 +363,7 @@
           .on('mousemove', (ev) => tip.show(ev, [
             `Stop de ${multTxt(r.mult)} desvio: −${PA.pct(r.stop)} (${PA.price(r.stop_price, tk)})`,
             `${tk.ticker} toca esse nível em algum momento de ${PA.zLabel(p.z, tk.cls)} em ${PA.pct(r.p_stop_any)} dos casos`,
-            b3 ? `Carteira de momento, B3: ${PA.spct(b3.vs_top_med)} ao ano (de ${PA.spct(b3.vs_top_min)} a ${PA.spct(b3.vs_top_max)} nas 20 grades); queda máxima ${PA.pct(b3.max_dd)}` : '',
+            b3 ? `Carteira de momento, ${MK.name}: ${PA.spct(b3.vs_top_med)} ao ano (de ${PA.spct(b3.vs_top_min)} a ${PA.spct(b3.vs_top_max)} nas 20 grades); queda máxima ${PA.pct(b3.max_dd)}` : '',
             `Posição para uma perda de 1% do capital no stop: ${PA.num(r.pos_1pct, 1)}%`,
           ].filter(Boolean)))
           .on('mouseleave', () => tip.hide());
@@ -549,7 +568,7 @@
       el.append(svg.node());
     },
   });
-  dash.draw('years-chart', yearsChart('mom_years', 'na B3'));
+  dash.draw('years-chart', yearsChart('mom_years', MK.na));
 
   dash.draw('years-stats', (el) => {
     const top = ms('top_12m_full'); const bot = ms('bot_12m_full'); const sp = ms('spread_12m_full');
@@ -602,37 +621,38 @@
       'em relação à média das ações em 2019–2026, abaixo dela em todas as 20 datas de troca.', '#teste-invertida'));
     if (sp) out.push(card('ev-mom', 'Momento de 12 meses em ações', tByT(sp.t),
       msv('spread_12m_full', 'value', yr(sp.value)),
-      PA.node('span', null, 'de diferença entre o terço superior e o inferior, 2011–2026 (t = ', msv('spread_12m_full', 't', PA.num(sp.t)), '). Base das recomendações.'), '#teste-momento'));
+      PA.node('span', null, 'de diferença entre o terço superior e o inferior, 2011–2026 (t = ', msv('spread_12m_full', 't', PA.num(sp.t)), ')',
+        MK.code === 'B3' ? '. Base das recomendações.' : '. Na Suécia não é a base das recomendações.'), '#teste-momento'));
     if (fs) out.push(card('ev-fii', 'Momento de 12 meses em FIIs', tByT(fs.t),
       msv('fii_spread_12m_full', 'value', yr(fs.value)),
       PA.node('span', null, 'de diferença entre os terços (t = ', msv('fii_spread_12m_full', 't', PA.num(fs.t)), '). Por isso FIIs ficam sem recomendação.'), null));
     if (gf) out.push(card('ev-gaf', 'Filtro de momento nas compras do GA', tByT(gf.t_med),
       PA.v(yr(gf.diff_med), 'ga_filter_pair', 'diff_med', { period: gf.period }),
       PA.node('span', null, 'sobre a regra original (t = ', PA.v(PA.num(gf.t_med), 'ga_filter_pair', 't_med', { period: gf.period }), '). Já ligado no ga_run.py.'), '#teste-filtro-ga'));
-    const st = stopRow('B3', 'stop10');
+    const st = stopRow(MK.name, 'stop10');
     if (st) out.push(card('ev-stop', 'Stop por volatilidade na carteira de momento', Number(st.vs_top_med) < 0 ? 'bad' : 'warn',
       sv(st, 'vs_top_med', yr(st.vs_top_med)),
       'com stop de 1 desvio, contra segurar até o fim do prazo. O plano não usa stop fixo.', '#teste-stop'));
-    // test 13: 23 rules screened on the B3 and confirmed in Mexico + Chile
-    const v3 = PA.rows('search3_verdict');
-    if (v3 && v3.length) {
-      const ok = v3.filter((r) => yes(r.passed));
-      const w = (r, f, t) => PA.v(t, 'search3_verdict', f, { candidate: r.candidate });
-      const best = ok.slice().sort((x, y) => Number(y.alpha) - Number(x.alpha))[0];
-      out.push(card('ev-s3', '23 métodos testados na B3 (teste 13)', ok.length ? 'ok' : 'bad',
-        PA.node('span', null, PA.int(ok.length), ' de ', PA.int(v3.length)),
+    // test 14: 68 methods, this market only
+    const v4 = PA.rows('search4_verdict');
+    if (v4 && v4.length) {
+      const ok = v4.filter((r) => r.status === 'aprovado').sort((x, y) => y.t - x.t);
+      const best = [...v4].sort((x, y) => y.t - x.t)[0];
+      const w = (r, f, t) => PA.v(t, 'search4_verdict', f, { candidate: r.candidate });
+      out.unshift(card('ev-s4', `68 métodos testados ${MK.na} (teste 14)`, ok.length ? 'ok' : 'bad',
+        PA.node('span', null, PA.int(ok.length), ' de ', PA.int(v4.length)),
         ok.length
-          ? PA.node('span', null, 'passaram e se confirmaram em México e Chile: ', ok.map((r) => r.label.toLowerCase()).join(' e '), '. O melhor, ',
-            best.label.toLowerCase(), ', deu ', w(best, 'alpha', PA.spct(best.alpha)), ' ao ano acima do CDI (t ', w(best, 't', PA.num(best.t)),
-            '). Beta baixo, dividendos e as regras de entrar e sair não passaram na B3.')
-          : 'métodos passaram; nenhum se confirmou em México e Chile.',
-        '#teste-busca3', ok.length ? 'Momento passou' : null));
+          ? PA.node('span', null, 'aprovados, todos de baixo risco' + (ok.every((r) => r.family === 'Baixo risco') ? '' : ' e outros') + '. O mais forte, ', best.label.toLowerCase(), ', deu ',
+            w(best, 'alpha', PA.spct(best.alpha)), ` ao ano acima do ${MK.cash} e de todas as ações (t `, w(best, 't', PA.num(best.t)), ').')
+          : PA.node('span', null, 'aprovados. O mais forte, ', best.label.toLowerCase(), ', ficou em t ', w(best, 't', PA.num(best.t)),
+            ' para um corte de ', w(best, 't_needed', PA.num(best.t_needed)), ': com 68 tentativas, pode ser sorte.'),
+        '#placar', ok.length ? 'Baixo risco passou' : 'Nenhum passou'));
     }
     if (!out.length) { PA.empty(el, 'mom_summary'); return; }
     el.replaceChildren(...out);
   });
 
-  // ------------------------------------------------------------ scoreboard: every idea tested on the B3
+  // ------------------------------------------------------------ scoreboard of the ideas outside test 14
   // One drawing for every cell of #tabela-placar: data-k names the idea, data-m the
   // column (b3, or v for the verdict). Each spec says where the numbers live.
   const P = (id, where, vf, tf, opt = {}) => ({ id, where, vf, tf, ...opt });
@@ -641,16 +661,10 @@
     fii: { b3: P('mom_summary', { metric: 'fii_spread_12m_full' }, 'value', 't') },
     ga: { b3: P('rule_test', { period: '2019–2026', strategy: 'ga_comprar' }, 'vs_med', 't_med') },
     gaf: { b3: P('ga_filter_pair', { period: '2011–2026' }, 'diff_med', 't_med') },
-    stop: { b3: P('stop_test', { market: 'B3', period: '2011–2026', strategy: 'stop10' }, 'vs_top_med', 't_top_med') },
+    stop: { b3: P('stop_test', { market: MK.name, period: '2011–2026', strategy: 'stop10' }, 'vs_top_med', 't_top_med') },
     vol: { b3: P('validation_overview', { cls: 'Ação', dir: 'up', estimator: 'base_vol' }, 'bss', null, { fmt: (v) => PA.spct(v, 2) }) },
     dir: { b3: P('validation_summary', { metric: 'ic_ticker_mean' }, 'value', 'value', { fmt: (v) => PA.num(v, 3), tWhere: { metric: 'ic_ticker_t' } }) },
   };
-  // Rules of test 13 (placar key -> rule): alpha above the CDI and the whole market, 2011–2026.
-  const S3 = { lowbeta: 'lowbeta', lowbeta_mom: 'lowbeta_mom', mom_vol: 'mom_vol', divyield: 'divyield', rot_mom_ma200: 'rot_mom_ma200',
-    lowvol: 'lowvol', high52: 'high52', resmom: 'resid_mom', trend: 'above200', lowmax: 'lowmax', rev1m: 'strev', ma200: 'ma200', halloween: 'halloween' };
-  Object.entries(S3).forEach(([k, rule]) => {
-    PLACAR[k] = { s3: rule, b3: P('search3', { market: 'B3', period: '2011–2026', strategy: rule }, 'alpha_med', 'alpha_t') };
-  });
   const has = (x) => x !== null && x !== undefined && x !== '';
   const readP = (s) => {
     if (!s) return null;
@@ -676,43 +690,6 @@
     if (x.t !== null && x.t >= 1) return ['warn', 'Ajuda pouco'];
     return ['bad', 'Não funciona'];
   };
-  // Test 13 on the B3: screened at home, then confirmed (or not) in Mexico + Chile.
-  const search3Verdict = (rule) => {
-    const r = PA.find(PA.rows('search3_verdict'), { rule, market: 'B3' });
-    if (!r) return null;
-    const w = (f, t) => PA.v(t, 'search3_verdict', f, { candidate: r.candidate });
-    if (yes(r.passed)) return ['ok', 'Passou', 'confirmado em México e Chile (', w('alpha_pool', PA.spct(r.alpha_pool)), ', t ', w('t_pool', PA.num(r.t_pool)), ')'];
-    if (yes(r.pass_screen)) return ['warn', 'Só na B3', 'não se confirmou em México e Chile'];
-    if (!(Number(r.alpha) > 0)) return ['bad', 'Perdeu', 'abaixo do CDI e da régua na B3'];
-    if (Number(r.t) < 1.65) return [Number(r.t) >= 1 ? 'warn' : 'bad', 'Fraco', 't abaixo de 1,65 na B3'];
-    return ['bad', 'Não passou', 'perdeu num dos períodos'];
-  };
-  const NOTES = {
-    mom: () => {
-      const us = PA.find(PA.rows('search2_verdict'), { candidate: 'mom_us' });
-      const eu = PA.find(PA.rows('search2_verdict'), { candidate: 'mom_eu' });
-      const m3 = PA.find(PA.rows('search3_verdict'), { rule: 'mom', market: 'B3' });
-      if (!us || !eu || !m3) return null;
-      const w = (r, f, t) => PA.v(t, 'search2_verdict', f, { candidate: r.candidate });
-      const w3 = (f, t) => PA.v(t, 'search3_verdict', f, { candidate: m3.candidate });
-      return ['No teste 13, ', w3('alpha', PA.spct(m3.alpha)), ' ao ano acima do CDI na B3 e ', w3('alpha_pool', PA.spct(m3.alpha_pool)),
-        ' em México e Chile (t ', w3('t_pool', PA.num(m3.t_pool)), '): ', yes(m3.passed) ? 'confirmado' : 'não confirmado', '. Nos EUA (', w(us, 'alpha', PA.spct(us.alpha)),
-        ') e na Europa (', w(eu, 'alpha', PA.spct(eu.alpha)), ') não passou no teste 12.'];
-    },
-    lowbeta: () => {
-      const r = PA.find(PA.rows('se_search_verdict'), { strategy: 'lowbeta' });
-      if (!r) return null;
-      const w = (f, t) => PA.v(t, 'se_search_verdict', f, { strategy: 'lowbeta' });
-      return ['Com o caixa a zero (teste 10) dava ', w('alpha_b3', PA.spct(r.alpha_b3)), ' na B3 (t ', w('t_b3', PA.num(r.t_b3)),
-        '); descontado o CDI, o ganho quase some.'];
-    },
-  };
-  dash.draw('placar-note', (el) => {
-    const f = NOTES[el.getAttribute('data-k')];
-    const parts = f ? f() : null;
-    if (!parts) { el.textContent = '—'; return; }
-    el.replaceChildren(...parts);
-  });
   dash.draw('placar', (el) => {
     const k = el.getAttribute('data-k');
     const m = el.getAttribute('data-m');
@@ -726,8 +703,7 @@
       return;
     }
     let v = null;
-    if (spec.s3) v = search3Verdict(spec.s3);
-    else if (k === 'vol') v = b ? (b.v > 1 ? ['ok', 'Funciona', 'move as chances e o tamanho da posição'] : ['bad', 'Não ajudou']) : null;
+    if (k === 'vol') v = b ? (b.v > 1 ? ['ok', 'Funciona', 'move as chances e o tamanho da posição'] : ['bad', 'Não ajudou']) : null;
     else if (k === 'dir') v = b && b.t !== null ? (Math.abs(b.t) >= 2 ? ['ok', 'Funciona'] : ['bad', 'Não funciona', 'nenhum método acertou a direção']) : null;
     else v = byT(b);
     if (!v) { blank(); return; }
@@ -735,7 +711,7 @@
   });
 
   // ------------------------------------------------------------ test 11: stops on the momentum portfolio
-  const MKT = [['B3', 0]];
+  const MKT = [[MK.name, 0]];
   const STOP_ROWS = [
     ['stop05', 'Momento com stop', 'vs_top', 'de 0,5 desvio'],
     ['stop10', 'Momento com stop', 'vs_top', 'de 1 desvio'],
@@ -766,7 +742,7 @@
         return r ? [Number(r[f + '_min'] ?? r[f + '_med']), Number(r[f + '_max'] ?? r[f + '_med'])] : [];
       })).concat([0]).filter(Number.isFinite);
       const x = d3.scaleLinear().domain(d3.extent(vals)).nice().range([m.l, width - m.r]);
-      const svg = svgOf(width, h, 'Efeito anual de cada stop na carteira de momento na B3, 2011–2026: mediana e faixa das 20 grades de datas');
+      const svg = svgOf(width, h, `Efeito anual de cada stop na carteira de momento ${MK.na}, 2011–2026: mediana e faixa das 20 grades de datas`);
       svg.append('g').attr('transform', `translate(0,${h - m.b})`)
         .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor((width - labelW) / 80))).tickFormat((v) => (v > 0 ? '+' : '') + v + '%'));
       svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.t).attr('y2', h - m.b).style('stroke', 'var(--cds-chart-reference)');
@@ -809,12 +785,12 @@
   const stat = (big, ...label) => PA.node('div', 'pa-stat', PA.node('div', 'pa-stat-num', big), PA.node('div', 'pa-small', ...label));
 
   dash.draw('stop-stats', (el) => {
-    const b = stopRow('B3', 'stop10'); const b0 = stopRow('B3', 'top_12m'); const pb = posRow('B3', 'stop10');
+    const b = stopRow(MK.name, 'stop10'); const b0 = stopRow(MK.name, 'top_12m'); const pb = posRow(MK.name, 'stop10');
     if (!b || !b0 || !pb) { PA.empty(el, 'stop_test'); return; }
     el.replaceChildren(
       stat(sv(b, 'vs_top_med', yr(b.vs_top_med)), 'com stop de 1 desvio, contra segurar até o fim do prazo. Pior em todas as 20 grades de datas.'),
       stat(PA.node('span', null, sv(b0, 'max_dd', PA.pct(b0.max_dd)), ' → ', sv(b, 'max_dd', PA.pct(b.max_dd))),
-        'queda máxima da carteira, sem → com stop; quase toda pelo crash de out/2026.'),
+        MK.code === 'B3' ? 'queda máxima da carteira, sem → com stop; quase toda pelo crash de out/2026.' : 'queda máxima da carteira, sem → com stop.'),
       stat(pv(pb, 'recovered', PA.pct(pb.recovered)), 'das ações stopadas terminariam o prazo acima do preço de saída.'),
       stat(PA.node('span', null, pv(pb, 'worst_pos_plain', PA.pct(pb.worst_pos_plain)), ' → ', pv(pb, 'worst_pos', PA.pct(pb.worst_pos))),
         'pior posição em 20 pregões, sem → com stop: o stop corta a cauda, mas o custo nas demais é maior.')
@@ -822,17 +798,17 @@
   });
 
   dash.draw('stop-note', (el) => {
-    const pb = posRow('B3', 'stop10'); const b15 = stopRow('B3', 'stop15');
-    const b1826 = stopRow('B3', 'stop10', '2011–2018');
-    const b0_1826 = stopRow('B3', 'top_12m', '2011–2018');
+    const pb = posRow(MK.name, 'stop10'); const b15 = stopRow(MK.name, 'stop15');
+    const b1826 = stopRow(MK.name, 'stop10', '2011–2018');
+    const b0_1826 = stopRow(MK.name, 'top_12m', '2011–2018');
     if (!pb || !b15 || !b1826 || !b0_1826) { el.textContent = '—'; return; }
     el.replaceChildren(
       PA.p('Por que o stop custa: com stop de 1 desvio, ', pv(pb, 'stopped', PA.pct(pb.stopped)), ' das posições saem antes do fim do prazo. A saída média dessas foi ',
         pv(pb, 'stopped_ret', PA.spct(pb.stopped_ret)), ', contra ', pv(pb, 'stopped_would_be', PA.spct(pb.stopped_would_be)),
         ' se tivessem ficado até o fim: o stop não poupou perda nelas. E o dinheiro fica parado até a próxima troca, que muitas vezes recompra a mesma ação, pagando custo de novo.'),
       PA.p('Quanto mais largo, menos custou: 1,5 desvio mudou o retorno em ', sv(b15, 'vs_top_med', yr(b15.vs_top_med)),
-        '. A queda máxima menor com stop vem do circuit breaker de 26/10/2026; em 2011–2018 a carteira com stop de 1 desvio caiu mais (',
-        sv(b1826, 'max_dd', PA.pct(b1826.max_dd)), ' contra ', sv(b0_1826, 'max_dd', PA.pct(b0_1826.max_dd)), ' sem stop).'),
+        MK.code === 'B3' ? '. A queda máxima menor com stop vem do circuit breaker de 26/10/2026; em 2011–2018 a carteira com stop de 1 desvio caiu ' : '. Em 2011–2018 a carteira com stop de 1 desvio caiu ',
+        sv(b1826, 'max_dd', PA.pct(b1826.max_dd)), ' no pior momento, contra ', sv(b0_1826, 'max_dd', PA.pct(b0_1826.max_dd)), ' sem stop.'),
       PA.p('Por isso o plano deste painel sai no fim do prazo e controla o risco pelo tamanho da posição. O stop de 1,5 desvio aparece só como proteção opcional contra um evento extremo, com o custo medido aqui.')
     );
   });

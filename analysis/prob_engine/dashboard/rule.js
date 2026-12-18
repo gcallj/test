@@ -187,7 +187,7 @@
         v('top_12m_full', 'value', yr(top.value)), ' acima da carteira com todas as ações (t = ', v('top_12m_full', 't', PA.num(top.t)),
         '), e o terço com menor momento, ', v('bot_12m_full', 'value', yr(bot.value)), ' (t = ', v('bot_12m_full', 't', PA.num(bot.t)),
         '). A diferença entre os dois foi de ', v('spread_12m_full', 'value', yr(sp.value)), ' (t = ', v('spread_12m_full', 't', PA.num(sp.t)),
-        '). O momento de 3 meses não funcionou: ', v('top_3m_full', 'value', yr(m3.value)), '.'),
+        Number(m3.value) > 0 ? '). O terço de maior momento de 3 meses rendeu ' : '). O momento de 3 meses não funcionou: ', v('top_3m_full', 'value', yr(m3.value)), '.'),
       PA.p('O terço de maior momento ganhou da carteira com todas as ações em ', v('years_positive', 'value', PA.int(g('years_positive').value)),
         ' de ', v('years_total', 'value', PA.int(g('years_total').value)), ' anos. No pior, ', v('worst_year', 'value', String(g('worst_year').value)),
         ', rendeu ', v('worst_year_excess', 'value', PA.spct(g('worst_year_excess').value)), ' em relação a ela. ', stronger)

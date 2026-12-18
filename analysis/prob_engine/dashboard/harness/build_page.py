@@ -33,6 +33,8 @@ def main():
     body = (DASH / args.page).read_text(encoding="utf-8")
     body = re.sub(r'<script src="([a-z0-9_-]+\.js)"></script>',
                   lambda m: "<script>" + (DASH / m.group(1)).read_text(encoding="utf-8") + "</script>", body)
+    body = re.sub(r'<link rel="stylesheet" href="([a-z0-9_-]+\.css)">',
+                  lambda m: "<style>" + (DASH / m.group(1)).read_text(encoding="utf-8") + "</style>", body)
     page = ('<!doctype html><html><head><meta charset="utf-8">'
             f"<script>{d3}</script>"
             f"<script>window.__DATA={json.dumps(data, ensure_ascii=False)};</script>"

@@ -677,3 +677,58 @@ class StrategySearch4Test(unittest.TestCase):
         y = 0.8 * x + rng.normal(0, 0.03, (20, 320))
         y[0] += 0.02  # one rule beats the others in every block
         self.assertLess(pbo([{"x": x, "y": y}])["pbo"], 0.05)
+
+
+class TrackTest(unittest.TestCase):
+    def _market(self):
+        from types import SimpleNamespace
+        cal = pd.bdate_range("2026-01-01", periods=60)
+        a = pd.Series(np.linspace(100, 159, 60), index=cal)  # +1 a day
+        b = pd.Series(100.0, index=cal)
+        assets = {t: SimpleNamespace(px=pd.DataFrame({"Close": s})) for t, s in (("A.ST", a), ("B.ST", b))}
+        return SimpleNamespace(name="Suécia", calendar=cal, assets=assets, cash=pd.Series(1.0, index=cal))
+
+    def test_formations_every_20_sessions_and_never_rewritten(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from analysis.prob_engine import track
+        m = self._market()
+        full = m.calendar
+        picks = {"universo": {"A.ST": 0.5, "B.ST": 0.5}, "r1": {"A.ST": 0.5}}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(track.S4, "picks_at", return_value=(None, picks, {})):
+            m.calendar = full[:15]
+            log = track.update(m, ["r1"], Path(d))
+            self.assertEqual(sorted(log.k.unique()), [0])
+            self.assertEqual(pd.Timestamp(log.date.iloc[0]), full[14])
+            m.calendar = full
+            log = track.update(m, ["r1"], Path(d))
+            self.assertEqual(sorted(log.k.unique()), [0, 1, 2])  # sessions 14, 34 and 54
+            self.assertEqual(pd.Timestamp(log[log.k == 2].date.iloc[0]), full[54])
+            again = track.update(m, ["r1"], Path(d))
+            self.assertEqual(len(again), len(log))  # nothing new came due
+            cash_rows = log[(log.rule == "r1") & (log.ticker == track.CASH)]
+            self.assertTrue(np.allclose(cash_rows.weight, 0.5))
+
+    def test_record_buys_at_the_next_close_and_pays_costs(self):
+        from analysis.prob_engine import track
+        m = self._market()
+        cal = m.calendar
+        log = pd.DataFrame([{"k": 0, "date": cal[10], "rule": "r1", "ticker": "A.ST", "weight": 1.0},
+                            {"k": 1, "date": cal[30], "rule": "r1", "ticker": "B.ST", "weight": 1.0},
+                            {"k": 0, "date": cal[10], "rule": "universo", "ticker": "B.ST", "weight": 1.0},
+                            {"k": 1, "date": cal[30], "rule": "universo", "ticker": "B.ST", "weight": 1.0}])
+        perf = track.performance(m, log).set_index(["rule", "k"])
+        a = m.assets["A.ST"].px.Close
+        first = perf.loc[("r1", 0)]
+        self.assertEqual(first.status, "fechada")
+        self.assertEqual(first.entry, cal[11])
+        self.assertEqual(first.exit, cal[31])
+        self.assertAlmostEqual(first.ret, a.iloc[31] / a.iloc[11] - 1 - 0.00275)
+        second = perf.loc[("r1", 1)]
+        self.assertEqual(second.status, "em curso")
+        self.assertAlmostEqual(second.cost, 2 * 0.00275)  # sold A, bought B
+        self.assertAlmostEqual(second.excess, second.ret - perf.loc[("universo", 1)].ret)
+        pf, k = track.portfolio_of(log, "r1")
+        self.assertEqual(k, 1)
+        self.assertEqual(dict(zip(pf.ticker, pf.action)), {"B.ST": "comprar", "A.ST": "vender"})

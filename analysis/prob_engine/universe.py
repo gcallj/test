@@ -50,3 +50,31 @@ def load_universe(tickers: list[str] | None = None, include_index: bool = True):
         members = [a for a in assets.values() if a.cls == cls]
         pools[cls] = build_pool(cls, members, scale)
     return assets, pools, scale, skipped, market
+
+
+def load_universe_se(include_index: bool = True):
+    """The same for Nasdaq Stockholm: the Swedish list of sweden.py, every
+    stock as class "equity", the OMXS30 as market series (and as an asset)."""
+    from analysis.prob_engine.sweden import SE_CACHE, SE_INDEX, SE_TICKERS
+
+    raw = load_prices(list(SE_TICKERS) + [SE_INDEX], SE_CACHE)
+    if SE_INDEX not in raw:
+        raise RuntimeError("sem dados do índice OMXS30 (^OMX)")
+    market = {"b3": clean_ohlcv(raw[SE_INDEX], SE_INDEX)[0]["Close"]}  # the engine's market slot
+    names = list(SE_TICKERS) + ([SE_INDEX] if include_index else [])
+    assets: dict[str, Asset] = {}
+    skipped: dict[str, str] = {}
+    for t in names:
+        if t not in raw:
+            skipped[t] = "sem dados no Yahoo Finance (provavelmente deslistado/renomeado)"
+            continue
+        a = prepare_asset(t, raw[t], market)
+        if a is None or len(usable_rows(a)) < MIN_HISTORY:
+            n = 0 if a is None else len(usable_rows(a))
+            skipped[t] = f"histórico insuficiente ({n} pregões úteis; mínimo {MIN_HISTORY})"
+            continue
+        a.cls = "equity"
+        assets[t] = a
+    scale = feature_scale(list(assets.values()))
+    pools = {"equity": build_pool("equity", list(assets.values()), scale)}
+    return assets, pools, scale, skipped, market

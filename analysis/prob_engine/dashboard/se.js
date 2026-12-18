@@ -8,8 +8,8 @@
     c.setAttribute('data-tone', ok ? 'ok' : 'bad');
     return c;
   };
-  const t9 = (period, strategy) => PA.find(PA.rows('se_test'), { period, strategy });
-  const t9v = (r, field, text) => PA.v(text, 'se_test', field, { period: r.period, strategy: r.strategy });
+  const t9 = (period, strategy) => PA.find(PA.rows('mom_test'), { period, strategy });
+  const t9v = (r, field, text) => PA.v(text, 'mom_test', field, { period: r.period, strategy: r.strategy });
   const t10v = (r, field, text) => PA.v(text, 'se_search_verdict', field, { strategy: r.strategy });
   const t12v = (r, field, text) => PA.v(text, 'search2_verdict', field, { candidate: r.candidate });
 
@@ -20,7 +20,7 @@
     const v10 = PA.rows('se_search_verdict') || [];
     const s12 = PA.find(PA.rows('search2_verdict'), { candidate: 'lowbeta_mom_se' });
     const s3 = (PA.rows('search3_verdict') || []).filter((r) => yes(r.passed));
-    if (!a || !b || !lb || !s12) { PA.empty(el, 'se_test'); return; }
+    if (!a || !b || !lb || !s12) { PA.empty(el, 'mom_test'); return; }
     el.replaceChildren(
       PA.node('li', null, PA.node('b', null, 'Teste 9, momento de 12 meses:'), ' o terço de maior alta ficou ', t9v(a, 'vs_med', PA.spct(a.vs_med)),
         ' ao ano acima da carteira com todas as ações em 2011–2018 (t ', t9v(a, 't_med', PA.num(a.t_med)), ') e ', t9v(b, 'vs_med', PA.spct(b.vs_med)),

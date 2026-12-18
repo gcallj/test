@@ -11,7 +11,7 @@
 
   dash.draw('tk-name', (el) => {
     const { p, tk } = cur();
-    el.textContent = tk ? (tk.ticker === '^BVSP' ? 'Ibovespa (^BVSP)' : `${tk.ticker} · ${tk.cls}`) : p.ticker;
+    el.textContent = tk ? (tk.ticker === PA.MK.idx ? `${PA.MK.idxName} (${PA.MK.idx})` : `${tk.ticker} · ${tk.cls}`) : p.ticker;
   });
 
   // Today's state as small chips: price, trend stage, volatility, RSI, drawdown, momentum.
@@ -20,7 +20,7 @@
     if (!tk) { el.textContent = '—'; return; }
     const w = { ticker: tk.ticker };
     const chip = (...parts) => PA.node('span', 'pa-tag', ...parts);
-    const m = PA.find(PA.rows('mom_now'), w);
+    const m = PA.find(PA.rows('reco_now'), w);
     const volHi = Number(tk.vol_ann) > Number(tk.vol_hist);
     el.replaceChildren(
       chip('Fechamento ', PA.v(PA.price(tk.close, tk), 'tickers', 'close', w), ' em ', PA.v(PA.date(tk.date), 'tickers', 'date', w)),
@@ -29,7 +29,7 @@
       chip('RSI ', PA.v(PA.num(tk.rsi, 1), 'tickers', 'rsi', w)),
       chip(PA.v(PA.spct(tk.dd52), 'tickers', 'dd52', w), ' da máxima de 52 semanas'),
       chip(PA.v(PA.spct(tk.ret20), 'tickers', 'ret20', w), ' em 20 pregões'),
-      ...(m ? [chip('Momento 12m: percentil ', PA.v(PA.int(m.pct), 'mom_now', 'pct', w))] : [])
+      ...(m ? [chip(m.method === 'mom' ? 'Momento 12m: percentil ' : 'Nota do método: percentil ', PA.v(PA.int(m.pct), 'reco_now', 'pct', w))] : [])
     );
   });
 
@@ -71,7 +71,7 @@
     const w = W(p);
     const wt = { ticker: tk.ticker };
     const zl = PA.zLabel(p.z, tk.cls);
-    const name = tk.ticker === '^BVSP' ? 'o Ibovespa' : tk.ticker;
+    const name = tk.ticker === PA.MK.idx ? 'o ' + PA.MK.idxName : tk.ticker;
     const out = [];
 
     out.push(PA.p(

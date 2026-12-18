@@ -1,19 +1,20 @@
-// Page-specific parts of the B3 dashboard; the shared helpers (window.PA) are in pa.js.
+// The computed datasets and the controls of both dashboards (B3 and Sweden);
+// the shared helpers (window.PA) are in pa.js.
 
-// Recommendation per asset. Only the rule that held up in the tests is used:
-// 12-month momentum (skipping the last month) among stocks.
+// Recommendation per asset, by the market's method (reco_now, from the
+// report): on the B3, the 12-month momentum third of the GA's ranking; in
+// Sweden, whether the month's portfolio of the approved method holds it.
 dash.calc('reco', {
-  inputs: ['tickers', 'mom_now'],
+  inputs: ['tickers', 'reco_now'],
   title: 'Recomendação de hoje por ativo',
-  description: 'COMPRAR = ação no terço de maior momento de 12 meses (sem o último mês) no último pregão; NEUTRO = terço do meio; EVITAR = terço de menor momento. FIIs, cripto, o índice e ações sem 12 meses de preços ficam SEM SINAL: para eles nenhum sinal testado funcionou ou não houve teste.',
-  fn: (tickers, mom_now) => {
-    const byTicker = new Map(mom_now.map((m) => [m.ticker, m]));
+  description: 'Uma linha por ativo com a recomendação do método do painel (reco_now). Ativos sem nota no método (FIIs, cripto, o índice, ações com pouco histórico) ficam SEM SINAL.',
+  fn: (tickers, reco_now) => {
+    const byTicker = new Map(reco_now.map((m) => [m.ticker, m]));
     return tickers.map((t) => {
       const m = byTicker.get(t.ticker);
-      const reco = !m ? 'SEM SINAL' : m.third === 'superior' ? 'COMPRAR' : m.third === 'inferior' ? 'EVITAR' : 'NEUTRO';
       return {
-        ticker: t.ticker, cls: t.cls, reco,
-        third: m ? m.third : null, pct: m ? m.pct : null, mom_12m: m ? m.mom_12m : null,
+        ticker: t.ticker, cls: t.cls, reco: m ? m.reco : 'SEM SINAL', group: m ? m.group : null,
+        pct: m ? m.pct : null, score: m ? m.score : null, rank: m ? m.rank : null, method: m ? m.method : null,
       };
     });
   },
@@ -23,10 +24,11 @@ dash.calc('reco', {
 dash.calc('mercado', {
   inputs: ['tickers', 'reco'],
   title: 'Mercado hoje',
-  description: 'Ibovespa no último pregão, quantas ações (sem o índice) fecharam acima da própria média de 200 pregões, quantas há em cada recomendação e a volatilidade mediana das ações hoje contra a típica de cada uma.',
+  description: 'O índice do mercado no último pregão, quantas ações (sem o índice) fecharam acima da própria média de 200 pregões, quantas há em cada recomendação e a volatilidade mediana das ações hoje contra a típica de cada uma.',
   fn: (tickers, reco) => {
-    const stocks = tickers.filter((t) => t.cls === 'Ação' && t.ticker !== '^BVSP');
-    const ibov = tickers.find((t) => t.ticker === '^BVSP') || {};
+    const idx = window.PA.MK.idx;
+    const stocks = tickers.filter((t) => t.cls === 'Ação' && t.ticker !== idx);
+    const ibov = tickers.find((t) => t.ticker === idx) || {};
     const median = (xs) => {
       const v = xs.map(Number).filter(Number.isFinite).sort((a, b) => a - b);
       if (!v.length) return null;
@@ -54,17 +56,16 @@ dash.calc('mercado', {
 });
 
 dash.calc('ranking', {
-  inputs: ['snapshot', 'tickers', 'dist', 'mom_now', 'reco', 'plan'],
+  inputs: ['snapshot', 'tickers', 'dist', 'reco', 'plan'],
   title: 'Ranking no movimento e prazo escolhidos',
-  description: 'Uma linha por ativo com a recomendação de hoje, as chances do movimento e prazo selecionados, o estágio, o percentil de momento de 12 meses entre as ações, o stop de proteção opcional para o prazo (1,5 desvio-padrão do retorno do prazo), a volatilidade e o resultado do teste fora da amostra.',
-  fn: (snapshot, tickers, dist, mom_now, reco, plan) => {
+  description: 'Uma linha por ativo com a recomendação de hoje, as chances do movimento e prazo selecionados, o estágio, o percentil do ativo na nota do método do painel, o stop de proteção opcional para o prazo (1,5 desvio-padrão do retorno do prazo), a volatilidade e o resultado do teste fora da amostra.',
+  fn: (snapshot, tickers, dist, reco, plan) => {
     const p = dash.params() || {};
     const y = Number(p.y ?? 5) || 5;
     const z = Number(p.z ?? 20) || 20;
     const byTicker = new Map(tickers.map((t) => [t.ticker, t]));
     const closeUp = new Map(dist.filter((d) => Number(d.z) === z).map((d) => [d.ticker, d.p_close_up]));
-    const mom = new Map(mom_now.map((m) => [m.ticker, m]));
-    const rec = new Map(reco.map((r) => [r.ticker, r.reco]));
+    const rec = new Map(reco.map((r) => [r.ticker, r]));
     const stop = new Map(plan.filter((r) => Number(r.z) === z && r.default === true).map((r) => [r.ticker, r.stop]));
     return snapshot
       .filter((r) => Number(r.y) === y && Number(r.z) === z)
@@ -72,31 +73,12 @@ dash.calc('ranking', {
         const t = byTicker.get(r.ticker) || {};
         return {
           ticker: r.ticker, cls: r.cls, stage: t.stage ?? null,
-          mom_pct: mom.get(r.ticker)?.pct ?? null, mom_third: mom.get(r.ticker)?.third ?? null,
-          reco: rec.get(r.ticker) ?? null, stop: stop.get(r.ticker) ?? null,
+          mom_pct: rec.get(r.ticker)?.pct ?? null,
+          reco: rec.get(r.ticker)?.reco ?? null, stop: stop.get(r.ticker) ?? null,
           p_up: r.p_up, p_down: r.p_down, close_up: closeUp.get(r.ticker) ?? null,
           vol_ann: t.vol_ann ?? null, reliability: t.reliability ?? null,
         };
       });
-  },
-});
-
-dash.calc('mom_now_resumo', {
-  inputs: ['mom_now'],
-  title: 'Resumo do ranking de momento de hoje',
-  description: 'Quantas ações entraram no ranking de momento de 12 meses no último pregão, quantas há em cada terço e o maior momento dentro do terço inferior (o corte).',
-  fn: (mom_now) => {
-    if (!mom_now.length) return [];
-    const third = (t) => mom_now.filter((r) => r.third === t);
-    const low = third('inferior');
-    return [{
-      date: mom_now[0].date,
-      n_ranked: mom_now.length,
-      n_inferior: low.length,
-      n_meio: third('meio').length,
-      n_superior: third('superior').length,
-      corte: low.length ? Math.max(...low.map((r) => Number(r.mom_12m))) : null,
-    }];
   },
 });
 
@@ -114,6 +96,8 @@ dash.calc('mom_now_resumo', {
   bind('sel-rt', 'rt', (v) => v);
   bind('sel-sh', 'sh', Number);
   bind('sel-reco', 'reco', (v) => v);
+  bind('sel-metodo', 'metodo', (v) => v);
+  bind('sel-carteira', 'carteira', (v) => v);
   dash.onData(() => {
     const p = window.PA.params();
     const sync = (id, v) =>
@@ -128,6 +112,8 @@ dash.calc('mom_now_resumo', {
     sync('sel-rt', p.rt);
     sync('sel-sh', p.sh);
     sync('sel-reco', p.reco);
+    sync('sel-metodo', p.metodo);
+    sync('sel-carteira', p.carteira);
   });
 })();
 
@@ -138,12 +124,13 @@ dash.draw('ticker-select', (sel) => {
   if (!rows) { sel.replaceChildren(new Option(p.ticker, p.ticker)); return; }
   const groups = d3.group([...rows].sort((a, b) => d3.ascending(a.ticker, b.ticker)), (r) => r.cls);
   const kids = [];
-  for (const cls of ['Ação', 'FII', 'Cripto']) {
+  const MK = PA.MK;
+  for (const cls of MK.classes) {
     const g = groups.get(cls);
     if (!g) continue;
     const og = document.createElement('optgroup');
     og.label = cls === 'Ação' ? 'Ações e índice' : cls === 'FII' ? 'FIIs' : 'Cripto';
-    g.forEach((r) => og.append(new Option(r.ticker === '^BVSP' ? '^BVSP (Ibovespa)' : r.ticker, r.ticker)));
+    g.forEach((r) => og.append(new Option(r.ticker === MK.idx ? `${MK.idx} (${MK.idxName})` : r.ticker, r.ticker)));
     kids.push(og);
   }
   sel.replaceChildren(...kids);

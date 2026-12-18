@@ -5,6 +5,8 @@ Usage:
         --walkforward output/prob_engine_report/wf.pkl
     python -m analysis.prob_engine.report --only-search2   # test 12 only, from the cache
     python -m analysis.prob_engine.report --only-search3   # test 13 for both dashboards, from the last run
+    python -m analysis.prob_engine.report --market se --out output/prob_engine_report_se   # the Swedish dashboard
+    python -m analysis.prob_engine.report --only-search4   # test 14, portfolios and tracking, both dashboards
 
 Every file carries this module's own source in `meta` so a reader can see how
 each number was produced. Prices: Yahoo Finance daily bars, dividend/split
@@ -38,7 +40,7 @@ from analysis.prob_engine.engine import (
     wilson,
 )
 from analysis.prob_engine.features import STAGE_LABELS, first_hit_outcome
-from analysis.prob_engine.universe import load_universe
+from analysis.prob_engine.universe import load_universe, load_universe_se
 
 import momentum_filter
 
@@ -188,9 +190,67 @@ def scaled_paths(pool, rows, sigma_now, z, raw=False):
 
 # ---------------------------------------------------------------- main build
 
-def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
+def search10_files() -> dict:
+    """Test 10, the first pre-registered search (strategy_search.py): Sweden
+    as the main market, the B3 as the replication, cash at zero."""
+    S = strategy_search
+    s_se, s_ew, s_omx = S.load_se()
+    s_b3, s_ibov = S.load_b3()
+    g_se, y_se, c_se = S.study(s_se, s_ew, "Suécia", start=S.SE_START, periods=S.SE_PERIODS)
+    g_b3, y_b3, c_b3 = S.study(s_b3, s_ibov, "B3", periods=S.B3_PERIODS)
+    g_omx, _, _ = S.study(s_se, s_omx, "Suécia (OMXS30)", start=S.OMX_START, periods=S.OMX_PERIODS)
+    s_tab = S.table(pd.concat([g_se, g_b3, g_omx], ignore_index=True))
+    s_ver = S.verdict(s_tab)
+    s_chk = S.table(pd.concat([S.check_study(s_se, s_ew, "Suécia", S.SE_START, S.SE_PERIODS),
+                               S.check_study(s_b3, s_ibov, "B3", None, S.B3_PERIODS)], ignore_index=True))
+
+    def search_row(r, labels):
+        return {"market": r.market, "period": r.period, "strategy": r.strategy,
+                "label": labels.get(r.strategy, r.strategy),
+                "alpha_med": _pct(r.alpha_med, 1), "alpha_min": _pct(r.alpha_min, 1), "alpha_max": _pct(r.alpha_max, 1),
+                "alpha_t": _num(r.alpha_t_med, 2), "alpha_pos_share": _pct(r.alpha_pos_share, 0),
+                "vs_med": _pct(r.vs_med, 1), "beta": _num(r.beta, 2), "cagr": _pct(r.cagr, 1), "vol": _pct(r.vol, 1),
+                "sharpe": _num(r.sharpe, 2), "max_dd": _pct(r.max_dd, 1), "turnover": _pct(r.turnover, 0),
+                "invested": _pct(r.invested, 0), "grids": int(r.grids)}
+
+    search_rows = [search_row(r, S.LABELS) for _, r in s_tab.iterrows()]
+    search_checks = [search_row(r, S.CHECK_LABELS) for _, r in s_chk.iterrows()]
+    search_verdict = [{"strategy": r.strategy, "label": r.label, "detail": r.detail,
+                       "alpha_se": _pct(r.alpha_se, 1), "t_se": _num(r.t_se, 2), "p_se": _num(r.p_se, 5),
+                       "holm_threshold": _num(r.holm_threshold, 5), "t_needed": _num(r.t_needed, 2), "alpha_p1": _pct(r.alpha_p1, 1),
+                       "alpha_p2": _pct(r.alpha_p2, 1), "alpha_p3": _pct(r.alpha_p3, 1),
+                       "alpha_b3": _pct(r.alpha_b3, 1), "t_b3": _num(r.t_b3, 2), "pass_holm": bool(r.pass_holm),
+                       "pass_periods": bool(r.pass_periods), "pass_b3": bool(r.pass_b3), "passed": bool(r.passed)}
+                      for _, r in s_ver.iterrows()]
+    search_curve = [{"market": r.market, "strategy": r.strategy, "label": S.LABELS[r.strategy],
+                     "date": r.date.strftime("%Y-%m-%d"), "value": _num(r.value, 4)}
+                    for _, r in S.curve_table(pd.concat([c_se, c_b3], ignore_index=True)).iterrows()]
+    search_years = [{"market": r.market, "strategy": r.strategy, "label": S.LABELS[r.strategy], "year": int(r.year),
+                     "excess": _pct(r.excess, 1)}
+                    for _, r in S.years_table(pd.concat([y_se, y_b3], ignore_index=True)).iterrows()]
+    se_now = S.current(s_se, s_ew)
+    lowbeta_now = [{"ticker": r.ticker.replace(".ST", ""), "date": r.date.strftime("%Y-%m-%d"), "beta": _num(r.beta, 2),
+                    "vol_year": _pct(r.vol * np.sqrt(252), 1), "beta_pct": _pct(r.beta_pct, 0),
+                    "low_beta": bool(r.low_beta)} for _, r in se_now.iterrows()]
+
+    code = (Path(__file__).parent / "strategy_search.py").read_text()
+    return {"se_search": (search_rows, [{"label": "strategy_search.py", "value": code, "type": "code", "lang": "python"}]),
+            "se_search_verdict": (search_verdict, []), "se_search_checks": (search_checks, []),
+            "se_search_curve": (search_curve, []), "se_search_years": (search_years, []),
+            "se_lowbeta_now": (lowbeta_now, [])}
+
+def _short(t: str) -> str:
+    return t.replace(".SA", "").replace(".ST", "")
+
+
+def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None, home: str = "B3"):
+    """Every dataset of one market's dashboard. The B3 has FIIs, crypto and
+    the GA's tests; Sweden has its stocks and the OMXS30, with the same
+    engine, validation, momentum, stop and strategy tests."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    assets, pools, scale, skipped, market = load_universe()
+    b3 = home == "B3"
+    assets, pools, scale, skipped, market = load_universe() if b3 else load_universe_se()
+    index_name = "IBOV" if b3 else "OMXS30"
     if wf_path and wf_path.exists():
         d = pickle.load(open(wf_path, "rb"))
         wmeta, P, Y = d["meta"], d["P"], d["Y"]
@@ -225,8 +285,8 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
             skipped[t] = "histórico resolvido insuficiente"
             continue
         est = chosen[a.cls]
-        short = t.replace(".SA", "")
-        mkt_name = "BTC" if a.cls == "crypto" else "IBOV"
+        short = _short(t)
+        mkt_name = "BTC" if a.cls == "crypto" else index_name
 
         # ---- touch probabilities grid
         for z in ZS:
@@ -440,9 +500,9 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
         {"metric": "ic_pool_t", "value": _num(ic_pool["t_stat"], 2)},
     ]
 
-    # ---------------------------------------------------------- stages
-    stage_rows = []
-    for cls in ("equity", "fii"):
+    # ---------------------------------------------------------- stages (the GA's rule: B3 only)
+    stage_rows, split_rows, rule_rows, rule_summary = [], [], [], []
+    for cls in (("equity", "fii") if b3 else ()):
         sf = stage_test.stage_frame(assets, cls, market["b3"])
         tb = stage_test.stage_table(sf)
         for _, r in tb.iterrows():
@@ -455,9 +515,8 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
                                "race5_t": _num(r.race5_diff_t, 2)})
 
     # ---------------------------------------------------------- inverted rule, out of sample
-    sf_eq = stage_test.stage_frame(assets, "equity", market["b3"])
-    split_rows = []
-    for lab, s, e in stage_rule_test.PERIODS:
+    sf_eq = stage_test.stage_frame(assets, "equity", market["b3"]) if b3 else pd.DataFrame()
+    for lab, s, e in (stage_rule_test.PERIODS if b3 else ()):
         m = pd.Series(True, index=sf_eq.index)
         if s:
             m &= sf_eq.date >= s
@@ -468,21 +527,21 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
                                "n_obs": int(r.n_obs),
                                "exc20_diff": _pct(r.exc20_diff, 2), "exc20_t": _num(r.exc20_diff_t, 2),
                                "exc60_diff": _pct(r.exc60_diff, 2), "exc60_t": _num(r.exc60_diff_t, 2)})
-    grid, picks = stage_rule_test.offset_study(assets, market["b3"])
-    rule_rows = []
-    for _, r in stage_rule_test.offset_table(grid).iterrows():
+    grid, picks = stage_rule_test.offset_study(assets, market["b3"]) if b3 else (pd.DataFrame(), pd.DataFrame())
+    for _, r in (stage_rule_test.offset_table(grid).iterrows() if b3 else ()):
         rule_rows.append({"period": r.period, "strategy": r.strategy, "label": r.label,
                           "vs_med": _pct(r.vs_med, 1), "vs_min": _pct(r.vs_min, 1), "vs_max": _pct(r.vs_max, 1),
                           "pos_share": _pct(r.pos_share, 0), "t_med": _num(r.t_med, 2),
                           "n_med": _num(r.n_med, 1), "empty_share": _pct(r.empty_share, 0),
                           "turnover": _pct(r.turnover, 0), "grids": int(r.grids)})
-    pk = picks.dropna()
-    rule_summary = [
-        {"metric": "adaptive_periods", "value": int(len(pk))},
-        {"metric": "adaptive_atrasado", "value": int((pk.stage == "Stage 2 Alta - atrasado").sum())},
-        {"metric": "hold_sessions", "value": stage_rule_test.HOLD},
-        {"metric": "cost_round_trip_pct", "value": _pct(2 * stage_rule_test.COST_ONE_WAY, 2)},
-    ]
+    if b3:
+        pk = picks.dropna()
+        rule_summary = [
+            {"metric": "adaptive_periods", "value": int(len(pk))},
+            {"metric": "adaptive_atrasado", "value": int((pk.stage == "Stage 2 Alta - atrasado").sum())},
+            {"metric": "hold_sessions", "value": stage_rule_test.HOLD},
+            {"metric": "cost_round_trip_pct", "value": _pct(2 * stage_rule_test.COST_ONE_WAY, 2)},
+        ]
 
     # ---------------------------------------------------------- 3-12 month momentum
     mgrid, mextra = momentum_test.study(assets, market["b3"])
@@ -495,10 +554,12 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
                          "turnover": _pct(r.turnover, 0), "beta": _num(r.beta, 2),
                          "max_dd": _pct(r.max_dd, 1), "grids": int(r.grids)})
     # the same thirds among FIIs, to say whether FIIs get a recommendation
-    fii_grid, fii_extra = momentum_test.study(assets, market["b3"], "fii")
     counts = ("years_positive", "years_total", "worst_year", "years_bottom_negative")
     mom_summary = []
-    for prefix, (g, e) in (("", (mgrid, mextra)), ("fii_", (fii_grid, fii_extra))):
+    legs = (("", (mgrid, mextra)),)
+    if b3:
+        legs += (("fii_", momentum_test.study(assets, market["b3"], "fii")),)
+    for prefix, (g, e) in legs:
         for r in momentum_test.summary(g, e):
             if prefix and r["metric"] not in ("top_12m_full", "bot_12m_full", "mid_12m_full", "spread_12m_full"):
                 continue
@@ -508,11 +569,9 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
     mom_years = [{"year": int(r.year), "superior": _pct(r.superior, 1), "meio": _pct(r.meio, 1),
                   "inferior": _pct(r.inferior, 1)} for _, r in momentum_test.years_table(mextra).iterrows()]
 
-    # ---------------------------------------------------------- volatility stops on the momentum portfolio, B3 and Sweden
-    se_assets, omx, se_skipped = sweden.load_sweden()
+    # ---------------------------------------------------------- volatility stops on the momentum portfolio, this market
     stop_rows, stop_pos = [], []
-    markets = (("B3", assets, market["b3"]), ("Suécia", se_assets, omx))
-    for mk, a_, idx in markets:
+    for mk, a_, idx in ((home, assets, market["b3"]),):
         sgrid, spos = stop_test.study(a_, idx)
         for _, r in stop_test.table(sgrid).iterrows():
             stop_rows.append({"market": mk, "period": r.period, "strategy": r.strategy, "label": r.label,
@@ -531,129 +590,61 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
                              "worst_pos": _pct(r.worst_pos, 1), "worst_pos_plain": _pct(r.worst_pos_plain, 1),
                              "mean_pos": _pct(r.mean_pos, 2), "mean_pos_plain": _pct(r.mean_pos_plain, 2)})
 
-    # ---------------------------------------------------------- momentum on a second market: Stockholm
-    se_grid, se_extra = momentum_test.study(se_assets, omx)
-    se_rows = []
-    for _, r in momentum_test.table(se_grid[se_grid.period != momentum_test.FULL[0]]).iterrows():
-        se_rows.append({"period": r.period, "strategy": r.strategy, "label": r.label,
-                        "vs_med": _pct(r.vs_med, 1), "vs_min": _pct(r.vs_min, 1), "vs_max": _pct(r.vs_max, 1),
-                        "pos_share": _pct(r.pos_share, 0), "t_med": _num(r.t_med, 2),
-                        "n_med": _num(r.n_med, 1), "empty_share": _pct(r.empty_share, 0),
-                        "turnover": _pct(r.turnover, 0), "beta": _num(r.beta, 2),
-                        "max_dd": _pct(r.max_dd, 1), "grids": int(r.grids)})
-    se_keep = ("top_12m_full", "bot_12m_full", "mid_12m_full", "spread_12m_full", "top_3m_full",
-               "years_positive", "years_total", "years_bottom_negative")
-    for r in momentum_test.summary(se_grid, se_extra):
-        if r["metric"] in se_keep:
-            mom_summary.append({"metric": "se_" + r["metric"],
-                                "value": int(r["value"]) if r["metric"] in counts else _pct(r["value"], 1),
-                                "t": None if r["t"] is None else _num(r["t"], 2)})
-    first = pd.Series({t: a_.px.index.min() for t, a_ in se_assets.items()})
-    mom_summary += [
-        {"metric": "se_n_stocks", "value": int(len(se_assets)), "t": None},
-        {"metric": "se_n_2011", "value": int((first <= pd.Timestamp("2011-01-31")).sum()), "t": None},
-    ]
-    se_years = [{"year": int(r.year), "superior": _pct(r.superior, 1), "meio": _pct(r.meio, 1),
-                 "inferior": _pct(r.inferior, 1)} for _, r in momentum_test.years_table(se_extra).iterrows()]
-    se_skipped_rows = [{"ticker": k, "reason": v} for k, v in sorted(se_skipped.items())]
+    # ---------------------------------------------------------- the GA's signals and filter (B3 only)
+    ga_groups, ga_trades, gf_rows, gf_pair, gf_real = [], [], [], [], []
+    if b3:
+        # ---------------------------------------------------------- GA audit
+        if signals_path and signals_path.exists():
+            sig = pd.read_pickle(signals_path)
+        else:
+            from analysis.prob_engine.signal_history import collect
+            sig = collect()
+        sig = sig[sig.Date >= "2026-03-20"]
+        aud = signal_audit.audit(sig, assets, market["b3"])
+        summ_a = signal_audit.summarize(aud)
+        for g in ("buy", "hold", "sell"):
+            if g in summ_a:
+                s = summ_a[g]
+                ga_groups.append({"signal": g.upper(), "n": s["n"], "n_tickers": s["n_tickers"],
+                                  "ret20": _pct(s["mean_ret20"], 2), "exc20": _pct(s["mean_exc20"], 2),
+                                  "ret60": _pct(s["mean_ret60"], 2), "exc60": _pct(s["mean_exc60"], 2),
+                                  "up20": _pct(s["pct_up20"]), "up60": _pct(s["pct_up60"])})
+        bt = summ_a.get("buy_trades", {})
+        if bt:
+            lo, hi = wilson(bt["uniq_realized_wr"], bt["uniq_n"])
+            ga_trades.append({
+                "n_signals": bt["n_signals"], "fill_rate": _pct(bt["fill_rate"]), "n_complete": bt["n_complete"],
+                "claimed_wr": _pct(bt["claimed_wr"]), "realized_wr": _pct(bt["realized_wr"]),
+                "hit_alvo": _pct(bt["hit_alvo"]), "hit_stop": _pct(bt["hit_stop"]),
+                "mean_trade_ret": _pct(bt["mean_trade_ret"], 2), "uniq_n": bt["uniq_n"],
+                "uniq_claimed_wr": _pct(bt["uniq_claimed_wr"]), "uniq_realized_wr": _pct(bt["uniq_realized_wr"]),
+                "uniq_wr_lo": _pct(lo), "uniq_wr_hi": _pct(hi), "uniq_mean_ret": _pct(bt["uniq_mean_ret"], 2),
+                "first_date": str(pd.Timestamp(sig.Date.min()).date()), "last_date": str(pd.Timestamp(sig.Date.max()).date()),
+            })
 
-    # ---------------------------------------------------------- pre-registered search for a rule that works in Sweden
-    S = strategy_search
-    s_se, s_ew, s_omx = S.load_se()
-    s_b3, s_ibov = S.load_b3()
-    g_se, y_se, c_se = S.study(s_se, s_ew, "Suécia", start=S.SE_START, periods=S.SE_PERIODS)
-    g_b3, y_b3, c_b3 = S.study(s_b3, s_ibov, "B3", periods=S.B3_PERIODS)
-    g_omx, _, _ = S.study(s_se, s_omx, "Suécia (OMXS30)", start=S.OMX_START, periods=S.OMX_PERIODS)
-    s_tab = S.table(pd.concat([g_se, g_b3, g_omx], ignore_index=True))
-    s_ver = S.verdict(s_tab)
-    s_chk = S.table(pd.concat([S.check_study(s_se, s_ew, "Suécia", S.SE_START, S.SE_PERIODS),
-                               S.check_study(s_b3, s_ibov, "B3", None, S.B3_PERIODS)], ignore_index=True))
+        # ---------------------------------------------------------- GA buys filtered by 12-month momentum
+        fgrid, fpair = ga_filter_test.study(assets, market["b3"])
+        for _, r in ga_filter_test.table(fgrid).iterrows():
+            gf_rows.append({"period": r.period, "strategy": r.strategy, "label": r.label,
+                            "vs_med": _pct(r.vs_med, 1), "vs_min": _pct(r.vs_min, 1), "vs_max": _pct(r.vs_max, 1),
+                            "pos_share": _pct(r.pos_share, 0), "t_med": _num(r.t_med, 2),
+                            "n_med": _num(r.n_med, 1), "empty_share": _pct(r.empty_share, 0),
+                            "turnover": _pct(r.turnover, 0), "beta": _num(r.beta, 2),
+                            "max_dd": _pct(r.max_dd, 1), "grids": int(r.grids)})
+        for _, r in ga_filter_test.pair_table(fpair).iterrows():
+            gf_pair.append({"period": r.period, "diff_med": _pct(r.diff_med, 1), "diff_min": _pct(r.diff_min, 1),
+                            "diff_max": _pct(r.diff_max, 1), "pos_share": _pct(r.pos_share, 0),
+                            "t_med": _num(r.t_med, 2), "removed": _pct(r.removed, 1)})
+        for _, r in ga_filter_test.real_table(ga_filter_test.real_signals(sig, assets, market["b3"])).iterrows():
+            gf_real.append({"group": r.group, "n_signals": int(r.n_signals), "n_tickers": int(r.n_tickers),
+                            "n_trades": int(r.n_trades), "win_rate": _pct(r.win_rate, 1),
+                            "trade_ret": _pct(r.trade_ret, 2), "trade_ret_se": _pct(r.trade_ret_se, 2),
+                            "exc20": _pct(r.exc20, 2), "exc20_se": _pct(r.exc20_se, 2),
+                            "exc60": _pct(r.exc60, 2), "exc60_se": _pct(r.exc60_se, 2)})
 
-    def search_row(r, labels):
-        return {"market": r.market, "period": r.period, "strategy": r.strategy,
-                "label": labels.get(r.strategy, r.strategy),
-                "alpha_med": _pct(r.alpha_med, 1), "alpha_min": _pct(r.alpha_min, 1), "alpha_max": _pct(r.alpha_max, 1),
-                "alpha_t": _num(r.alpha_t_med, 2), "alpha_pos_share": _pct(r.alpha_pos_share, 0),
-                "vs_med": _pct(r.vs_med, 1), "beta": _num(r.beta, 2), "cagr": _pct(r.cagr, 1), "vol": _pct(r.vol, 1),
-                "sharpe": _num(r.sharpe, 2), "max_dd": _pct(r.max_dd, 1), "turnover": _pct(r.turnover, 0),
-                "invested": _pct(r.invested, 0), "grids": int(r.grids)}
+    mom_now = momentum_now(assets) if b3 else momentum_now(assets, class_of=lambda t: "" if t.startswith("^") else "equity")
 
-    search_rows = [search_row(r, S.LABELS) for _, r in s_tab.iterrows()]
-    search_checks = [search_row(r, S.CHECK_LABELS) for _, r in s_chk.iterrows()]
-    search_verdict = [{"strategy": r.strategy, "label": r.label, "detail": r.detail,
-                       "alpha_se": _pct(r.alpha_se, 1), "t_se": _num(r.t_se, 2), "p_se": _num(r.p_se, 5),
-                       "holm_threshold": _num(r.holm_threshold, 5), "t_needed": _num(r.t_needed, 2), "alpha_p1": _pct(r.alpha_p1, 1),
-                       "alpha_p2": _pct(r.alpha_p2, 1), "alpha_p3": _pct(r.alpha_p3, 1),
-                       "alpha_b3": _pct(r.alpha_b3, 1), "t_b3": _num(r.t_b3, 2), "pass_holm": bool(r.pass_holm),
-                       "pass_periods": bool(r.pass_periods), "pass_b3": bool(r.pass_b3), "passed": bool(r.passed)}
-                      for _, r in s_ver.iterrows()]
-    search_curve = [{"market": r.market, "strategy": r.strategy, "label": S.LABELS[r.strategy],
-                     "date": r.date.strftime("%Y-%m-%d"), "value": _num(r.value, 4)}
-                    for _, r in S.curve_table(pd.concat([c_se, c_b3], ignore_index=True)).iterrows()]
-    search_years = [{"market": r.market, "strategy": r.strategy, "label": S.LABELS[r.strategy], "year": int(r.year),
-                     "excess": _pct(r.excess, 1)}
-                    for _, r in S.years_table(pd.concat([y_se, y_b3], ignore_index=True)).iterrows()]
-    se_now = S.current(s_se, s_ew)
-    lowbeta_now = [{"ticker": r.ticker.replace(".ST", ""), "date": r.date.strftime("%Y-%m-%d"), "beta": _num(r.beta, 2),
-                    "vol_year": _pct(r.vol * np.sqrt(252), 1), "beta_pct": _pct(r.beta_pct, 0),
-                    "low_beta": bool(r.low_beta)} for _, r in se_now.iterrows()]
-
-    # ---------------------------------------------------------- GA audit
-    ga_groups, ga_trades = [], []
-    if signals_path and signals_path.exists():
-        sig = pd.read_pickle(signals_path)
-    else:
-        from analysis.prob_engine.signal_history import collect
-        sig = collect()
-    sig = sig[sig.Date >= "2026-03-20"]
-    aud = signal_audit.audit(sig, assets, market["b3"])
-    summ_a = signal_audit.summarize(aud)
-    for g in ("buy", "hold", "sell"):
-        if g in summ_a:
-            s = summ_a[g]
-            ga_groups.append({"signal": g.upper(), "n": s["n"], "n_tickers": s["n_tickers"],
-                              "ret20": _pct(s["mean_ret20"], 2), "exc20": _pct(s["mean_exc20"], 2),
-                              "ret60": _pct(s["mean_ret60"], 2), "exc60": _pct(s["mean_exc60"], 2),
-                              "up20": _pct(s["pct_up20"]), "up60": _pct(s["pct_up60"])})
-    bt = summ_a.get("buy_trades", {})
-    if bt:
-        lo, hi = wilson(bt["uniq_realized_wr"], bt["uniq_n"])
-        ga_trades.append({
-            "n_signals": bt["n_signals"], "fill_rate": _pct(bt["fill_rate"]), "n_complete": bt["n_complete"],
-            "claimed_wr": _pct(bt["claimed_wr"]), "realized_wr": _pct(bt["realized_wr"]),
-            "hit_alvo": _pct(bt["hit_alvo"]), "hit_stop": _pct(bt["hit_stop"]),
-            "mean_trade_ret": _pct(bt["mean_trade_ret"], 2), "uniq_n": bt["uniq_n"],
-            "uniq_claimed_wr": _pct(bt["uniq_claimed_wr"]), "uniq_realized_wr": _pct(bt["uniq_realized_wr"]),
-            "uniq_wr_lo": _pct(lo), "uniq_wr_hi": _pct(hi), "uniq_mean_ret": _pct(bt["uniq_mean_ret"], 2),
-            "first_date": str(pd.Timestamp(sig.Date.min()).date()), "last_date": str(pd.Timestamp(sig.Date.max()).date()),
-        })
-
-    # ---------------------------------------------------------- GA buys filtered by 12-month momentum
-    fgrid, fpair = ga_filter_test.study(assets, market["b3"])
-    gf_rows = []
-    for _, r in ga_filter_test.table(fgrid).iterrows():
-        gf_rows.append({"period": r.period, "strategy": r.strategy, "label": r.label,
-                        "vs_med": _pct(r.vs_med, 1), "vs_min": _pct(r.vs_min, 1), "vs_max": _pct(r.vs_max, 1),
-                        "pos_share": _pct(r.pos_share, 0), "t_med": _num(r.t_med, 2),
-                        "n_med": _num(r.n_med, 1), "empty_share": _pct(r.empty_share, 0),
-                        "turnover": _pct(r.turnover, 0), "beta": _num(r.beta, 2),
-                        "max_dd": _pct(r.max_dd, 1), "grids": int(r.grids)})
-    gf_pair = []
-    for _, r in ga_filter_test.pair_table(fpair).iterrows():
-        gf_pair.append({"period": r.period, "diff_med": _pct(r.diff_med, 1), "diff_min": _pct(r.diff_min, 1),
-                        "diff_max": _pct(r.diff_max, 1), "pos_share": _pct(r.pos_share, 0),
-                        "t_med": _num(r.t_med, 2), "removed": _pct(r.removed, 1)})
-    gf_real = []
-    for _, r in ga_filter_test.real_table(ga_filter_test.real_signals(sig, assets, market["b3"])).iterrows():
-        gf_real.append({"group": r.group, "n_signals": int(r.n_signals), "n_tickers": int(r.n_tickers),
-                        "n_trades": int(r.n_trades), "win_rate": _pct(r.win_rate, 1),
-                        "trade_ret": _pct(r.trade_ret, 2), "trade_ret_se": _pct(r.trade_ret_se, 2),
-                        "exc20": _pct(r.exc20, 2), "exc20_se": _pct(r.exc20_se, 2),
-                        "exc60": _pct(r.exc60, 2), "exc60_se": _pct(r.exc60_se, 2)})
-
-    mom_now = momentum_now(assets)
-
-    skipped_rows = [{"ticker": k.replace(".SA", ""), "reason": v} for k, v in sorted(skipped.items())]
+    skipped_rows = [{"ticker": _short(k), "reason": v} for k, v in sorted(skipped.items())]
 
     # ---------------------------------------------------------- write
     engine_code = (Path(__file__).parent / "engine.py").read_text()
@@ -662,7 +653,6 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
     gf_code = (Path(__file__).parent / "ga_filter_test.py").read_text()
     stop_code = (Path(__file__).parent / "stop_test.py").read_text()
     se_code = (Path(__file__).parent / "sweden.py").read_text()
-    search_code = (Path(__file__).parent / "strategy_search.py").read_text()
     mf_code = Path(momentum_filter.__file__).read_text()
     common = _common_meta()
     files = {
@@ -692,24 +682,18 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
         "ga_groups": (ga_groups, []),
         "ga_trades": (ga_trades, []),
         "skipped": (skipped_rows, []),
-        "stop_test": (stop_rows, [{"label": "stop_test.py", "value": stop_code, "type": "code", "lang": "python"},
-                                  {"label": "sweden.py", "value": se_code, "type": "code", "lang": "python"}]),
+        "stop_test": (stop_rows, [{"label": "stop_test.py", "value": stop_code, "type": "code", "lang": "python"}]),
         "stop_pos": (stop_pos, []),
-        "se_test": (se_rows, [{"label": "sweden.py", "value": se_code, "type": "code", "lang": "python"},
-                              {"label": "Preços da Suécia", "value": "Yahoo Finance, ações de Estocolmo (.ST) e índice OMXS30 (^OMX)"}]),
-        "se_years": (se_years, []),
-        "se_skipped": (se_skipped_rows, []),
-        "se_search": (search_rows, [{"label": "strategy_search.py", "value": search_code, "type": "code", "lang": "python"}]),
-        "se_search_verdict": (search_verdict, []),
-        "se_search_checks": (search_checks, []),
-        "se_search_curve": (search_curve, []),
-        "se_search_years": (search_years, []),
-        "se_lowbeta_now": (lowbeta_now, []),
-        **search2_files(),
     }
+    if b3:
+        files.update(search2_files())
+    else:
+        files["mom_test"][1].append({"label": "sweden.py", "value": se_code, "type": "code", "lang": "python"})
+        files.update(search10_files())
+        files["search2_verdict"] = search2_files()["search2_verdict"]
     write_files(out_dir, files, common)
-    if out_dir.resolve() == Path(SEARCH3_OUT["B3"]).resolve():
-        write_search3()  # test 13 for both dashboards, after the files it copies
+    write_files(out_dir, search3_files(home), common)
+    write_files(out_dir, {**search4_files(home), **track_files(home)}, common)
     print("chosen estimators:", chosen)
     print({k: len(v[0]) for k, v in files.items()})
     return chosen
@@ -737,7 +721,9 @@ def search2_files() -> dict:
     from analysis.prob_engine import rates, strategy_search2 as T
     from analysis.prob_engine.data import REPO_ROOT
 
-    tabs = T.run(REPO_ROOT / "output" / "strategy_search2")
+    out = REPO_ROOT / "output" / "strategy_search2"
+    tabs = ({k: pd.read_csv(out / f"{k}.csv") for k in ("table", "verdict")} if (out / "verdict.csv").exists()
+            else T.run(out))  # a finished test: its tables, not a new run
     rows = [{"market": r.market, "period": r.period, "strategy": r.strategy, "label": T.LABELS.get(r.strategy, r.strategy),
              "alpha_med": _pct(r.alpha_med, 1), "alpha_min": _pct(r.alpha_min, 1), "alpha_max": _pct(r.alpha_max, 1),
              "alpha_t": _num(r.alpha_t_med, 2), "alpha_pos_share": _pct(r.alpha_pos_share, 0),
@@ -822,6 +808,184 @@ def search3_files(home: str, tabs: dict | None = None) -> dict:
             "search3_years": (years, []), "search3_now": (picks, []), "search3_state": ([state], [])}
 
 
+BASIS_DEFAULT = {"B3": "mom", "Suécia": "lowbeta"}  # the dashboard's method when test 14 approves none
+_MARKETS: dict = {}
+
+
+def _market(home: str):
+    """strategy_search4.Market of `home`, loaded once per run."""
+    from analysis.prob_engine import strategy_search4 as T
+    if home not in _MARKETS:
+        _MARKETS[home] = T.Market(home)
+    return _MARKETS[home]
+
+
+def _search4_tabs() -> dict:
+    from analysis.prob_engine import strategy_search4 as T
+    from analysis.prob_engine.data import REPO_ROOT
+    out = REPO_ROOT / "output" / "strategy_search4"
+    if not (out / "verdict.csv").exists():
+        return T.run(out)
+    return {k: pd.read_csv(out / f"{k}.csv") for k in ("table", "verdict", "curves", "years", "pbo", "follow")}
+
+
+def _plans(home: str) -> tuple[list, list, list, str]:
+    """(approved by t, promising by t, tracked, the dashboard's method)."""
+    v = _search4_tabs()["verdict"]
+    v = v[v.market == home].sort_values("t", ascending=False)
+    approved = v[v.status == "aprovado"].rule.tolist()
+    promising = v[v.status == "promissor"].rule.tolist()
+    basis = approved[0] if approved else BASIS_DEFAULT[home]
+    return approved, promising, list(dict.fromkeys([basis] + approved + promising)), basis
+
+
+def search4_files(home: str) -> dict:
+    """Test 14 (strategy_search4.py) for one market's dashboard: every rule
+    and period, the verdict, the growth of 1 and the year-by-year excess of
+    every rule, and what each rule would hold if formed at the last close."""
+    from analysis.prob_engine import strategy_search4 as T, track
+
+    tabs = _search4_tabs()
+    approved, promising, tracked, basis = _plans(home)
+    tab = tabs["table"][tabs["table"].market == home]
+    rows = [{"market": r.market, "period": r.period, "strategy": r.strategy, "label": T.LABELS.get(r.strategy, r.strategy),
+             "family": T.FAMILY.get(r.strategy, ""), "alpha_med": _pct(r.alpha_med, 1), "alpha_min": _pct(r.alpha_min, 1),
+             "alpha_max": _pct(r.alpha_max, 1), "alpha_t": _num(r.alpha_t_med, 2), "alpha_pos_share": _pct(r.alpha_pos_share, 0),
+             "beta": _num(r.beta, 2), "cagr": _pct(r.cagr, 1), "vol": _pct(r.vol, 1), "sharpe": _num(r.sharpe, 2),
+             "max_dd": _pct(r.max_dd, 1), "cash": _pct(r.cash, 1), "turnover": _pct(r.turnover, 0),
+             "invested": _pct(r.invested, 0), "weight": _pct(r.weight, 0), "n_med": _num(r.n_med, 1),
+             "alpha_2x": _pct(r.alpha_2x_med, 1), "grids": int(r.grids)} for _, r in tab.iterrows()]
+    v = tabs["verdict"][tabs["verdict"].market == home].sort_values("t", ascending=False)
+    verdict = [{"candidate": r.candidate, "rule": r.rule, "label": r.label, "family": r.family, "detail": r.detail,
+                "market": r.market, "period": r.period, "order": i + 1, "alpha": _pct(r.alpha, 1),
+                "alpha_min": _pct(r.alpha_min, 1), "alpha_max": _pct(r.alpha_max, 1), "t": _num(r.t, 3),
+                "p_boot": _num(r.p_boot, 4), "p_rw": _num(r.p_rw, 4), "t_needed": _num(r.t_needed, 3),
+                "q_bh": _num(r.q_bh, 4), "alpha_p1": _pct(r.alpha_p1, 1), "alpha_p2": _pct(r.alpha_p2, 1),
+                "alpha_p3": _pct(r.alpha_p3, 1), "sub": r["sub"], "alpha_2x": _pct(r.alpha_2x, 1),
+                "p_rw_block3": _num(r.p_rw_block3, 4), "p_rw_block12": _num(r.p_rw_block12, 4),
+                "beta": _num(r.beta, 2), "max_dd": _pct(r.max_dd, 1), "turnover": _pct(r.turnover, 0),
+                "n_med": _num(r.n_med, 1), "status": r.status, "reason": r.reason if isinstance(r.reason, str) else "",
+                "t_other": _num(r.t_other, 2), "t_both": _num(r.t_both, 2), "in_test13": bool(r.in_test13),
+                "test13": r.test13 if isinstance(r.test13, str) else "", "basis": bool(r.rule == basis),
+                "tracked": bool(r.rule in tracked)}
+               for i, (_, r) in enumerate(v.iterrows())]
+    cv = tabs["curves"][tabs["curves"].market == home]
+    curves = [{"strategy": r.strategy, "date": str(pd.Timestamp(r.date).date()), "value": _sig(r.value, 4)}
+              for _, r in cv.iterrows()]
+    yr = tabs["years"][tabs["years"].market == home]
+    years = [{"strategy": r.strategy, "year": int(r.year), "excess": _pct(r.excess, 1)} for _, r in yr.iterrows()]
+    m = _market(home)
+    log = track.load_log(home)
+    prev = {}
+    if not log.empty:
+        k = int(log.k.max())
+        prev = {r: track._held(log, r, k) for r in log.rule.unique()}
+    now, weights, state = T.picks_at(m, m.calendar[-1], prev=prev, k=int(log.k.max()) + 1 if not log.empty else 0)
+    hold = [{"rule": r, "ticker": _short(t), "weight": _pct(w, 1)} for r, ws in weights.items() for t, w in sorted(ws.items())
+            if w > 0]
+    scores = [{"ticker": _short(r.ticker), "rank_mom": int(r.rank_mom), "mom_12_1": _pct(r.mom, 1), "mom_12": _pct(r.mom12, 1),
+               "beta": _num(r.beta, 2), "corr": _num(r["corr"], 2), "vol_year": _pct(r.vol * math.sqrt(252), 1),
+               "dividend_yield": _pct(r.divyield, 1), "high52": _pct(r.high52 - 1.0, 1),
+               "value_traded": _num(r.adv20 / 1e6, 2)} for _, r in now.sort_values("rank_mom").iterrows()]
+    pb = tabs["pbo"][tabs["pbo"].market == home].iloc[0]
+    fol = tabs["follow"][tabs["follow"].market == home]
+    state = {"market": home, "date": state["date"], "n": state["n"], "index_vs_ma200": _pct(state["index_vs_ma200"], 1),
+             "ma200": bool(state["ma200"]), "best_past_follows": state["best_past_follows"],
+             "approved": ",".join(approved), "promising": ",".join(promising), "basis": basis,
+             "n_rules": len(T.RULES), "n_approved": len(approved), "n_promising": len(promising),
+             "pbo": _pct(pb.pbo, 1), "pbo_best_in": _pct(pb.best_in_alpha, 1), "pbo_best_out": _pct(pb.best_out_alpha, 1),
+             "pbo_median_out": _pct(pb.median_out_alpha, 1), "periods": int(pb.periods), "draws": int(pb.draws),
+             "block": int(pb.block), "best_past_top": fol.rule.iloc[0] if len(fol) else ""}
+    here = Path(__file__).parent
+    code = [{"label": f, "value": (here / f).read_text(), "type": "code", "lang": "python"}
+            for f in ("strategy_search4.py", "rates.py", "dividends.py")]
+    return {"search4": (rows, code), "search4_verdict": (verdict, []), "search4_curves": (curves, []),
+            "search4_years": (years, []), "search4_now": (hold, []), "search4_scores": (scores, []),
+            "search4_state": ([state], [])}
+
+
+def track_files(home: str) -> dict:
+    """The month's portfolio of every tracked method (comprar / manter /
+    vender against the formation before), its record since the first
+    formation (track.py), and each stock's recommendation by the market's
+    method."""
+    from analysis.prob_engine import strategy_search4 as T, track
+
+    approved, promising, tracked, basis = _plans(home)
+    m = _market(home)
+    log = track.update(m, tracked)
+    perf = track.performance(m, log)
+    v = _search4_tabs()["verdict"]
+    v = v[v.market == home].set_index("rule")
+    sig = m.sig
+    carteira, info = [], []
+    for r in tracked:
+        pf, k = track.portfolio_of(log, r)
+        if k is None:
+            continue
+        at = pd.Timestamp(log[log.k == k].date.iloc[0])
+        sc = sig[sig.date == at].set_index("ticker")
+        for x in pf.itertuples():
+            q = sc.loc[x.ticker] if x.ticker in sc.index else None
+            carteira.append({"rule": r, "ticker": _short(x.ticker), "action": x.action, "weight": _pct(x.weight, 1),
+                             "beta": _num(q.beta, 2) if q is not None else None,
+                             "corr": _num(q["corr"], 2) if q is not None else None,
+                             "mom_12_1": _pct(q.mom, 1) if q is not None else None,
+                             "vol_year": _pct(q.vol * math.sqrt(252), 1) if q is not None else None,
+                             "dividend_yield": _pct(q.divyield, 1) if q is not None else None})
+        g = log[(log.rule == r) & (log.k == k)]
+        cash_w = float(g[g.ticker == track.CASH].weight.sum())
+        pos = int(m.calendar.get_indexer([at])[0])
+        info.append({"rule": r, "label": T.LABELS[r], "detail": T.DETAIL[r], "family": T.FAMILY[r],
+                     "status": v.loc[r, "status"], "alpha": _pct(v.loc[r, "alpha"], 1), "t": _num(v.loc[r, "t"], 2),
+                     "t_needed": _num(v.loc[r, "t_needed"], 2), "p_rw": _num(v.loc[r, "p_rw"], 4),
+                     "basis": bool(r == basis), "k": int(k), "date": str(at.date()),
+                     "entry": str(m.calendar[pos + 1].date()) if pos + 1 < len(m.calendar) else None,
+                     "next": str(track.next_date(m.calendar, at).date()),
+                     "n": int((pf.action != "vender").sum()), "cash_weight": _pct(cash_w, 1),
+                     "n_buy": int((pf.action == "comprar").sum()), "n_sell": int((pf.action == "vender").sum())})
+    record = [{"rule": x.rule, "label": T.LABELS.get(x.rule, x.rule), "k": int(x.k), "date": str(x.date.date()),
+               "entry": None if pd.isna(x.entry) else str(x.entry.date()),
+               "exit": None if pd.isna(x.exit) else str(x.exit.date()), "status": x.status,
+               "ret": _pct(x.ret, 2), "yardstick": _pct(x.yardstick, 2), "excess": _pct(x.excess, 2),
+               "total": _pct(x.total, 2), "total_yardstick": _pct(x.total_yardstick, 2),
+               "excess_total": _pct(x.total - x.total_yardstick, 2), "cost": _pct(x.cost, 2),
+               "cash": _pct(x.cash, 2), "n": int(x.n), "cash_weight": _pct(x.cash_weight, 1)}
+              for x in perf.itertuples()]
+    reco = _reco_rows(home, m, log, basis)
+    tcode = (Path(__file__).parent / "track.py").read_text()
+    return {"carteira": (carteira, []), "carteira_info": (info, []),
+            "acompanhamento": (record, [{"label": "track.py", "value": tcode, "type": "code", "lang": "python"}]),
+            "reco_now": (reco, [])}
+
+
+def _reco_rows(home: str, m, log: pd.DataFrame, basis: str) -> list[dict]:
+    """Each stock's recommendation. B3: the 12-1 momentum third of the GA's
+    ranking (momentum_filter.py), as before. Sweden: COMPRAR when the
+    market's method holds it in the month's portfolio, else NEUTRO."""
+    from analysis.prob_engine import strategy_search4 as T, track
+
+    if home == "B3":
+        out = []
+        for r in momentum_now(m.assets):
+            reco = {"superior": "COMPRAR", "inferior": "EVITAR"}.get(r["third"], "NEUTRO")
+            out.append({"ticker": r["ticker"], "reco": reco, "group": r["third"], "score": r["mom_12m"],
+                        "pct": r["pct"], "rank": r["rank"], "method": "mom"})
+        return out
+    pf, k = track.portfolio_of(log, basis)
+    held = set(pf[pf.action != "vender"].ticker) if k is not None else set()
+    at = pd.Timestamp(log[log.k == k].date.iloc[0]) if k is not None else m.calendar[-1]
+    q = m.sig[(m.sig.date == at) & (m.sig.age >= T.HIST) & np.isfinite(m.sig.beta) & np.isfinite(m.sig.mom)].copy()
+    col = {"lowcorr": "corr", "lowbeta": "beta", "lowbeta_fp": "beta_fp", "lowbeta_top10": "beta", "lowbeta_hold60": "beta",
+           "lowbeta_ma200": "beta", "lowvol": "vol", "lowdbeta": "dbeta"}.get(basis, "beta")
+    q["pct"] = q[col].rank(pct=True)
+    q["rank"] = q[col].rank(method="first").astype(int)
+    return [{"ticker": _short(x.ticker), "reco": "COMPRAR" if x.ticker in held else "NEUTRO",
+             "group": "carteira" if x.ticker in held else "fora", "score": _num(x[col], 3),
+             "pct": int(np.floor(x.pct * 100 + 0.5)), "rank": int(x["rank"]), "method": basis}
+            for _, x in q.sort_values(col).iterrows()]
+
+
 SE_EARLIER = ("se_test", "se_search_verdict", "search2_verdict")  # earlier Swedish tests the Swedish page sums up
 
 
@@ -847,7 +1011,15 @@ def main():
                     help="write only test 12 (search2*.json), from the cached prices")
     ap.add_argument("--only-search3", action="store_true",
                     help="write only test 13 (search3*.json) for both dashboards, from the last run's tables")
+    ap.add_argument("--only-search4", action="store_true",
+                    help="write only test 14, the month's portfolios and the tracking, for both dashboards")
+    ap.add_argument("--market", default="b3", choices=("b3", "se"), help="b3 (default) or se (Sweden)")
     args = ap.parse_args()
+    home = "B3" if args.market == "b3" else "Suécia"
+    if args.only_search4:
+        for h, out in SEARCH3_OUT.items():
+            write_files(Path(out), {**search4_files(h), **track_files(h)}, _common_meta())
+        return
     if args.only_search2:
         write_files(Path(args.out), search2_files(), _common_meta())
         return
@@ -876,9 +1048,13 @@ def main():
             ok = [v for v in st.values() if v[:2] == "20"]
             print(f"precos de {name} atualizados: {len(ok)} de {len(st)}; sessao mais recente {max(ok) if ok else None}")
         for r in rates.SOURCES:
-            print(f"juro {r}: ultimo dado {rates.load_rate(r, refresh=True).index.max().date()}")
-    build(Path(args.out), Path(args.walkforward) if args.walkforward else None,
-          Path(args.signals) if args.signals else None)
+            try:
+                print(f"juro {r}: ultimo dado {rates.load_rate(r, refresh=True).index.max().date()}")
+            except RuntimeError as exc:  # a source down: keep its cache, go on
+                print(f"juro {r}: falhou ({exc}); cache mantido")
+    out = args.out if home == "B3" or args.out != "output/prob_engine_report" else SEARCH3_OUT[home]
+    build(Path(out), Path(args.walkforward) if args.walkforward else None,
+          Path(args.signals) if args.signals else None, home)
 
 
 if __name__ == "__main__":

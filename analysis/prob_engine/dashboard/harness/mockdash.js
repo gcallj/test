@@ -1,6 +1,6 @@
 // Minimal stand-in for the Data type runtime, enough to execute the page scripts.
 window.__DATA = window.__DATA || {};
-const params = { y: 5, z: 20, ticker: 'PETR4', cls: '', sort: 'p_up', vcls: 'Ação', rt: 'up_5_20', sh: 60 };
+const params = { y: 5, z: 20, cls: '', sort: 'p_up', vcls: 'Ação', rt: 'up_5_20', sh: 60 };  // the ticker: each page's own default (pa.js)
 const draws = []; const calcs = {}; const onDatas = [];
 window.dash = {
   colors: ['#2370cd', '#e8743b', '#19a979'],

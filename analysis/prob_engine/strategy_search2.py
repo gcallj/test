@@ -166,7 +166,8 @@ def load_market(name: str, refresh: bool = False):
         assets, index, skipped = markets.load_eu(refresh=refresh, start=S.PRICES_FROM)
     else:
         raise KeyError(name)
-    return assets, index, rates.load_cash(MARKETS[name]["cash"], refresh), skipped
+    # the last published rate carries to the last session (the CDI comes out a day late)
+    return assets, index, rates.load_cash(MARKETS[name]["cash"], refresh, extend_to=index.index[-1]), skipped
 
 
 def signal_frame(assets: dict, index: pd.Series) -> pd.DataFrame:

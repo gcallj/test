@@ -1045,3 +1045,97 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------- for the dashboards, not part of the test
+
+class Market:
+    """A market's prices, cash, dividends and signals, loaded once."""
+
+    def __init__(self, name: str, refresh: bool = False):
+        self.name = name
+        self.assets, self.index, self.cash, _ = S3.load_market(name, refresh)
+        self.divs = divs_for(self.assets)
+        self.sig = signal_frame(self.assets, self.index, self.cash, self.divs)
+        self.calendar = self.index.index
+        self._hist = None
+
+    def history(self):
+        """Grid 0's eligible panel and every rule's per-period returns (for
+        ml_ridge's fit and best_past's choice)."""
+        if self._hist is None:
+            start = S3.periods_of(self.name)[1]
+            dates = R.rebalance_dates(self.index, start=start or R.START, offset=0)
+            p = eligible(R.panel(self.assets, "equity", self.index, dates), self.sig)
+            cash = pd.Series(rates.period_cash(self.cash, self.index.index, dates, R.HOLD), index=np.arange(len(dates)))
+            flags = market_flags(self.index, self.cash, p.groupby("period").date.first(), p)
+            ports, _, _ = run_all(p, flags, cash)
+            self._hist = (p, ports, cash)
+        return self._hist
+
+
+def _exit_pos(m: Market, dates: pd.Series) -> np.ndarray:
+    """Position of each period's exit close (signal + 1 + 20) in the data's
+    calendar."""
+    return m.index.index.get_indexer(pd.DatetimeIndex(dates)) + 1 + R.HOLD
+
+
+def picks_at(m: Market, at, prev: dict | None = None, k: int = 0) -> tuple[pd.DataFrame, dict, dict]:
+    """Every rule's weights on a portfolio formed at the close of `at`, from
+    data up to that close: (one row per eligible stock with its scores and a
+    w_<rule> column per rule, {rule: {ticker: weight}}, market state). prev:
+    {rule: weights held} for the rules that keep stocks (rotations, the
+    60-session holds); k: the formation's number (holds renew when k % 3 is 0)."""
+    at = pd.Timestamp(at)
+    prev = prev or {}
+    p = m.sig[(m.sig.date == at) & (m.sig.age >= HIST) & np.isfinite(m.sig.beta) & np.isfinite(m.sig.mom)].copy()
+    p["period"] = k
+    p["ret"] = 0.0
+    p = p.reset_index(drop=True)
+    flags = market_flags(m.index, m.cash, pd.Series([at], index=[k]), p)
+    hp, hports, hcash = m.history()
+    pos = m.index.index.get_indexer([at])[0]
+    done = _exit_pos(m, hp.groupby("period").date.first())
+    known = set(hp.groupby("period").date.first().index[done <= pos])
+    # ml_ridge: fitted on grid 0's finished periods, applied to this cross-section
+    tr = hp[hp.period.isin(known)]
+    rules = rule_set(p, flags)
+    rows = np.arange(len(p))
+    weights = {}
+    for r, (pick, _) in rules.items():
+        if r == "ml_ridge":
+            continue
+        weights[r] = pick(k, rows, prev.get(r, {}))
+    if tr.period.nunique() >= ML_MIN:
+        byt = tr.groupby("period")
+        F = np.column_stack([(byt[f].rank(pct=True) - 0.5).fillna(0.0).to_numpy() for f in ML_FEATURES])
+        y = (byt.ret.rank(pct=True) - 0.5).to_numpy()
+        with np.errstate(all="ignore"):
+            beta = np.linalg.solve(F.T @ F + ML_LAMBDA * len(F) * np.eye(F.shape[1]), F.T @ y)
+            Fn = np.column_stack([(p[f].rank(pct=True) - 0.5).fillna(0.0).to_numpy() for f in ML_FEATURES])
+            p["ml_score"] = Fn @ beta
+        sel = rows[p.ml_score.rank(pct=True).to_numpy() > 2 / 3]
+        weights["ml_ridge"] = _equal(p.ticker.to_numpy(), sel)
+    else:
+        p["ml_score"] = np.nan
+        weights["ml_ridge"] = _equal(p.ticker.to_numpy(), rows)
+    # best_past: the rule with the best t over grid 0's last 60 finished periods
+    order = sorted(known)
+    names = [r for r in RULES if r != "best_past"]
+    base = hports["universo"].reindex(order)
+    c = hcash.reindex(order).to_numpy()
+    x = base.net.to_numpy() - c
+    Y = np.column_stack([hports[r].net.reindex(order).to_numpy() - c for r in names])
+    lo = max(0, len(order) - BEST_WINDOW)
+    t = _window_t(x, Y, lo, len(order)) if len(order) - lo >= BEST_MIN else np.full(len(names), np.nan)
+    follow = names[int(np.nanargmax(t))] if np.isfinite(t).any() else "universo"
+    weights["best_past"] = dict(weights.get(follow, _equal(p.ticker.to_numpy(), rows)))
+    tick = p.ticker.to_numpy()
+    for r, w in weights.items():
+        p["w_" + r] = [w.get(s, 0.0) for s in tick]
+    p["rank_mom"] = p.mom.rank(ascending=False, method="first").astype(int)
+    ma = float(m.index.rolling(200).mean().loc[at])
+    state = {"market": m.name, "date": str(at.date()), "n": int(len(p)), "index": float(m.index.loc[at]),
+             "index_ma200": ma, "index_vs_ma200": float(m.index.loc[at] / ma - 1.0), "best_past_follows": follow,
+             **{f: (float(v.iloc[0]) if f == "voltarget" else bool(v.iloc[0])) for f, v in flags.items()}}
+    return p, weights, state

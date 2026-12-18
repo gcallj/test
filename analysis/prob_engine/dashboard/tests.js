@@ -93,7 +93,7 @@
       const ext = d3.extent(data.flatMap((d) => [d.lo, d.hi, 0]));
       const x = d3.scaleLinear().domain(ext).nice().range([m.l, width - m.r]);
       const svg = d3.create('svg').attr('viewBox', `0 0 ${width} ${h}`).attr('height', h).attr('role', 'img')
-        .attr('aria-label', `Retorno acima do IBOV em ${p.sh} pregões por estágio, comparado à média`);
+        .attr('aria-label', `Retorno acima do ${PA.MK.idxShort} em ${p.sh} pregões por estágio, comparado à média`);
       svg.append('g').attr('transform', `translate(0,${h - m.b})`).call(d3.axisBottom(x).ticks(Math.max(3, Math.floor((width - labelW) / 80))).tickFormat((v) => (v > 0 ? '+' : '') + v + ' p.p.'));
       svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.t).attr('y2', h - m.b).style('stroke', 'var(--cds-chart-reference)');
       data.forEach((d, i) => {

@@ -14,7 +14,7 @@ const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : dflt; };
 const caption = opt('--caption', null);
 const widths = opt('--widths', '420,1200').split(',').map(Number);
-const HASH = opt('--hash', 'teste-busca3');
+const HASH = opt('--hash', 'teste-busca4');
 const PAGE = 'file://' + path.join(__dirname, 'page.html');
 const SHOTS = path.join(__dirname, 'shots');
 fs.mkdirSync(SHOTS, { recursive: true });
