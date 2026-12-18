@@ -14,7 +14,11 @@ Sources, all daily, public and without a key:
   USA     13-week Treasury bill yield, Yahoo Finance ^IRX (% a year)
   Europe  ECB deposit facility rate, ECB data portal FM.D.U2.EUR.4F.KR.DFR.LEV
           (% a year). Before 2008 the overnight rate ran about one point
-          above it, so cash is understated there.
+          above it, so cash is understated there. Also Finland's cash.
+  Norway, Denmark, Mexico, Chile (the third batch's confirmation pools):
+          3-month interbank rate, OECD Main Economic Indicators via FRED
+          (IR3TIB01NOM156N, ...DKM..., ...MXM..., ...CLM...), monthly
+          averages (% a year), each used from the first day of its month.
 Annual rates accrue per calendar day, actual/360. The CDI accrues per
 business day, as published.
 """
@@ -39,15 +43,21 @@ SOURCES = {
     "riksbank": "Taxa básica do Riksbank (SWEA SECBREPOEFF)",
     "tbill": "Letra do Tesouro americano de 13 semanas (Yahoo ^IRX)",
     "ecb": "Taxa de depósito do BCE (FM.D.U2.EUR.4F.KR.DFR.LEV)",
+    "norway": "Juro interbancário de 3 meses da Noruega (OCDE via FRED, IR3TIB01NOM156N)",
+    "denmark": "Juro interbancário de 3 meses da Dinamarca (OCDE via FRED, IR3TIB01DKM156N)",
+    "mexico": "Juro interbancário de 3 meses do México (OCDE via FRED, IR3TIB01MXM156N)",
+    "chile": "Juro interbancário de 3 meses do Chile (OCDE via FRED, IR3TIB01CLM156N)",
 }
+FRED = {"norway": "IR3TIB01NOM156N", "denmark": "IR3TIB01DKM156N", "mexico": "IR3TIB01MXM156N",
+        "chile": "IR3TIB01CLM156N"}
 PER_DAY = {"cdi"}  # % per business day; the others are % a year
 
 
-def _get(url: str, retries: int = 3) -> bytes:
+def _get(url: str, retries: int = 3, agent: str = "prob-engine-research") -> bytes:
     last: Exception | None = None
     for attempt in range(retries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "prob-engine-research", "Accept": "*/*"})
+            req = urllib.request.Request(url, headers={"User-Agent": agent, "Accept": "*/*"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 return r.read()
         except Exception as exc:  # network hiccups
@@ -83,6 +93,15 @@ def _fetch_ecb(end: pd.Timestamp) -> pd.Series:
     return pd.Series(df.OBS_VALUE.astype(float).to_numpy(), index=pd.to_datetime(df.TIME_PERIOD))
 
 
+def _fetch_fred(series: str, end: pd.Timestamp) -> pd.Series:
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series}"
+    # FRED stalls requests from clients it does not recognise; it answers a plain curl
+    df = pd.read_csv(io.BytesIO(_get(url, agent="curl/8.7.1")))
+    df.columns = ["date", "value"]
+    s = pd.Series(pd.to_numeric(df.value, errors="coerce").to_numpy(), index=pd.to_datetime(df.date))
+    return s[(s.index >= FROM) & (s.index <= end)]
+
+
 def _fetch_tbill(end: pd.Timestamp, refresh: bool) -> pd.Series:
     raw = load_prices(["^IRX"], RATES_CACHE, refresh=refresh)
     if "^IRX" not in raw:
@@ -107,6 +126,8 @@ def load_rate(name: str, refresh: bool = False, cache_dir: Path = RATES_CACHE) -
         s = _fetch_ecb(end)
     elif name == "tbill":
         s = _fetch_tbill(end, refresh)
+    elif name in FRED:
+        s = _fetch_fred(FRED[name], end)
     else:
         raise KeyError(name)
     s = s[~s.index.duplicated(keep="last")].sort_index().dropna()
@@ -130,8 +151,13 @@ def cash_index(rate: pd.Series, per_day: bool) -> pd.Series:
     return c.rename("cash")
 
 
-def load_cash(name: str, refresh: bool = False) -> pd.Series:
-    return cash_index(load_rate(name, refresh), name in PER_DAY)
+def load_cash(name: str, refresh: bool = False, extend_to: pd.Timestamp | None = None) -> pd.Series:
+    """Value of 1 kept in cash. `extend_to` carries the last published rate
+    up to that date (monthly series are published weeks late)."""
+    rate = load_rate(name, refresh)
+    if extend_to is not None and rate.index[-1] < extend_to:
+        rate = pd.concat([rate, pd.Series([rate.iloc[-1]], index=[pd.Timestamp(extend_to)])])
+    return cash_index(rate, name in PER_DAY)
 
 
 def period_cash(cash: pd.Series, calendar: pd.DatetimeIndex, dates: pd.DatetimeIndex, hold: int) -> np.ndarray:

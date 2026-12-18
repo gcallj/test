@@ -500,3 +500,57 @@ class StrategySearch2Test(unittest.TestCase):
         h = holm({k: 0.001 for k in "abcd"})
         need = sorted(round(NormalDist().inv_cdf(1 - v[0] / 2), 2) for v in h.values())
         self.assertEqual(need, [1.96, 2.24, 2.39, 2.5])
+
+
+class StrategySearch3Test(unittest.TestCase):
+    def test_dividend_column_and_adjusted_close_step_agree(self):
+        from analysis.prob_engine.dividends import dividends, dividends_from_prices, trailing_yield
+        idx = pd.bdate_range("2020-01-01", periods=6)
+        close = pd.Series([100.0, 100, 98, 98, 99, 99], index=idx)
+        # a dividend of 2 with ex-day on the third bar: every earlier adjusted close is scaled by 1 - 2/100
+        adj = close * np.where(np.arange(6) < 2, 0.98, 1.0)
+        df = pd.DataFrame({"close": close, "adj_close": adj, "dividend_yahoo": [0, 0, 2.0, 0, 0, 0]})
+        d = dividends_from_prices(df)
+        self.assertAlmostEqual(d.iloc[2], 2.0)
+        self.assertEqual(float(d.drop(idx[2]).abs().sum()), 0.0)
+        self.assertEqual(dividends(df).tolist(), [0, 0, 2.0, 0, 0, 0])
+        self.assertAlmostEqual(trailing_yield(df).iloc[-1], 2.0 / 99)
+
+    def test_rotation_keeps_holders_within_the_buffer(self):
+        from analysis.prob_engine import strategy_search3 as S3
+        tick = np.array([f"s{i:02d}" for i in range(30)])
+        mom = np.linspace(1.0, 0.0, 30)  # s00 best ... s29 worst
+        rows = np.arange(30)
+        first = S3.rotation_pick(mom, tick, rows, set())
+        self.assertEqual(tick[first].tolist(), [f"s{i:02d}" for i in range(10)])
+        held = {"s15", "s25", "s03"}  # s15 is 16th (kept), s25 is 26th (sold), s03 is 4th
+        got = set(tick[S3.rotation_pick(mom, tick, rows, held)])
+        self.assertEqual(len(got), 10)
+        self.assertIn("s15", got)
+        self.assertNotIn("s25", got)
+        self.assertEqual(got - {"s15"}, {f"s{i:02d}" for i in range(9)})
+
+    def test_signals_look_only_backwards(self):
+        from analysis.prob_engine.strategy_search3 import stock_signals
+        idx = pd.bdate_range("2010-01-01", periods=900)
+        rng = np.random.default_rng(0)
+        c = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.01, 900))), index=idx)
+        lidx = pd.Series(np.cumsum(rng.normal(0, 0.01, 900)), index=idx)
+        cash = pd.Series(np.linspace(1.0, 1.2, 900), index=idx)
+        full = stock_signals(c, lidx, cash, None)
+        cut = stock_signals(c.iloc[:800], lidx.iloc[:800], cash.iloc[:800], None)
+        cols = ["beta", "mom", "mom6", "vol", "resid_mom", "ivol", "high52", "maxret", "strev", "ltrev", "season"]
+        pd.testing.assert_frame_equal(full[cols].iloc[:800].reset_index(drop=True), cut[cols])
+        i = 850
+        self.assertAlmostEqual(full.ltrev.iat[i], c.iat[i - 252] / c.iat[i - 756] - 1)
+        want = np.mean([c.iat[i - 252 * k + 21] / c.iat[i - 252 * k + 1] - 1 for k in (1, 2, 3)])
+        self.assertAlmostEqual(full.season.iat[i], want)
+
+    def test_pool_prices_are_divided_by_local_cash(self):
+        from analysis.prob_engine.markets import _excess
+        idx = pd.bdate_range("2020-01-01", periods=3)
+        raw = pd.DataFrame({"Open": 10.0, "High": 11.0, "Low": 9.0, "Close": [10.0, 10.5, 11.0], "Volume": 5}, index=idx)
+        cash = pd.Series([1.0, 1.05], index=[idx[0], idx[1]])  # the last value carries over
+        got = _excess(raw, cash)
+        self.assertEqual(got.Close.round(10).tolist(), [10.0, 10.0, round(11.0 / 1.05, 10)])
+        self.assertEqual(got.Volume.tolist(), [5, 5, 5])
