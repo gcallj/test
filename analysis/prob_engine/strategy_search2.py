@@ -2,7 +2,7 @@
 markets, and alpha net of cash.
 
 Written and committed before the first run, like strategy_search.py (test
-11). Every candidate is reported, pass or fail.
+10). Every candidate is reported, pass or fail.
 
 Questions
   * Does momentum keep its gain on the B3 with less risk when it is taken
@@ -21,14 +21,14 @@ Candidates, four, one setting each:
   minus one (momentum_test). Beta: 252 sessions of daily log returns against
   the market series (strategy_search).
 
-Measure, changed from test 11 before any run: Jensen's alpha, the intercept
+Measure, changed from test 10 before any run: Jensen's alpha, the intercept
 of (r - c) = a + b (u - c) over 20-session periods, where r is the rule's
 net return, u the equal-weight portfolio of all eligible stocks of the same
 market (the yardstick) and c what cash earned over the same sessions
 (rates.py: the CDI on the B3, the Riksbank policy rate in Sweden, the
 13-week T-bill in the USA, the ECB deposit rate in Europe). Annualized by
 252/20, with the t of the same regression; the median of the 20 rebalance
-grids. With c = 0 it is test 11's measure, reported alongside as raw alpha.
+grids. With c = 0 it is test 10's measure, reported alongside as raw alpha.
 Why: under the CAPM a portfolio with beta b earns (1 - b) c on top of b u, so
 the raw measure books that as alpha. With the CDI near 10% a year since 2011
 this is about 4 points a year for a portfolio of beta 0.6 on the B3; in
@@ -38,14 +38,14 @@ Yardstick, as in stage_rule_test: equal weight, 20-session holds entered at
 the close after the signal, 0.55% round trip on turnover, all 20 grids. A
 rule that is out of the market holds cash at the local rate (no longer at
 zero); leaving and coming back are turnover like any other trade.
-Eligibility as in test 11: 777 sessions of history before the signal day,
+Eligibility as in test 10: 777 sessions of history before the signal day,
 so the low-beta third is the rule that passed there. Sharpe is on returns
 above cash.
 
 Markets and periods (first rebalance on or after 2003-03-01 outside the B3):
   B3      Ibovespa: calendar, beta, ma200    2011–2026: 2011–2018, 2019–2026
   Sweden  equal-weight index of the list     2003–2026: 2003–2010, 2011–2018,
-          (test 11's amendment)                         2019–2026
+          (test 10's amendment)                         2019–2026
   USA     S&P 500                            as Sweden
   Europe  sessions both the DAX and the      as Sweden
           CAC 40 closed (markets.py)
@@ -64,10 +64,10 @@ can replace one that failed):
   lowbeta, mom (top third) and mom_bot (bottom third), and mom over mom_bot;
   lowbeta_and_mom: low-beta third and top momentum third, sorted apart;
   lowbeta_mom over lowbeta: does momentum add anything within low beta;
-  ma200 and halloween (test 11's rules) with cash at the local rate;
+  ma200 and halloween (test 10's rules) with cash at the local rate;
   the raw alpha of every rule.
 
-Why ma200 and halloween with the CDI are checks and not candidates: test 11
+Why ma200 and halloween with the CDI are checks and not candidates: test 10
 already ran them on the B3 with cash at zero, raw alpha -3.2% (t -1.07) and
 -0.9% (t -0.30), in the market 61% and 48% of the time with betas of 0.59
 and 0.54. Paying the CDI on cash and subtracting it from both sides nearly
@@ -88,10 +88,10 @@ Data, counted before the pre-registration was committed (no returns were
 computed): eligible stocks grow from 46 (2011) to 76 on the B3, from 62
 (2003) to 106 in Sweden, from 82 to 101 in the USA (BK has no data on
 Yahoo) and from 60 to 81 in Europe. Cash over the test periods: 9.7% a year
-on the B3, 1.4% in Sweden, 1.8% in the USA, 0.9% in Europe. As in test 11,
+on the B3, 1.4% in Sweden, 1.8% in the USA, 0.9% in Europe. As in test 10,
 a few rebalance dates find few quoted stocks (21 of 3,936 periods on the B3,
 mostly in 2011; 4 of 5,955 in Sweden, the first days of March 2003); they
-are kept, so the yardstick is test 11's.
+are kept, so the yardstick is test 10's.
 """
 
 from __future__ import annotations
@@ -108,7 +108,7 @@ from analysis.prob_engine import markets, rates
 from analysis.prob_engine import stage_rule_test as R
 from analysis.prob_engine import strategy_search as S
 
-HIST = S.HIST  # 777 sessions, as test 11
+HIST = S.HIST  # 777 sessions, as test 10
 MOM = 252
 SKIP = 21
 OUT_START = "2003-03-01"
@@ -247,7 +247,7 @@ def portfolio(p: pd.DataFrame, mask: pd.Series, invested: pd.Series | None, cash
 
 
 def metrics(r: np.ndarray, u: np.ndarray, c: np.ndarray) -> dict:
-    """Jensen's alpha (on returns above cash) and the raw alpha of test 11."""
+    """Jensen's alpha (on returns above cash) and the raw alpha of test 10."""
     a, at, b = S.alpha_t(r - c, u - c)
     ar, art, _ = S.alpha_t(r, u)
     x = r - c
