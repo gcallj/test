@@ -436,3 +436,67 @@ class StrategySearchTest(unittest.TestCase):
         self.assertEqual(out.turnover.tolist(), [1.0, 1.0, 1.0])
         self.assertAlmostEqual(out.net.iloc[1], -R.COST_ONE_WAY)
         self.assertAlmostEqual(out.net.iloc[0], 0.03 - R.COST_ONE_WAY)
+
+
+class CashRateTest(unittest.TestCase):
+    def test_cash_index_accrues_per_business_day_or_per_calendar_day(self):
+        from analysis.prob_engine.rates import cash_index, period_cash
+        days = pd.to_datetime(["2020-01-02", "2020-01-03", "2020-01-06", "2020-01-07"])
+        cdi = cash_index(pd.Series([0.05, 0.05, 0.05, 0.05], index=days), per_day=True)
+        self.assertAlmostEqual(cdi.loc["2020-01-02"], 1.0)
+        self.assertAlmostEqual(cdi.loc["2020-01-06"], 1.0005 ** 2)  # Friday's rate pays once
+        yearly = cash_index(pd.Series([3.6, 3.6], index=days[[0, 3]]), per_day=False)
+        self.assertAlmostEqual(yearly.loc["2020-01-06"], (1 + 0.036 / 360) ** 4)  # the weekend accrues
+        # a period runs from the close after the signal to `hold` sessions later
+        cal = pd.DatetimeIndex(days)
+        got = period_cash(cdi, cal, cal[:1], hold=2)
+        self.assertAlmostEqual(got[0], cdi.loc["2020-01-07"] / cdi.loc["2020-01-03"] - 1)
+        with self.assertRaises(ValueError):
+            period_cash(cdi, cal, cal[1:2], hold=2)
+
+
+class StrategySearch2Test(unittest.TestCase):
+    def test_jensen_alpha_does_not_count_cash_as_skill(self):
+        from analysis.prob_engine.strategy_search2 import metrics
+        rng = np.random.default_rng(3)
+        u = rng.normal(0.012, 0.06, 400)
+        c = np.full(400, 0.008)  # about 10% a year, like the CDI
+        mix = 0.6 * u + 0.4 * c  # 60% stocks, 40% cash: no skill at all
+        m = metrics(mix, u, c)
+        self.assertAlmostEqual(m["alpha"], 0.0, places=10)
+        self.assertAlmostEqual(m["beta"], 0.6)
+        self.assertAlmostEqual(m["alpha_raw"], 0.4 * 0.008 * 252 / 20)  # what the raw measure books
+        same = metrics(mix, u, np.zeros(400))
+        self.assertAlmostEqual(same["alpha"], same["alpha_raw"])
+
+    def test_low_beta_momentum_sorts_momentum_within_the_low_beta_third(self):
+        from analysis.prob_engine.strategy_search2 import rules
+        n = 9
+        p = pd.DataFrame({"period": 0, "date": pd.Timestamp("2020-06-01"), "ticker": list("abcdefghi"),
+                          "beta": np.arange(n, dtype=float), "mom": [0.1, 0.3, 0.2, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4],
+                          "ret": 0.0})
+        index = pd.Series(100.0, index=pd.bdate_range("2019-01-01", "2020-06-30"))
+        got = rules(p, index)
+        self.assertEqual(p.ticker[got["lowbeta"][0]].tolist(), ["a", "b", "c"])
+        self.assertEqual(p.ticker[got["lowbeta_mom"][0]].tolist(), ["b"])  # best momentum of a, b, c
+        self.assertEqual(p.ticker[got["mom"][0]].tolist(), ["d", "e", "f"])
+        self.assertEqual(p.ticker[got["lowbeta_and_mom"][0]].tolist(), [])
+
+    def test_cash_periods_earn_the_cash_rate(self):
+        from analysis.prob_engine import stage_rule_test as R
+        from analysis.prob_engine.strategy_search2 import portfolio
+        p = pd.DataFrame({"period": [0, 0, 1, 1, 2, 2], "ticker": ["A", "B"] * 3,
+                          "date": pd.to_datetime(["2020-01-02"] * 2 + ["2020-02-03"] * 2 + ["2020-03-02"] * 2),
+                          "ret": [0.02, 0.04, -0.10, -0.05, 0.03, 0.01]})
+        cash = pd.Series([0.01, 0.009, 0.008])
+        out = portfolio(p, pd.Series(True, index=p.index), pd.Series({0: True, 1: False, 2: True}), cash)
+        self.assertEqual(out.turnover.tolist(), [1.0, 1.0, 1.0])
+        self.assertAlmostEqual(out.net.iloc[1], 0.009 - R.COST_ONE_WAY)
+        self.assertEqual(out.cash.tolist(), [0.01, 0.009, 0.008])
+
+    def test_holm_marks_for_four_candidates(self):
+        from statistics import NormalDist
+        from analysis.prob_engine.strategy_search import holm
+        h = holm({k: 0.001 for k in "abcd"})
+        need = sorted(round(NormalDist().inv_cdf(1 - v[0] / 2), 2) for v in h.values())
+        self.assertEqual(need, [1.96, 2.24, 2.39, 2.5])
