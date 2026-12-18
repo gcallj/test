@@ -31,6 +31,8 @@
 .pa-table th { text-align: left; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); position: sticky; top: 0; background: var(--color-panel); white-space: nowrap; }
 .pa-table td { padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
 .pa-table td.pa-wrap { white-space: normal; min-width: 160px; }
+.pa-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--cds-text-secondary); margin: var(--cds-gap-xs) 0; }
+.pa-legend .pa-sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 .pa-table td.pa-num, .pa-table th.pa-num { text-align: right; }
 .pa-table tbody tr { cursor: pointer; }
 .pa-table tbody tr.pa-sel td { background: color-mix(in srgb, var(--color-fg) 7%, transparent); font-weight: var(--cds-font-weight-medium); }
@@ -184,8 +186,21 @@
     <p data-draw="stage-note">—</p>
   </div>
 
+  <div id="teste-invertida" data-embeddable>
+    <h3 class="pa-h3">4. A regra invertida funciona fora da amostra?</h3>
+    <p class="pa-small" data-draw="rule-caption">—</p>
+    <div class="pa-chart" data-draw="rule-chart" data-source="rule_test"></div>
+    <div data-draw="rule-note">—</div>
+    <div class="pa-table-wrap">
+      <table class="pa-table" id="tabela-invertida">
+        <thead><tr><th>Regra</th><th class="pa-num">2011–2018: mediana (pior a melhor)</th><th class="pa-num">2019–2026: mediana (pior a melhor)</th><th class="pa-num">Datas com ganho, 2019–2026</th><th class="pa-num">Ações na carteira, 2019–2026</th></tr></thead>
+        <tbody data-draw="rule-table"></tbody>
+      </table>
+    </div>
+  </div>
+
   <div id="teste-ga" data-embeddable>
-    <h3 class="pa-h3">4. Os sinais de COMPRA do GA acertaram o que prometiam?</h3>
+    <h3 class="pa-h3">5. Os sinais de COMPRA do GA acertaram o que prometiam?</h3>
     <p class="pa-small">Todos os sinais gravados no histórico do repositório entre <span data-draw="ga-from" data-source="ga_trades" data-field="first_date" data-row="0">—</span> e <span data-draw="ga-to" data-source="ga_trades" data-field="last_date" data-row="0">—</span>, comparados com o que o preço fez depois. Ordem limite na entrada válida por 5 pregões; alvo e stop do próprio sinal; sinais repetidos do mesmo ativo em 20 dias contam uma vez.</p>
     <div class="pa-kpis">
       <div class="pa-kpi"><div class="pa-kpi-label">Acerto prometido pelo backtest</div><div class="pa-kpi-num" data-draw="ga-claimed" data-source="ga_trades" data-field="uniq_claimed_wr" data-row="0">—</div></div>
@@ -201,7 +216,7 @@
   </div>
 
   <div id="teste-ranking">
-    <h3 class="pa-h3">5. Dá para escolher as ações que vão subir mais?</h3>
+    <h3 class="pa-h3">6. Dá para escolher as ações que vão subir mais?</h3>
     <p data-draw="ic-note">—</p>
   </div>
 </section>
@@ -210,7 +225,7 @@
   <h2 class="pa-h2">O que mais testar, em ordem de prioridade</h2>
   <ol class="pa-list">
     <li><b>Parar de otimizar os genes do GA e corrigir a régua.</b> Os ciclos automáticos rejeitaram mais de 2 mil variações desde abril e o alpha anualizado segue negativo nos relatórios do próprio repositório. Antes de qualquer novo sweep, trocar o critério de aceite por um holdout intocado e por resultado depois de custos, como fizemos aqui.</li>
-    <li><b>Revisar as regras de estágio contra os dados.</b> “Ideal” (gatilho de COMPRA) rendeu abaixo da média e “atrasado” (AGUARDAR) rendeu acima, em ações. Testar inverter: comprar força (momento de 3 a 12 meses) em vez de proximidade da MM50.</li>
+    <li><b>Medir qualquer regra nova contra a carteira com todas as ações.</b> A regra invertida não se sustentou depois de 2018 (gráfico 4), e a regra de COMPRA do GA ficou abaixo dessa carteira desde 2019. Rodar cada candidata em todas as datas de troca possíveis, como no gráfico 4, antes de usar. Próximo candidato: momento de 3 a 12 meses, que é uma medida diferente da distância à MM50.</li>
     <li><b>Dimensionar posição e stop pela volatilidade.</b> É o único fator que mostrou poder preditivo fora da amostra. Stops e alvos em múltiplos da volatilidade diária, com o mesmo risco em reais por operação.</li>
     <li><b>Calibrar o “win rate” exibido nos sinais.</b> Mostrar o acerto previsto com o intervalo de confiança e recalibrar com os resultados reais, mês a mês, como no gráfico 2.</li>
     <li><b>Testar dados que não vêm do preço:</b> fluxo estrangeiro, juros futuros (DI), câmbio, revisões de lucro, datas de resultado e de proventos, e eventos como a eleição de outubro de 2026. Indicadores só de preço já foram exauridos.</li>
@@ -235,3 +250,4 @@
 <script src="app.js"></script>
 <script src="detail.js"></script>
 <script src="tests.js"></script>
+<script src="rule.js"></script>

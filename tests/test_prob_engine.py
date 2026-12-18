@@ -167,3 +167,40 @@ class Wilson(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StageRuleTest(unittest.TestCase):
+    """The walk-forward stage pick may only use periods already resolved."""
+
+    @staticmethod
+    def _panel(n_periods, ret_of):
+        from analysis.prob_engine import stage_rule_test as R
+        rows = []
+        dates = pd.bdate_range("2015-01-01", periods=n_periods * R.HOLD)[:: R.HOLD]
+        for k in range(n_periods):
+            for stage in (R.IDEAL, R.ATRASADO):
+                for j in range(3):
+                    rows.append({"date": dates[k], "period": k, "ticker": f"T{stage}{j}", "stage": stage,
+                                 "dist_ma50": 0.0, "ret": ret_of(k, stage), "adv": 1e6, "ibov_ret": 0.0})
+        return pd.DataFrame(rows)
+
+    def test_adaptive_ignores_unresolved_period(self):
+        from analysis.prob_engine import stage_rule_test as R
+        k = 30
+        # "atrasado" only wins in period k-1, whose return ends after the signal at k
+        p = self._panel(k + 2, lambda m, s: 1.0 if (s == R.ATRASADO and m == k - 1) else (0.01 if s == R.IDEAL else 0.0))
+        self.assertEqual(R.adaptive_choice(p, k), R.IDEAL)
+        self.assertEqual(R.adaptive_choice(p, k + 1), R.ATRASADO)
+        self.assertIsNone(R.adaptive_choice(p, R.MIN_TRAIN_PERIODS))
+
+    def test_empty_rule_holds_universe(self):
+        from analysis.prob_engine import stage_rule_test as R
+        p = self._panel(3, lambda m, s: 0.02 if s == R.IDEAL else -0.01)
+        p = p[p.stage == R.IDEAL].reset_index(drop=True)  # no "atrasado" at all
+        long, _ = R.portfolios(p, adaptive=False)
+        only = long[long.strategy == "so_atrasado"]
+        uni = long[long.strategy == "universo"]
+        self.assertTrue((only.n == 0).all())
+        np.testing.assert_allclose(only.gross.to_numpy(), uni.gross.to_numpy())
+        # first period buys everything: one-way cost on a full turnover
+        self.assertAlmostEqual(float(uni.net.iloc[0]), 0.02 - R.COST_ONE_WAY)

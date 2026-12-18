@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from analysis.prob_engine import signal_audit, stage_test, walkforward as wf
+from analysis.prob_engine import signal_audit, stage_rule_test, stage_test, walkforward as wf
 from analysis.prob_engine.engine import (
     ESTIMATORS,
     YS,
@@ -360,6 +360,36 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
                                "race5": _pct(r.race5), "race5_diff": _pct(r.race5_diff, 2),
                                "race5_t": _num(r.race5_diff_t, 2)})
 
+    # ---------------------------------------------------------- inverted rule, out of sample
+    sf_eq = stage_test.stage_frame(assets, "equity", market["b3"])
+    split_rows = []
+    for lab, s, e in stage_rule_test.PERIODS:
+        m = pd.Series(True, index=sf_eq.index)
+        if s:
+            m &= sf_eq.date >= s
+        if e:
+            m &= sf_eq.date < e
+        for _, r in stage_test.stage_table(sf_eq[m]).iterrows():
+            split_rows.append({"period": lab, "stage": r.stage, "action": STAGE_ACTION.get(r.stage),
+                               "n_obs": int(r.n_obs),
+                               "exc20_diff": _pct(r.exc20_diff, 2), "exc20_t": _num(r.exc20_diff_t, 2),
+                               "exc60_diff": _pct(r.exc60_diff, 2), "exc60_t": _num(r.exc60_diff_t, 2)})
+    grid, picks = stage_rule_test.offset_study(assets, market["b3"])
+    rule_rows = []
+    for _, r in stage_rule_test.offset_table(grid).iterrows():
+        rule_rows.append({"period": r.period, "strategy": r.strategy, "label": r.label,
+                          "vs_med": _pct(r.vs_med, 1), "vs_min": _pct(r.vs_min, 1), "vs_max": _pct(r.vs_max, 1),
+                          "pos_share": _pct(r.pos_share, 0), "t_med": _num(r.t_med, 2),
+                          "n_med": _num(r.n_med, 1), "empty_share": _pct(r.empty_share, 0),
+                          "turnover": _pct(r.turnover, 0), "grids": int(r.grids)})
+    pk = picks.dropna()
+    rule_summary = [
+        {"metric": "adaptive_periods", "value": int(len(pk))},
+        {"metric": "adaptive_atrasado", "value": int((pk.stage == "Stage 2 Alta - atrasado").sum())},
+        {"metric": "hold_sessions", "value": stage_rule_test.HOLD},
+        {"metric": "cost_round_trip_pct", "value": _pct(2 * stage_rule_test.COST_ONE_WAY, 2)},
+    ]
+
     # ---------------------------------------------------------- GA audit
     ga_groups, ga_trades = [], []
     if signals_path and signals_path.exists():
@@ -395,6 +425,7 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
     # ---------------------------------------------------------- write
     code = Path(__file__).read_text()
     engine_code = (Path(__file__).parent / "engine.py").read_text()
+    rule_code = (Path(__file__).parent / "stage_rule_test.py").read_text()
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     common = [
         {"label": "report.py", "value": code, "type": "code", "lang": "python"},
@@ -413,6 +444,9 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
         "validation_summary": (summary_rows, []),
         "reliability": (rel_rows, []),
         "stages": (stage_rows, []),
+        "rule_test": (rule_rows, [{"label": "stage_rule_test.py", "value": rule_code, "type": "code", "lang": "python"}]),
+        "rule_split": (split_rows, []),
+        "rule_summary": (rule_summary, []),
         "ga_groups": (ga_groups, []),
         "ga_trades": (ga_trades, []),
         "skipped": (skipped_rows, []),

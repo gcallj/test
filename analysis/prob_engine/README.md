@@ -27,6 +27,9 @@ python -m pytest tests/test_prob_engine.py
   e da classe) e intervalos de Wilson.
 - `walkforward.py`: previsões mensais só com dados disponíveis na data; Brier skill, calibração e IC.
 - `stage_test.py`: retorno acima do IBOV por estágio, erro agrupado por mês.
+- `stage_rule_test.py`: regras de estágio em carteira (peso igual, troca a cada 20 pregões,
+  custo incluído), lidas em 2011–2018 e testadas em 2019–2026, em todas as 20 datas de troca
+  possíveis, mais um walk-forward que reescolhe o estágio só com retornos já realizados.
 - `signal_history.py` e `signal_audit.py`: sinais do GA gravados no git e o que aconteceu depois.
 - `report.py`: gera os JSON `{rows, meta}` que o painel lê.
 - `dashboard/`: a página do painel (HTML + scripts).
@@ -40,3 +43,7 @@ python -m pytest tests/test_prob_engine.py
   sinais (floats do numpy) a segunda cláusula de Stage 3 nunca disparava, enquanto o filtro de
   treino (floats do Python) a aplicava. Corrigido; afeta 0,05% dos pregões (Base → Topo).
   `minervini_stage_codes(..., legacy_stage3=True)` reproduz a regra antiga.
+- Regra invertida (comprar “atrasado”, evitar “ideal”): ganhava em 2011–2018 (+15% ao ano sobre
+  a carteira de todas as ações, mediana das 20 datas de troca) e não se repetiu em 2019–2026
+  (+2,8%, positivo em 60% das datas). Evitar “ideal” não muda nada. A regra de COMPRA do GA
+  ficou abaixo dessa carteira em todas as 20 datas desde 2019 (mediana −7,2% ao ano).
