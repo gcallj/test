@@ -176,11 +176,12 @@ borda, desenhos vazios e rótulos cortados. Também testa os links entre abas, a
 `#hash`. As capturas ficam em `harness/shots/`. O `--caption 13.5` simula uma fonte mais
 larga, como a real.
 
-## Tarefa agendada na nuvem
+## Atualização dos dados
 
-Há uma tarefa agendada (`trig_01X4eVER5328NyCdKiVGQpdD`) para 2026-12-19 00:30 UTC. Ela
-acorda a sessão na nuvem para atualizar os preços e publicar os JSON que mudaram. Se o Mac
-publicar antes, o `ifVersion` impede sobrescrever, mas combine com o usuário quem atualiza.
+A atualização agendada na nuvem foi cancelada a pedido do usuário. Agora quem atualiza os
+preços e publica no painel é a sessão do Mac: rode o relatório com `--refresh-prices` depois
+do fechamento (18h30 em São Paulo; cripto depois da meia-noite UTC) e publique só os JSON que
+mudaram.
 
 ## Convenções
 
