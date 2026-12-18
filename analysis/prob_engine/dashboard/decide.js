@@ -615,6 +615,18 @@
     if (ses) out.push(card('ev-se', 'Momento de 12 meses na bolsa sueca', tByT(ses.t), msv('se_spread_12m_full', 'value', yr(ses.value)),
       PA.node('span', null, 'entre o terço superior e o inferior, 2011–2026 (t = ', msv('se_spread_12m_full', 't', PA.num(ses.t)), '). O resultado da B3 não se repetiu: trate a recomendação como sinal moderado.'),
       '#teste-suecia', Math.abs(Number(ses.t)) < 2 ? 'Não se repetiu' : null));
+    const lb = PA.find(PA.rows('se_search_verdict'), { strategy: 'lowbeta' });
+    const nPass = (PA.rows('se_search_verdict') || []).filter((r) => r.passed === true || r.passed === 'true').length;
+    const nAll = (PA.rows('se_search_verdict') || []).length;
+    if (lb) {
+      const ok = lb.passed === true || lb.passed === 'true';
+      out.push(card('ev-search', 'Beta baixo, na Suécia e na B3', ok ? 'ok' : 'bad',
+        PA.v(yr(lb.alpha_se), 'se_search_verdict', 'alpha_se', { strategy: 'lowbeta' }),
+        PA.node('span', null, 'de alfa na Suécia, 2003–2026 (t = ', PA.v(PA.num(lb.t_se), 'se_search_verdict', 't_se', { strategy: 'lowbeta' }),
+          '), e ', PA.v(PA.spct(lb.alpha_b3), 'se_search_verdict', 'alpha_b3', { strategy: 'lowbeta' }), ' na B3. ',
+          `A única de ${nAll} regras que passou${nPass === 1 ? '' : ` (passaram ${nPass})`}: menos risco com retorno parecido, não retorno maior.`),
+        '#teste-busca', ok ? 'Funciona (risco)' : null));
+    }
     if (!out.length) { PA.empty(el, 'mom_summary'); return; }
     el.replaceChildren(...out);
   });

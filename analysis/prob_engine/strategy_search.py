@@ -26,6 +26,13 @@ grids). Eligible stocks need 777 sessions of history (the 36-month regression
 plus the skipped month), the same for every rule, so in Sweden the test starts
 in 2003. Cash earns zero, which is against ma200 and halloween.
 
+Index (amended before any result was seen: the first run stopped on it): on
+Yahoo Finance the OMXS30 starts in 2010, so for Sweden the market series is
+the equal-weight average of the listed stocks (sweden.equal_weight_index),
+used for the calendar, beta, residuals and the ma200 rule. It shares the
+list's survivorship. A run from 2011 with the real OMXS30 is reported
+alongside as a check.
+
 Measure: alpha against the equal-weight portfolio of all eligible stocks
 (per-period r = a + b*u, a annualized, with its t), because several rules
 take less risk (lower volatility, cash part of the time). Raw excess return,
@@ -47,12 +54,17 @@ look worse.
 from __future__ import annotations
 
 import math
+from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
 
 from analysis.prob_engine import stage_rule_test as R
+from analysis.prob_engine.data import MARKET_TICKER, default_universe, load_prices
+from analysis.prob_engine.engine import prepare_asset
+from analysis.prob_engine.features import clean_ohlcv
 
+PRICES_FROM = "2000-01-01"  # the engine keeps prices from 2010; the 36-month window needs more
 SE_START = "2003-03-01"  # first month with 777 sessions behind the stocks listed since 2000
 REG = 756  # 36-month regression for residual momentum
 SKIP = 21
@@ -87,12 +99,39 @@ DETAIL = {
 SE_PERIODS = (("2003–2010", None, "2011-01-01"), ("2011–2018", "2011-01-01", R.SPLIT),
               ("2019–2026", R.SPLIT, None), ("2003–2026", None, None))
 B3_PERIODS = (("2011–2018", None, R.SPLIT), ("2019–2026", R.SPLIT, None), ("2011–2026", None, None))
+OMX_PERIODS = (("2013–2018", None, R.SPLIT), ("2019–2026", R.SPLIT, None), ("2013–2026", None, None))
+OMX_START = "2011-01-01"  # the OMXS30 starts in 2010; with 36 months of it, signals exist from 2013
+CURVES = ("universo", "lowbeta")
 SE_FULL = "2003–2026"
 B3_FULL = "2011–2026"
 
 
-def signal_frame(assets: dict, index: pd.Series, cls: str = "equity") -> pd.DataFrame:
-    """Every signal at every bar of every stock, from prices up to that close."""
+def load_b3(start: str = PRICES_FROM) -> tuple[dict, pd.Series]:
+    """The GA universe's stocks and the Ibovespa, with prices kept from `start`."""
+    tickers = default_universe()
+    raw = load_prices(tickers + [MARKET_TICKER])
+    ibov = clean_ohlcv(raw[MARKET_TICKER], MARKET_TICKER, start)[0]["Close"]
+    assets = {}
+    for t in tickers:
+        if t in raw:
+            a = prepare_asset(t, raw[t], {"b3": ibov}, start)
+            if a is not None and a.cls == "equity":
+                assets[t] = a
+    return assets, ibov
+
+
+def load_se(start: str = PRICES_FROM) -> tuple[dict, pd.Series, pd.Series]:
+    """Swedish stocks from `start`, their equal-weight index (the market
+    series of the search) and the OMXS30 (from 2010, for the check)."""
+    from analysis.prob_engine import sweden
+    assets, omx, _ = sweden.load_sweden(start=start)
+    return assets, sweden.equal_weight_index(assets), omx
+
+
+def signal_frame(assets: dict, index: pd.Series, cls: str = "equity",
+                 beta_windows: tuple[int, ...] = ()) -> pd.DataFrame:
+    """Every signal at every bar of every stock, from prices up to that close.
+    `beta_windows` adds beta over other windows (beta_<n>), for the checks."""
     lidx = np.log(index.astype(float))
     rows = []
     for t, a in assets.items():
@@ -109,6 +148,9 @@ def signal_frame(assets: dict, index: pd.Series, cls: str = "equity") -> pd.Data
         d["high52"] = (c / c.rolling(MOM).max()).to_numpy()
         d["dist200"] = (c / c.rolling(200).mean() - 1.0).to_numpy()
         d["resmom"] = residual_momentum(r, m).to_numpy()
+        for w in beta_windows:
+            mp = int(w * 0.95)
+            d[f"beta_{w}"] = (r.rolling(w, min_periods=mp).cov(m) / m.rolling(w, min_periods=mp).var()).to_numpy()
         rows.append(d)
     return pd.concat(rows, ignore_index=True)
 
@@ -196,7 +238,7 @@ def alpha_t(r: np.ndarray, u: np.ndarray) -> tuple[float, float, float]:
     e = r - a - b * u
     s2 = float(e @ e) / (n - 2)
     se = math.sqrt(s2 * (1.0 / n + u.mean() ** 2 / float(((u - u.mean()) ** 2).sum())))
-    return a, (a / se if se > 0 else np.nan), b
+    return a, (a / se if se > 1e-12 else np.nan), b
 
 
 def metrics(r: np.ndarray, u: np.ndarray) -> dict:
@@ -211,12 +253,20 @@ def metrics(r: np.ndarray, u: np.ndarray) -> dict:
             "max_dd": R._max_dd(r)}
 
 
+def _between(d: pd.DataFrame, start: str | None, end: str | None) -> pd.DataFrame:
+    if start:
+        d = d[d.date >= start]
+    if end:
+        d = d[d.date < end]
+    return d
+
+
 def study(assets: dict, index: pd.Series, market: str, start: str | None = None,
           periods=SE_PERIODS, cls: str = "equity") -> tuple[pd.DataFrame, pd.DataFrame]:
     """Per-grid metrics of every rule and period, and each rule's excess
     return over all stocks year by year (per grid)."""
     prep = make_prep(signal_frame(assets, index, cls))
-    rows, years = [], []
+    rows, years, curves = [], [], []
     for off in range(R.HOLD):
         dates = R.rebalance_dates(index, start=start or R.START, offset=off)
         p = prep(R.panel(assets, cls, index, dates))
@@ -225,20 +275,32 @@ def study(assets: dict, index: pd.Series, market: str, start: str | None = None,
         for name, d in ports.items():
             d = d.set_index("period")
             for lab, s, e in periods:
-                sel = d
-                if s:
-                    sel = sel[sel.date >= s]
-                if e:
-                    sel = sel[sel.date < e]
+                sel = _between(d, s, e)
                 u = base.net.reindex(sel.index).to_numpy()
                 rows.append({"market": market, "offset": off, "period": lab, "strategy": name,
                              "n": int(p[p.period.isin(sel.index)].groupby("period").size().median()),
                              "turnover": float(sel.turnover.mean()), "invested": float(sel.on.mean()),
                              **metrics(sel.net.to_numpy(), u)})
+            if name in CURVES:
+                value = np.concatenate([[1.0], np.cumprod(1 + d.net.to_numpy())[:-1]])
+                curves.append(pd.DataFrame({"market": market, "offset": off, "strategy": name,
+                                            "date": d.date.to_numpy(), "value": value}))
             ex = d.net - base.net.reindex(d.index)
             for y, v in ex.groupby(d.date.dt.year):
                 years.append({"market": market, "offset": off, "strategy": name, "year": int(y), "excess": float(v.sum())})
-    return pd.DataFrame(rows), pd.DataFrame(years)
+    return pd.DataFrame(rows), pd.DataFrame(years), pd.concat(curves, ignore_index=True)
+
+
+def curve_table(curves: pd.DataFrame) -> pd.DataFrame:
+    """Growth of 1 at each month end, median across the 20 grids. Each grid's
+    value is the one at its last rebalance in the month."""
+    out = []
+    for (mk, st), g in curves.groupby(["market", "strategy"], sort=False):
+        w = g.pivot_table(index="date", columns="offset", values="value").sort_index()
+        m = w.ffill().resample("ME").last().dropna()
+        med = m.median(axis=1)
+        out.append(pd.DataFrame({"market": mk, "strategy": st, "date": med.index, "value": (med / med.iloc[0]).to_numpy()}))
+    return pd.concat(out, ignore_index=True)
 
 
 def table(grid: pd.DataFrame) -> pd.DataFrame:
@@ -285,6 +347,7 @@ def verdict(tab: pd.DataFrame) -> pd.DataFrame:
         rows.append({"strategy": s, "label": LABELS[s], "detail": DETAIL[s],
                      "alpha_se": float(se.loc[(SE_FULL, s), "alpha_med"]), "t_se": t_full[s],
                      "p_se": p_two_sided(t_full[s]), "holm_threshold": h[s][0],
+                     "t_needed": NormalDist().inv_cdf(1 - h[s][0] / 2),
                      "alpha_p1": sub[0], "alpha_p2": sub[1], "alpha_p3": sub[2], "alpha_b3": b3a,
                      "t_b3": float(b3.loc[(B3_FULL, s), "alpha_t_med"]) if (B3_FULL, s) in b3.index else np.nan,
                      "pass_holm": c1, "pass_periods": c2, "pass_b3": c3, "passed": c1 and c2 and c3})
@@ -295,3 +358,64 @@ def years_table(years: pd.DataFrame) -> pd.DataFrame:
     """Excess over all stocks per rule and year, median across grids."""
     y = years[years.strategy != "universo"]
     return y.groupby(["market", "strategy", "year"]).excess.median().reset_index()
+
+
+CHECK_WINDOWS = (126, 504)
+CHECK_LABELS = {
+    "lowbeta": "Beta baixo (como testado: 252 pregões, terço)",
+    "lowbeta_126": "Beta em 126 pregões",
+    "lowbeta_504": "Beta em 504 pregões",
+    "lowbeta_q20": "Quinto de menor beta",
+    "lowbeta_q50": "Metade de menor beta",
+    "lowbeta_lowvol": "Terço de menor beta e menor volatilidade",
+}
+
+
+def check_rules(p: pd.DataFrame) -> dict[str, tuple[pd.Series, None]]:
+    """Neighbours of the rule that passed, to see whether the result hangs on
+    its exact setting. Not a search: none of these can replace it."""
+    rank = lambda col: p.groupby("period")[col].rank(pct=True)  # noqa: E731
+    rb = rank("beta")
+    return {
+        "universo": (pd.Series(True, index=p.index), None),
+        "lowbeta": (rb <= 1 / 3, None),
+        "lowbeta_126": (rank("beta_126") <= 1 / 3, None),
+        "lowbeta_504": (rank("beta_504") <= 1 / 3, None),
+        "lowbeta_q20": (rb <= 0.2, None),
+        "lowbeta_q50": (rb <= 0.5, None),
+        "lowbeta_lowvol": ((rb <= 1 / 3) & (rank("vol") <= 1 / 3), None),
+    }
+
+
+def check_study(assets: dict, index: pd.Series, market: str, start: str | None, periods) -> pd.DataFrame:
+    """The neighbours of check_rules on all grids, same metrics as study()."""
+    sig = signal_frame(assets, index, beta_windows=CHECK_WINDOWS)
+    cols = list(SIGNALS) + [f"beta_{w}" for w in CHECK_WINDOWS]
+    rows = []
+    for off in range(R.HOLD):
+        dates = R.rebalance_dates(index, start=start or R.START, offset=off)
+        p = R.panel(assets, "equity", index, dates).merge(sig, on=["ticker", "date"], how="left")
+        p = p[np.isfinite(p[cols]).all(axis=1)].reset_index(drop=True)
+        ports = {k: portfolio(p, m) for k, (m, _) in check_rules(p).items()}
+        base = ports["universo"].set_index("period")
+        for name, d in ports.items():
+            d = d.set_index("period")
+            for lab, s, e in periods:
+                sel = _between(d, s, e)
+                rows.append({"market": market, "offset": off, "period": lab, "strategy": name,
+                             "turnover": float(sel.turnover.mean()), "invested": 1.0, "n": 0,
+                             **metrics(sel.net.to_numpy(), base.net.reindex(sel.index).to_numpy())})
+    return pd.DataFrame(rows)
+
+
+def current(assets: dict, index: pd.Series, cls: str = "equity") -> pd.DataFrame:
+    """Each stock's beta, volatility and third at the latest close, with the
+    same eligibility as the test (777 sessions)."""
+    sig = signal_frame(assets, index, cls)
+    last = sig.groupby("ticker").date.max()
+    day = last.max()
+    s = sig[(sig.date == day)].copy()
+    s = s[np.isfinite(s[list(SIGNALS)]).all(axis=1)]
+    s["beta_pct"] = s.beta.rank(pct=True)
+    s["low_beta"] = s.beta_pct <= 1 / 3
+    return s[["ticker", "date", "beta", "vol", "beta_pct", "low_beta"]].sort_values("beta").reset_index(drop=True)

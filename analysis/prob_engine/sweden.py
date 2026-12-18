@@ -13,6 +13,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
+
 from analysis.prob_engine.data import REPO_ROOT, load_prices
 from analysis.prob_engine.engine import prepare_asset
 from analysis.prob_engine.features import clean_ohlcv
@@ -37,9 +40,10 @@ SE_TICKERS = (
 )
 
 
-def load_sweden(cache_dir: Path = SE_CACHE, refresh: bool = False):
+def load_sweden(cache_dir: Path = SE_CACHE, refresh: bool = False, start: str | None = None):
     """Prepared Swedish stocks (class "equity", market = OMXS30), the index
-    close and the tickers that could not be used, with the reason."""
+    close and the tickers that could not be used, with the reason. `start`
+    keeps prices from an earlier date than the engine's default."""
     raw = load_prices(list(SE_TICKERS) + [SE_INDEX], cache_dir, refresh=refresh)
     if SE_INDEX not in raw:
         raise RuntimeError("sem dados do índice OMXS30 (^OMX)")
@@ -50,10 +54,21 @@ def load_sweden(cache_dir: Path = SE_CACHE, refresh: bool = False):
         if t not in raw:
             skipped[t] = "sem dados no Yahoo Finance"
             continue
-        a = prepare_asset(t, raw[t], market)
+        a = prepare_asset(t, raw[t], market, start)
         if a is None:
             skipped[t] = "histórico curto"
             continue
         a.cls = "equity"
         assets[t] = a
     return assets, omx, skipped
+
+
+def equal_weight_index(assets: dict, min_names: int = 20) -> pd.Series:
+    """Daily level of the equal-weight average of the stocks' log returns, on
+    the days at least `min_names` of them traded. Stands in for the index
+    where the OMXS30 has no history (before 2010 on Yahoo Finance)."""
+    closes = pd.DataFrame({t: a.px["Close"] for t, a in assets.items()}).sort_index()
+    r = np.log(closes).diff()
+    keep = closes.notna().sum(axis=1) >= min_names
+    mean = r[keep].mean(axis=1, skipna=True).fillna(0.0)
+    return (100.0 * np.exp(mean.cumsum())).rename("equal_weight")

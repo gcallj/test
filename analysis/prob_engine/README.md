@@ -37,13 +37,18 @@ python -m pytest tests/test_prob_engine.py
   com alvo de 2x), checado na mínima de cada pregão, com saída no stop ou na abertura abaixo dele.
 - `sweden.py`: 110 ações de grande e média capitalização de Estocolmo e o índice OMXS30, para
   repetir os testes de momento e de stop em outro mercado.
+- `strategy_search.py`: busca pré-registrada de uma regra que funcione na Suécia. Nove regras só de
+  preço, a medida (alfa contra todas as ações) e a nota de corte (Holm para 9 testes, alfa positivo
+  em 2003–2010, 2011–2018 e 2019–2026, e na B3) foram fixadas no commit 3d6e388, antes da primeira
+  rodada. Usa preços desde 2000 (`prepare_asset(..., start=)`); o OMXS30 no Yahoo começa em 2010,
+  então o índice sueco é a média das ações da lista (`sweden.equal_weight_index`).
 - `ga_filter_test.py`: regra de COMPRA do GA com e sem o terço de menor momento de 12 meses, no
   histórico (régua acima) e nos sinais reais de mar–abr/2026.
 - `signal_history.py` e `signal_audit.py`: sinais do GA gravados no git e o que aconteceu depois.
 - `report.py`: gera os JSON `{rows, meta}` que o painel lê, incluindo `plan` (stop e alvo por
   volatilidade), `ladder` (chance de tocar cada nível), `prices` (último ano com médias),
   `mom_years` (momento ano a ano), `stop_test` e `stop_pos` (teste de stop) e `se_test`,
-  `se_years` e `se_skipped` (bolsa sueca).
+  `se_years` e `se_skipped` (bolsa sueca), e `se_search*` e `se_lowbeta_now` (busca na Suécia).
 - `dashboard/`: a página do painel (HTML + scripts). `decide.js` desenha a camada de decisão:
   mercado, mapa momento × risco, recomendação, plano de operação e gráficos de preço e de níveis.
 
@@ -89,6 +94,14 @@ python -m pytest tests/test_prob_engine.py
   acima da média em 10 de 16 anos; +1,5% em 2011–2018 e −1,5% em 2019–2026. A regra de COMPRA do
   GA também ficou abaixo da média (−4,4% ao ano em 2019–2026). Por isso a recomendação de
   momento é tratada como sinal moderado.
+- Busca na Suécia (2003–2026, 82 ações na mediana): só o terço de menor beta passou. Alfa de +4,8%
+  ao ano (t = 3,98; o limite de Holm era 2,77), positivo nos três períodos (+6,5%, +3,9%, +4,4%) e
+  na B3 (+4,5%, t = 2,3). Com o OMXS30 real em 2013–2026: +5,2% (t = 3,1). Janelas de 126 e 504
+  pregões, quinto e metade de menor beta dão o mesmo sinal nos dois mercados. O ganho é de risco,
+  não de retorno: na Suécia, 18,9% contra 17,9% ao ano, volatilidade 15,1% contra 18,7%, queda
+  máxima −41% contra −52%; perde nas altas fortes (2009: −19%; 2020: −12%). Baixa volatilidade
+  ficou perto (t = 2,42), sem passar. Reversão de 1 mês foi o pior (−4,3% ao ano; −8,6% na B3), e
+  índice acima da média de 200 só funcionou em 2003–2010.
 - Filtro de momento nas compras do GA: +1,2% ao ano sobre a regra original (t = 1,7), mas tira só
   7,6% das compras e a regra filtrada segue −6,7% ao ano abaixo da carteira de todas as ações em
   2019–2026. Nos sinais reais, 24 de 90 compras estavam no terço de menor momento: acerto 25% e

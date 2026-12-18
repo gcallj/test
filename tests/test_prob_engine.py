@@ -390,3 +390,49 @@ class StopTest(unittest.TestCase):
         self.assertAlmostEqual(stopped.turnover.iloc[1], 0.5)  # A was cash, bought back
         self.assertAlmostEqual(stopped.left.iloc[0], 0.5)
         self.assertAlmostEqual(stopped.net.iloc[0], (-0.04 + 0.02) / 2 - 1.0 * R.COST_ONE_WAY - 0.5 * R.COST_ONE_WAY)
+
+
+class StrategySearchTest(unittest.TestCase):
+    def test_residual_momentum_matches_a_direct_regression(self):
+        from analysis.prob_engine.strategy_search import residual_momentum
+        rng = np.random.default_rng(0)
+        m = pd.Series(rng.normal(0, 0.01, 1200))
+        r = 0.0003 + 1.2 * m + pd.Series(rng.normal(0, 0.015, 1200))
+        t = 1100
+        x = m.iloc[t - 21 - 756 + 1:t - 21 + 1].to_numpy()
+        y = r.iloc[t - 21 - 756 + 1:t - 21 + 1].to_numpy()
+        b, a = np.polyfit(x, y, 1)
+        e = r.iloc[t - 251:t - 20].to_numpy() - a - b * m.iloc[t - 251:t - 20].to_numpy()
+        self.assertAlmostEqual(residual_momentum(r, m).iloc[t], e.sum() / e.std(ddof=1), places=8)
+
+    def test_alpha_t_and_holm(self):
+        from scipy import stats
+        from analysis.prob_engine.strategy_search import alpha_t, holm
+        rng = np.random.default_rng(1)
+        u = rng.normal(0.01, 0.05, 300)
+        r = 0.002 + 0.7 * u + rng.normal(0, 0.02, 300)
+        a, t, b = alpha_t(r, u)
+        ref = stats.linregress(u, r)
+        self.assertAlmostEqual(a, ref.intercept)
+        self.assertAlmostEqual(t, ref.intercept / ref.intercept_stderr)
+        self.assertAlmostEqual(b, ref.slope)
+        self.assertTrue(np.isnan(alpha_t(u, u)[1]))  # the yardstick against itself has no t
+        h = holm({"a": 0.004, "b": 0.03, "c": 0.02})
+        self.assertEqual({k: v[1] for k, v in h.items()}, {"a": True, "b": True, "c": True})
+        # once one fails, every larger p fails too, even under its own threshold
+        h = holm({"a": 0.004, "b": 0.04, "c": 0.03})
+        self.assertEqual({k: v[1] for k, v in h.items()}, {"a": True, "b": False, "c": False})
+        self.assertAlmostEqual(h["a"][0], 0.05 / 3)
+        self.assertAlmostEqual(h["c"][0], 0.05 / 2)
+        self.assertAlmostEqual(h["b"][0], 0.05)
+
+    def test_cash_periods_cost_turnover_and_earn_zero(self):
+        from analysis.prob_engine import stage_rule_test as R
+        from analysis.prob_engine.strategy_search import portfolio
+        p = pd.DataFrame({"period": [0, 0, 1, 1, 2, 2], "ticker": ["A", "B"] * 3,
+                          "date": pd.to_datetime(["2020-01-02"] * 2 + ["2020-02-03"] * 2 + ["2020-03-02"] * 2),
+                          "ret": [0.02, 0.04, -0.10, -0.05, 0.03, 0.01]})
+        out = portfolio(p, pd.Series(True, index=p.index), pd.Series({0: True, 1: False, 2: True}))
+        self.assertEqual(out.turnover.tolist(), [1.0, 1.0, 1.0])
+        self.assertAlmostEqual(out.net.iloc[1], -R.COST_ONE_WAY)
+        self.assertAlmostEqual(out.net.iloc[0], 0.03 - R.COST_ONE_WAY)

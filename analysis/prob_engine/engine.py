@@ -107,8 +107,9 @@ def _day_numbers(idx: pd.DatetimeIndex) -> np.ndarray:
     return (idx.values.astype("datetime64[D]").astype(np.int64)).astype(np.int64)
 
 
-def prepare_asset(ticker: str, raw: pd.DataFrame, market: dict[str, pd.Series]) -> Asset | None:
-    px, notes = clean_ohlcv(raw, ticker)
+def prepare_asset(ticker: str, raw: pd.DataFrame, market: dict[str, pd.Series],
+                  start: str | None = None) -> Asset | None:
+    px, notes = clean_ohlcv(raw, ticker) if start is None else clean_ohlcv(raw, ticker, start)
     if len(px) < 260:
         return None
     cls = asset_class(ticker)

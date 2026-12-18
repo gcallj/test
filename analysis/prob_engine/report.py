@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from analysis.prob_engine import ga_filter_test, momentum_test, signal_audit, stage_rule_test, stage_test, stop_test, sweden, walkforward as wf
+from analysis.prob_engine import ga_filter_test, momentum_test, signal_audit, stage_rule_test, stage_test, stop_test, strategy_search, sweden, walkforward as wf
 from analysis.prob_engine.engine import (
     ESTIMATORS,
     YS,
@@ -553,6 +553,47 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
                  "inferior": _pct(r.inferior, 1)} for _, r in momentum_test.years_table(se_extra).iterrows()]
     se_skipped_rows = [{"ticker": k, "reason": v} for k, v in sorted(se_skipped.items())]
 
+    # ---------------------------------------------------------- pre-registered search for a rule that works in Sweden
+    S = strategy_search
+    s_se, s_ew, s_omx = S.load_se()
+    s_b3, s_ibov = S.load_b3()
+    g_se, y_se, c_se = S.study(s_se, s_ew, "Suécia", start=S.SE_START, periods=S.SE_PERIODS)
+    g_b3, y_b3, c_b3 = S.study(s_b3, s_ibov, "B3", periods=S.B3_PERIODS)
+    g_omx, _, _ = S.study(s_se, s_omx, "Suécia (OMXS30)", start=S.OMX_START, periods=S.OMX_PERIODS)
+    s_tab = S.table(pd.concat([g_se, g_b3, g_omx], ignore_index=True))
+    s_ver = S.verdict(s_tab)
+    s_chk = S.table(pd.concat([S.check_study(s_se, s_ew, "Suécia", S.SE_START, S.SE_PERIODS),
+                               S.check_study(s_b3, s_ibov, "B3", None, S.B3_PERIODS)], ignore_index=True))
+
+    def search_row(r, labels):
+        return {"market": r.market, "period": r.period, "strategy": r.strategy,
+                "label": labels.get(r.strategy, r.strategy),
+                "alpha_med": _pct(r.alpha_med, 1), "alpha_min": _pct(r.alpha_min, 1), "alpha_max": _pct(r.alpha_max, 1),
+                "alpha_t": _num(r.alpha_t_med, 2), "alpha_pos_share": _pct(r.alpha_pos_share, 0),
+                "vs_med": _pct(r.vs_med, 1), "beta": _num(r.beta, 2), "cagr": _pct(r.cagr, 1), "vol": _pct(r.vol, 1),
+                "sharpe": _num(r.sharpe, 2), "max_dd": _pct(r.max_dd, 1), "turnover": _pct(r.turnover, 0),
+                "invested": _pct(r.invested, 0), "grids": int(r.grids)}
+
+    search_rows = [search_row(r, S.LABELS) for _, r in s_tab.iterrows()]
+    search_checks = [search_row(r, S.CHECK_LABELS) for _, r in s_chk.iterrows()]
+    search_verdict = [{"strategy": r.strategy, "label": r.label, "detail": r.detail,
+                       "alpha_se": _pct(r.alpha_se, 1), "t_se": _num(r.t_se, 2), "p_se": _num(r.p_se, 5),
+                       "holm_threshold": _num(r.holm_threshold, 5), "t_needed": _num(r.t_needed, 2), "alpha_p1": _pct(r.alpha_p1, 1),
+                       "alpha_p2": _pct(r.alpha_p2, 1), "alpha_p3": _pct(r.alpha_p3, 1),
+                       "alpha_b3": _pct(r.alpha_b3, 1), "t_b3": _num(r.t_b3, 2), "pass_holm": bool(r.pass_holm),
+                       "pass_periods": bool(r.pass_periods), "pass_b3": bool(r.pass_b3), "passed": bool(r.passed)}
+                      for _, r in s_ver.iterrows()]
+    search_curve = [{"market": r.market, "strategy": r.strategy, "label": S.LABELS[r.strategy],
+                     "date": r.date.strftime("%Y-%m-%d"), "value": _num(r.value, 4)}
+                    for _, r in S.curve_table(pd.concat([c_se, c_b3], ignore_index=True)).iterrows()]
+    search_years = [{"market": r.market, "strategy": r.strategy, "label": S.LABELS[r.strategy], "year": int(r.year),
+                     "excess": _pct(r.excess, 1)}
+                    for _, r in S.years_table(pd.concat([y_se, y_b3], ignore_index=True)).iterrows()]
+    se_now = S.current(s_se, s_ew)
+    lowbeta_now = [{"ticker": r.ticker.replace(".ST", ""), "date": r.date.strftime("%Y-%m-%d"), "beta": _num(r.beta, 2),
+                    "vol_year": _pct(r.vol * np.sqrt(252), 1), "beta_pct": _pct(r.beta_pct, 0),
+                    "low_beta": bool(r.low_beta)} for _, r in se_now.iterrows()]
+
     # ---------------------------------------------------------- GA audit
     ga_groups, ga_trades = [], []
     if signals_path and signals_path.exists():
@@ -618,6 +659,7 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
     gf_code = (Path(__file__).parent / "ga_filter_test.py").read_text()
     stop_code = (Path(__file__).parent / "stop_test.py").read_text()
     se_code = (Path(__file__).parent / "sweden.py").read_text()
+    search_code = (Path(__file__).parent / "strategy_search.py").read_text()
     mf_code = Path(momentum_filter.__file__).read_text()
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     common = [
@@ -660,6 +702,12 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
                               {"label": "Preços da Suécia", "value": "Yahoo Finance, ações de Estocolmo (.ST) e índice OMXS30 (^OMX)"}]),
         "se_years": (se_years, []),
         "se_skipped": (se_skipped_rows, []),
+        "se_search": (search_rows, [{"label": "strategy_search.py", "value": search_code, "type": "code", "lang": "python"}]),
+        "se_search_verdict": (search_verdict, []),
+        "se_search_checks": (search_checks, []),
+        "se_search_curve": (search_curve, []),
+        "se_search_years": (search_years, []),
+        "se_lowbeta_now": (lowbeta_now, []),
     }
     for name, (rows, extra_meta) in files.items():
         payload = {"rows": rows, "meta": extra_meta + common}

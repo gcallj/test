@@ -125,7 +125,7 @@
 <header id="topo">
   <h1 class="pa-title">Probabilidades e recomendações — B3, FIIs e cripto</h1>
   <p class="pa-lede" data-draw="page-lede" data-source="mercado">—</p>
-  <p class="pa-small">Recomendação, chances e tamanho de posição vêm só do que passou nos testes fora da amostra (2011–2026): o momento de 12 meses para escolher ações na B3 e a volatilidade atual para medir o risco. Stops fixos e a bolsa sueca foram testados e não confirmaram (testes 9 e 10). Não é recomendação de investimento.</p>
+  <p class="pa-small">Recomendação, chances e tamanho de posição vêm só do que passou nos testes fora da amostra (2011–2026): o momento de 12 meses para escolher ações na B3 e a volatilidade atual para medir o risco. Stops fixos e o momento na bolsa sueca foram testados e não confirmaram (testes 9 e 10). Na busca com critério fixado antes, só o beta baixo passou, e como redução de risco, não como retorno maior (teste 11). Não é recomendação de investimento.</p>
 </header>
 
 <section class="pa-section" id="mercado">
@@ -280,7 +280,7 @@
 <section class="pa-card" id="testes">
   <h2 class="pa-h2">O que os testes mostraram</h2>
   <p class="pa-small">Cada teste usa só dados conhecidos em cada data e mede o resultado depois. ✓ = efeito com t ≥ 2; ~ = na direção certa, mas fraco; ✗ = não ajudou.</p>
-  <div class="pa-verdicts" data-draw="verdicts" data-source="validation_overview validation_summary rule_test mom_summary ga_filter_pair stop_test"></div>
+  <div class="pa-verdicts" data-draw="verdicts" data-source="validation_overview validation_summary rule_test mom_summary ga_filter_pair stop_test se_search_verdict"></div>
 
   <div class="pa-controls">
     <label>Classe nos testes 1 a 3
@@ -427,6 +427,46 @@
       </div>
     </details>
   </div>
+  <div class="pa-test" id="teste-busca" data-embeddable>
+    <h3 class="pa-h3">11. Alguma estratégia funciona na Suécia? Busca com critério fixado antes</h3>
+    <p class="pa-small" data-draw="search-lede" data-source="se_search_verdict">—</p>
+    <div class="pa-stats" data-draw="search-stats" data-source="se_search se_search_verdict"></div>
+    <h3 class="pa-h3">Alfa de cada regra, por período: ponto = mediana das 20 grades, linha = da pior à melhor</h3>
+    <div data-draw="search-legend"></div>
+    <div class="pa-chart" data-draw="search-chart" data-source="se_search se_search_verdict"></div>
+    <details class="pa-more">
+      <summary>Por que cada regra passou ou não</summary>
+      <ul class="pa-list" data-draw="search-why" data-source="se_search_verdict"></ul>
+    </details>
+    <div class="pa-grid2">
+      <div>
+        <h3 class="pa-h3">Suécia: 1 investido em 2003, depois de custos</h3>
+        <div class="pa-chart" data-draw="search-curve-se" data-source="se_search_curve"></div>
+      </div>
+      <div>
+        <h3 class="pa-h3">B3: 1 investido em 2011, depois de custos</h3>
+        <div class="pa-chart" data-draw="search-curve-b3" data-source="se_search_curve"></div>
+      </div>
+    </div>
+    <p class="pa-small">Escala logarítmica: a mesma distância vertical é a mesma variação em %. A carteira de beta baixo chega perto do mesmo ponto por um caminho mais suave. Os dois finais são inflados: só entram empresas listadas hoje, então as que quebraram ou saíram da bolsa no caminho não aparecem.</p>
+    <h3 class="pa-h3">Ano a ano: beta baixo menos todas as ações</h3>
+    <div class="pa-chart" data-draw="search-years" data-source="se_search_years"></div>
+    <p class="pa-small">Ganha nas quedas e fica para trás nas altas fortes, como 2009 e 2020: a vantagem é o risco menor, não um retorno maior todo ano.</p>
+    <h3 class="pa-h3">O resultado depende do ajuste exato? Outras janelas e cortes (checagem, não escolha)</h3>
+    <div class="pa-chart" data-draw="search-checks" data-source="se_search_checks se_search"></div>
+    <h3 class="pa-h3" data-draw="search-now-title" data-source="se_lowbeta_now">Terço de menor beta na Suécia hoje</h3>
+    <div class="pa-chips" data-draw="search-now" data-source="se_lowbeta_now"></div>
+    <p class="pa-small">Beta contra a média das ações suecas da lista, em 252 pregões até o último fechamento. Carteira de peso igual, revista a cada 20 pregões. Isto descreve o teste; não é recomendação de investimento.</p>
+    <details class="pa-more">
+      <summary>Tabela</summary>
+      <div class="pa-table-wrap">
+        <table class="pa-table" id="tabela-busca">
+          <thead><tr><th>Regra</th><th>Mercado</th><th>Período</th><th class="pa-num">Alfa ao ano</th><th class="pa-num">t</th><th class="pa-num">Acima de todas, ao ano</th><th class="pa-num">Retorno ao ano</th><th class="pa-num">Volatilidade</th><th class="pa-num">Sharpe</th><th class="pa-num">Queda máxima</th><th class="pa-num">Beta</th><th class="pa-num">Tempo investido</th></tr></thead>
+          <tbody data-draw="search-table" data-source="se_search"></tbody>
+        </table>
+      </div>
+    </details>
+  </div>
 </section>
 
 <section class="pa-card" id="proximos-testes">
@@ -434,6 +474,7 @@
   <ol class="pa-list">
     <li><b>Parar de otimizar os genes do GA e corrigir a régua.</b> Os ciclos automáticos rejeitaram mais de 2 mil variações desde abril e o alpha anualizado segue negativo nos relatórios do próprio repositório. Antes de qualquer novo sweep, trocar o critério de aceite por um holdout intocado e por resultado depois de custos.</li>
     <li><b>Decidir o papel do GA.</b> Mesmo sem o terço de menor momento (teste 7), a regra de COMPRA do GA ficou abaixo da carteira com todas as ações desde 2019, enquanto o terço de maior momento ficou acima (teste 5). Comparar o GA com essa alternativa simples, na mesma régua.</li>
+    <li><b>Beta baixo na B3, com critério fixado antes.</b> Passou na Suécia e repetiu na B3 (teste 11). Antes de usá-lo na recomendação, testar junto com o momento (terço de maior momento dentro do terço de menor beta) e com o CDI no caixa, com a nota de corte escrita antes.</li>
     <li><b>Entender por que o momento não se repetiu na Suécia.</b> Repetir o teste em mais mercados (EUA, Europa) e com o universo histórico completo, incluindo as empresas que saíram da bolsa, antes de dar mais peso à recomendação.</li>
     <li><b>Calibrar o “win rate” exibido nos sinais.</b> Mostrar o acerto previsto com o intervalo de confiança e recalibrar com os resultados reais, mês a mês, como no teste 2.</li>
     <li><b>Testar dados que não vêm do preço:</b> fluxo estrangeiro, juros futuros (DI), câmbio, revisões de lucro, datas de resultado e de proventos.</li>
@@ -449,6 +490,7 @@
     <li><b>Recomendação:</b> ações com 12 meses de preços, ordenadas pelo retorno de 12 meses até 1 mês atrás e divididas em terços (mesmo código do <code>ga_run.py</code>). Terço superior = COMPRAR, meio = NEUTRO, inferior = EVITAR. FIIs, cripto e o índice ficam SEM SINAL.</li>
     <li><b>Plano e stop:</b> a saída testada é no fim do prazo. Oscilação típica = 1 desvio-padrão do retorno do prazo (volatilidade diária prevista × √prazo); tamanho da posição = 1% ÷ essa oscilação. O stop de proteção opcional fica em 1,5 desvio; a chance de tocá-lo conta todos os dias do histórico do ativo, reescalados pela volatilidade de hoje. Stops de 0,5, 1 e 1,5 desvio e o alvo de 2× foram testados na carteira de momento (teste 9).</li>
     <li><b>Bolsa sueca:</b> ações de Estocolmo listadas hoje (Yahoo Finance, sufixo .ST), uma classe por empresa, com o OMXS30 como calendário; mesmo código e custos da B3. Fora da análise: <span data-draw="se-skipped" data-source="se_skipped">—</span>.</li>
+    <li><b>Busca na Suécia (teste 11):</b> nove regras só de preço, com um ajuste cada, como publicadas: baixa volatilidade, beta baixo, sem ações-loteria, reversão de 1 mês, perto da máxima de 52 semanas, momento residual, acima da média de 200, índice acima da média de 200 (senão caixa) e novembro a abril. Lista, medida e nota de corte foram gravadas no repositório antes da primeira rodada (<code>strategy_search.py</code>). Alfa = intercepto da regressão do retorno de cada período no da carteira de todas as ações; t pela mesma regressão; correção de Holm para 9 testes. Ações com 777 pregões de histórico (as mesmas para todas as regras), preços desde 2000. O OMXS30 no Yahoo só começa em 2010, então até 2010 o índice é a média das próprias ações; a checagem com o OMXS30 real vai de 2013 a 2026. O caixa rende zero, o que joga contra as regras com caixa.</li>
     <li><b>Chances de subir e cair:</b> em ações e cripto, a frequência histórica do próprio ativo reescalada pela volatilidade prevista hoje (mistura de 20, 60 e 252 pregões). Em FIIs, a frequência histórica pura, que foi a melhor nos testes. A faixa é o intervalo de 95% por amostragem; não inclui erro de modelo.</li>
     <li><b>Validação:</b> no primeiro pregão de cada mês desde 2016, cada ativo recebeu uma previsão usando só resultados já conhecidos naquela data, depois comparada com o que aconteceu. Em <span class="pa-v" data-draw="n-forecasts" data-source="validation_summary" data-field="value" data-where="metric=forecasts">—</span> previsões, a volatilidade atual foi o único fator que melhorou o acerto.</li>
     <li><b>Fora da análise:</b> <span data-draw="skipped" data-source="skipped">—</span></li>
@@ -462,3 +504,4 @@
 <script src="tests.js"></script>
 <script src="rule.js"></script>
 <script src="decide.js"></script>
+<script src="search.js"></script>
