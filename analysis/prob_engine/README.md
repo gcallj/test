@@ -36,5 +36,7 @@ python -m pytest tests/test_prob_engine.py
 - O que melhora a previsão de toques é a volatilidade atual (ações: +4% de Brier skill para alta).
 - Nenhum método previu a direção (fechar acima) nem ordenou ativos melhor que o acaso.
 - Para FIIs, reescalar pela volatilidade piora: usa-se a frequência histórica pura.
-- `ga_run.py`: `ma200_rising is False` nunca é verdadeiro com `numpy.bool_`, então a segunda
-  cláusula de Stage 3 nunca dispara. O porte vetorizado replica isso para manter paridade.
+- `ga_run.py` testava `ma200_rising is False`, que nunca casa com `numpy.bool_`: no caminho dos
+  sinais (floats do numpy) a segunda cláusula de Stage 3 nunca disparava, enquanto o filtro de
+  treino (floats do Python) a aplicava. Corrigido; afeta 0,05% dos pregões (Base → Topo).
+  `minervini_stage_codes(..., legacy_stage3=True)` reproduz a regra antiga.

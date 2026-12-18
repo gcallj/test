@@ -179,7 +179,7 @@
         <option value="60">60 pregões</option><option value="20">20 pregões</option>
       </select>
     </label>
-    <p class="pa-small">Retorno acima do IBOV em cada estágio, menos a média de todos os dias, em pontos percentuais. Barras: intervalo de 95% com erros agrupados por mês. Todos os ativos da classe, desde 2011.</p>
+    <p class="pa-small">Retorno acima do IBOV em cada estágio, menos a média de todos os dias, em pontos percentuais. Barras: intervalo de 95% com erros agrupados por mês. Todos os ativos da classe, desde 2011. Estágios pela regra do <code>ga_run.py</code> já com a correção do Stage 3.</p>
     <div class="pa-chart" data-draw="stage-chart" data-source="stages"></div>
     <p data-draw="stage-note">—</p>
   </div>
@@ -210,7 +210,6 @@
   <h2 class="pa-h2">O que mais testar, em ordem de prioridade</h2>
   <ol class="pa-list">
     <li><b>Parar de otimizar os genes do GA e corrigir a régua.</b> Os ciclos automáticos rejeitaram mais de 2 mil variações desde abril e o alpha anualizado segue negativo nos relatórios do próprio repositório. Antes de qualquer novo sweep, trocar o critério de aceite por um holdout intocado e por resultado depois de custos, como fizemos aqui.</li>
-    <li><b>Corrigir o bug do Stage 3 no <code>ga_run.py</code>.</b> A condição <code>ma200_rising is False</code> nunca é verdadeira com números do numpy, então a segunda regra do “Topo” nunca dispara. O teste de paridade em <code>tests/test_prob_engine.py</code> documenta o comportamento atual.</li>
     <li><b>Revisar as regras de estágio contra os dados.</b> “Ideal” (gatilho de COMPRA) rendeu abaixo da média e “atrasado” (AGUARDAR) rendeu acima, em ações. Testar inverter: comprar força (momento de 3 a 12 meses) em vez de proximidade da MM50.</li>
     <li><b>Dimensionar posição e stop pela volatilidade.</b> É o único fator que mostrou poder preditivo fora da amostra. Stops e alvos em múltiplos da volatilidade diária, com o mesmo risco em reais por operação.</li>
     <li><b>Calibrar o “win rate” exibido nos sinais.</b> Mostrar o acerto previsto com o intervalo de confiança e recalibrar com os resultados reais, mês a mês, como no gráfico 2.</li>

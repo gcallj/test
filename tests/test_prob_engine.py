@@ -61,10 +61,27 @@ class StageParity(unittest.TestCase):
         ma50_prev = ma50 * rng.uniform(0.98, 1.02, n)
         ma200_prev = ma200 * rng.uniform(0.995, 1.005, n)
         ma50_prev[::17] = np.nan
+        ma200_prev[::23] = np.nan
         codes = minervini_stage_codes(close, ma50, ma200, ma50_prev, ma200_prev)
         for k in range(n):
+            # ga_run's signal path passes numpy floats, its training filter
+            # passes Python floats: both must give the same stage.
             num, _, timing, _ = scalar(close[k], ma50[k], ma200[k], ma50_prev[k], ma200_prev[k])
             self.assertEqual(STAGE_LABELS[codes[k]], _label(num, timing), msg=f"row {k}")
+            num_py, _, timing_py, _ = scalar(*(float(v) for v in (close[k], ma50[k], ma200[k], ma50_prev[k], ma200_prev[k])))
+            self.assertEqual((num_py, timing_py), (num, timing), msg=f"row {k} (python floats)")
+
+    def test_stage3_flat_ma50_far_above_ma200(self):
+        """MA50 flat, MA200 not rising, close >5% above MA200 is Stage 3 Topo,
+        whatever the input types (the old `is False` test missed it for numpy)."""
+        scalar = _load_scalar_stage_fn()
+        args = (np.float64(110.0), np.float64(105.0), np.float64(100.0), np.float64(105.0), np.float64(100.0))
+        self.assertEqual(scalar(*args)[0], 3)
+        self.assertEqual(scalar(*(float(a) for a in args))[0], 3)
+        code = minervini_stage_codes(*(np.array([a]) for a in args))[0]
+        self.assertEqual(STAGE_LABELS[code], "Stage 3 Topo")
+        legacy = minervini_stage_codes(*(np.array([a]) for a in args), legacy_stage3=True)[0]
+        self.assertEqual(STAGE_LABELS[legacy], "Stage 1 Base")
 
 
 class ForwardPaths(unittest.TestCase):

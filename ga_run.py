@@ -852,11 +852,13 @@ def classify_minervini_stage(
     ma_aligned_down = ma50 < ma200 * 0.999  # MA50 claramente abaixo
 
     # MA slopes (previous vs current) - tolerancia 0.1%
-    ma50_rising = bool(np.isfinite(ma50_prev)) and ma50 > ma50_prev * 1.001
-    ma50_flat = bool(np.isfinite(ma50_prev)) and abs(ma50 - ma50_prev) / max(ma50_prev, ATR_EPS) <= 0.001
-    ma50_falling = bool(np.isfinite(ma50_prev)) and ma50 < ma50_prev * 0.999
-    ma200_rising = bool(np.isfinite(ma200_prev)) and ma200 > ma200_prev * 1.001
-    ma200_falling = bool(np.isfinite(ma200_prev)) and ma200 < ma200_prev * 0.999
+    # bool(...) em volta da expressao inteira: com floats do numpy a comparacao
+    # devolve numpy.bool_, e um teste de identidade (`is False`) nunca casaria.
+    ma50_rising = bool(np.isfinite(ma50_prev) and ma50 > ma50_prev * 1.001)
+    ma50_flat = bool(np.isfinite(ma50_prev) and abs(ma50 - ma50_prev) / max(ma50_prev, ATR_EPS) <= 0.001)
+    ma50_falling = bool(np.isfinite(ma50_prev) and ma50 < ma50_prev * 0.999)
+    ma200_rising = bool(np.isfinite(ma200_prev) and ma200 > ma200_prev * 1.001)
+    ma200_falling = bool(np.isfinite(ma200_prev) and ma200 < ma200_prev * 0.999)
 
     dist_ma50 = (close - ma50) / max(ma50, ATR_EPS) if ma50 > 0 else 0.0
     dist_ma200 = (close - ma200) / max(ma200, ATR_EPS) if ma200 > 0 else 0.0
@@ -874,7 +876,7 @@ def classify_minervini_stage(
 
     # ========== STAGE 3: Topo (distribuicao, acima MA200 mas MA50 caindo) ==========
     # Checar ANTES do Stage 2 porque MA50 caindo descarta uptrend
-    if ma50_falling or (ma200_rising is False and ma50_flat and dist_ma200 > 0.05):
+    if ma50_falling or (not ma200_rising and ma50_flat and dist_ma200 > 0.05):
         return (3, "Stage 3 Topo", "evitar", "AGUARDAR")
 
     # ========== STAGE 1: Base (consolidacao lateral) ==========

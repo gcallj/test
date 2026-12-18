@@ -93,10 +93,14 @@ def rsi_wilder(close: pd.Series, n: int = 14) -> pd.Series:
     return rsi.where(avg_loss > 0, 100.0).where(avg_gain.notna())
 
 
-def minervini_stage_codes(close, ma50, ma200, ma50_prev, ma200_prev) -> np.ndarray:
+def minervini_stage_codes(close, ma50, ma200, ma50_prev, ma200_prev, legacy_stage3: bool = False) -> np.ndarray:
     """Vectorised port of `ga_run.classify_minervini_stage` (same rule order).
 
     Returns integer codes indexing STAGE_LABELS.
+
+    legacy_stage3 reproduces the signal path of ga_run.py before the fix: it
+    tested `ma200_rising is False`, which numpy.bool_ never matches, so the
+    second Stage 3 clause only fired when ma200_prev was missing.
     """
     close = np.asarray(close, float)
     ma50 = np.asarray(ma50, float)
@@ -128,10 +132,7 @@ def minervini_stage_codes(close, ma50, ma200, ma50_prev, ma200_prev) -> np.ndarr
         ~valid,
         below_200 & (aligned_down | ma200_falling),
         below_200,
-        # ga_run writes `ma200_rising is False`; with numpy inputs the
-        # comparison yields numpy.bool_, so that test is only ever True when
-        # ma200_prev is missing. Replicated as-is (parity), see tests.
-        ma50_falling | (~has200p & ma50_flat & (dist200 > 0.05)),
+        ma50_falling | ((~has200p if legacy_stage3 else ~ma200_rising) & ma50_flat & (dist200 > 0.05)),
         ma50_flat & ~ma200_rising,
         above_50 & ma50_rising & above_200 & (gap_50_200 >= 0) & (gap_50_200 < 0.03),
         s2_core & (dist50 > 0.15),
