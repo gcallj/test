@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from analysis.prob_engine import momentum_test, signal_audit, stage_rule_test, stage_test, walkforward as wf
+from analysis.prob_engine import ga_filter_test, momentum_test, signal_audit, stage_rule_test, stage_test, walkforward as wf
 from analysis.prob_engine.engine import (
     ESTIMATORS,
     YS,
@@ -437,6 +437,29 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
             "first_date": str(pd.Timestamp(sig.Date.min()).date()), "last_date": str(pd.Timestamp(sig.Date.max()).date()),
         })
 
+    # ---------------------------------------------------------- GA buys filtered by 12-month momentum
+    fgrid, fpair = ga_filter_test.study(assets, market["b3"])
+    gf_rows = []
+    for _, r in ga_filter_test.table(fgrid).iterrows():
+        gf_rows.append({"period": r.period, "strategy": r.strategy, "label": r.label,
+                        "vs_med": _pct(r.vs_med, 1), "vs_min": _pct(r.vs_min, 1), "vs_max": _pct(r.vs_max, 1),
+                        "pos_share": _pct(r.pos_share, 0), "t_med": _num(r.t_med, 2),
+                        "n_med": _num(r.n_med, 1), "empty_share": _pct(r.empty_share, 0),
+                        "turnover": _pct(r.turnover, 0), "beta": _num(r.beta, 2),
+                        "max_dd": _pct(r.max_dd, 1), "grids": int(r.grids)})
+    gf_pair = []
+    for _, r in ga_filter_test.pair_table(fpair).iterrows():
+        gf_pair.append({"period": r.period, "diff_med": _pct(r.diff_med, 1), "diff_min": _pct(r.diff_min, 1),
+                        "diff_max": _pct(r.diff_max, 1), "pos_share": _pct(r.pos_share, 0),
+                        "t_med": _num(r.t_med, 2), "removed": _pct(r.removed, 1)})
+    gf_real = []
+    for _, r in ga_filter_test.real_table(ga_filter_test.real_signals(sig, assets, market["b3"])).iterrows():
+        gf_real.append({"group": r.group, "n_signals": int(r.n_signals), "n_tickers": int(r.n_tickers),
+                        "n_trades": int(r.n_trades), "win_rate": _pct(r.win_rate, 1),
+                        "trade_ret": _pct(r.trade_ret, 2), "trade_ret_se": _pct(r.trade_ret_se, 2),
+                        "exc20": _pct(r.exc20, 2), "exc20_se": _pct(r.exc20_se, 2),
+                        "exc60": _pct(r.exc60, 2), "exc60_se": _pct(r.exc60_se, 2)})
+
     skipped_rows = [{"ticker": k.replace(".SA", ""), "reason": v} for k, v in sorted(skipped.items())]
 
     # ---------------------------------------------------------- write
@@ -444,6 +467,7 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
     engine_code = (Path(__file__).parent / "engine.py").read_text()
     rule_code = (Path(__file__).parent / "stage_rule_test.py").read_text()
     mom_code = (Path(__file__).parent / "momentum_test.py").read_text()
+    gf_code = (Path(__file__).parent / "ga_filter_test.py").read_text()
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     common = [
         {"label": "report.py", "value": code, "type": "code", "lang": "python"},
@@ -467,6 +491,9 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
         "rule_summary": (rule_summary, []),
         "mom_test": (mom_rows, [{"label": "momentum_test.py", "value": mom_code, "type": "code", "lang": "python"}]),
         "mom_summary": (mom_summary, []),
+        "ga_filter": (gf_rows, [{"label": "ga_filter_test.py", "value": gf_code, "type": "code", "lang": "python"}]),
+        "ga_filter_pair": (gf_pair, []),
+        "ga_filter_real": (gf_real, []),
         "ga_groups": (ga_groups, []),
         "ga_trades": (ga_trades, []),
         "skipped": (skipped_rows, []),

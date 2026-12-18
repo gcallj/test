@@ -1,4 +1,4 @@
-// Tests 4 and 5: stage rules and 3-12 month momentum, read on 2011-2018 and judged on 2019-2026.
+// Tests 4, 5 and 7: stage rules and 3-12 month momentum, read on 2011-2018 and judged on 2019-2026.
 (function () {
   const PA = window.PA;
   const TEST = '2019–2026';
@@ -16,6 +16,9 @@
     top_12m: ['Maior momento', '12 meses'],
     bot_12m: ['Menor momento', '12 meses'],
     abs_12m: ['Momento 12 meses', 'acima de zero'],
+    ga_sem_bot: ['COMPRAR do GA', 'sem menor momento'],
+    ga_so_bot: ['COMPRAR do GA', 'só menor momento'],
+    sem_bot_12m: ['Todas menos', 'menor momento'],
   };
   const lines = (r) => SHORT[r.strategy] || [r.label, ''];
   const yr = (v) => PA.spct(v) + ' ao ano';
@@ -58,7 +61,7 @@
       el.append(legend);
 
       const width = Math.max(el.clientWidth, 300);
-      const labelW = Math.min(170, width * 0.34);
+      const labelW = Math.min(170, width * 0.38);
       const rowH = 44;
       const m = { t: 6, r: 64, b: 28, l: labelW };
       const h = m.t + m.b + rowH * order.length;
@@ -103,6 +106,7 @@
   });
   dash.draw('rule-chart', chartFor('rule_test', 'Retorno anual acima da carteira com todas as ações, por regra de estágio, em 2011–2018 e 2019–2026'));
   dash.draw('mom-chart', chartFor('mom_test', 'Retorno anual acima da carteira com todas as ações, por regra de momento, em 2011–2018 e 2019–2026'));
+  dash.draw('gaf-chart', chartFor('ga_filter', 'Retorno anual acima da carteira com todas as ações: compras do GA com e sem o terço de menor momento, em 2011–2018 e 2019–2026'));
 
   const tableFor = (id) => (el) => {
     const rows = PA.rows(id);
@@ -179,6 +183,62 @@
       PA.p('O terço de maior momento ganhou da carteira com todas as ações em ', v('years_positive', 'value', PA.int(g('years_positive').value)),
         ' de ', v('years_total', 'value', PA.int(g('years_total').value)), ' anos. No pior, ', v('worst_year', 'value', String(g('worst_year').value)),
         ', rendeu ', v('worst_year_excess', 'value', PA.spct(g('worst_year_excess').value)), ' em relação a ela. ', stronger)
+    );
+  });
+
+  // Test 7: the GA's buys without the bottom third by 12-month momentum.
+  const REAL = [
+    ['todas', 'Todas as compras'],
+    ['menor', 'Terço de menor momento'],
+    ['meio', 'Terço do meio'],
+    ['maior', 'Terço de maior momento'],
+    ['sem_menor', 'Sem o terço de menor (meio + maior)'],
+  ];
+
+  dash.draw('gaf-real', (el) => {
+    const rows = PA.rows('ga_filter_real');
+    if (!rows || !rows.length) { el.replaceChildren(); return; }
+    const v = (r, f, txt) => PA.v(txt, 'ga_filter_real', f, { group: r.group });
+    el.replaceChildren(...REAL.map(([key, label]) => {
+      const r = PA.find(rows, { group: key });
+      if (!r) return PA.node('tr', null, PA.node('td', null, label), PA.node('td', 'pa-num', '—'));
+      return PA.node('tr', key === 'menor' ? 'pa-sel' : null,
+        PA.node('td', 'pa-wrap', label),
+        PA.node('td', 'pa-num', v(r, 'n_signals', PA.int(r.n_signals))),
+        PA.node('td', 'pa-num', v(r, 'n_trades', PA.int(r.n_trades))),
+        PA.node('td', 'pa-num', v(r, 'win_rate', PA.pct(r.win_rate))),
+        PA.node('td', 'pa-num', v(r, 'trade_ret', PA.spct(r.trade_ret, 2))),
+        PA.node('td', 'pa-num', v(r, 'exc60', PA.spct(r.exc60, 2))));
+    }));
+  });
+
+  dash.draw('gaf-note', (el) => {
+    const pair = PA.find(PA.rows('ga_filter_pair'), { period: '2011–2026' });
+    const gf = PA.rows('ga_filter');
+    const ga1 = PA.find(gf, { period: TEST, strategy: 'ga_sem_bot' });
+    const all1 = PA.find(gf, { period: TEST, strategy: 'sem_bot_12m' });
+    const real = PA.rows('ga_filter_real');
+    const all = PA.find(real, { group: 'todas' });
+    const low = PA.find(real, { group: 'menor' });
+    const rest = PA.find(real, { group: 'sem_menor' });
+    if (!pair || !ga1 || !all1 || !all || !low || !rest) { el.textContent = '—'; return; }
+    const pv = (f, txt) => PA.v(txt, 'ga_filter_pair', f, { period: pair.period });
+    const gv = (r, f, txt) => PA.v(txt, 'ga_filter', f, { period: r.period, strategy: r.strategy });
+    const rv = (r, f, txt) => PA.v(txt, 'ga_filter_real', f, { group: r.group });
+    el.replaceChildren(
+      PA.p('No histórico, tirar o terço de menor momento das compras do GA rendeu ', pv('diff_med', yr(pair.diff_med)),
+        ' a mais que a regra como está (t = ', pv('t_med', PA.num(pair.t_med)), '), a favor em ', pv('pos_share', share(pair.pos_share)),
+        ' das datas de troca. Mas o filtro tira só ', pv('removed', PA.pct(pair.removed)),
+        ' das compras, porque a regra de estágio já pede tendência de alta, e a regra filtrada seguiu ', gv(ga1, 'vs_med', yr(ga1.vs_med)),
+        ' em relação à carteira com todas as ações em 2019–2026.'),
+      PA.p('Nos sinais reais de março e abril de 2026, ', rv(low, 'n_signals', PA.int(low.n_signals)), ' de ',
+        rv(all, 'n_signals', PA.int(all.n_signals)), ' compras distintas estavam no terço de menor momento. Essas acertaram ',
+        rv(low, 'win_rate', PA.pct(low.win_rate)), ' e renderam ', rv(low, 'trade_ret', PA.spct(low.trade_ret, 2)),
+        ' por operação, contra ', rv(rest, 'win_rate', PA.pct(rest.win_rate)), ' e ', rv(rest, 'trade_ret', PA.spct(rest.trade_ret, 2)),
+        ' nas demais. São poucas semanas de sinais no mesmo mercado: a direção bate com o histórico, mas a amostra não mede o tamanho do efeito.'),
+      PA.p('A versão do filtro que mais se sustentou foi a mais simples, todas as ações menos o terço de menor momento: ',
+        gv(all1, 'vs_med', yr(all1.vs_med)), ' em relação à carteira com todas as ações em 2019–2026, a favor em ',
+        gv(all1, 'pos_share', share(all1.pos_share)), ' das datas.')
     );
   });
 })();

@@ -32,6 +32,8 @@ python -m pytest tests/test_prob_engine.py
   possíveis, mais um walk-forward que reescolhe o estágio só com retornos já realizados.
 - `momentum_test.py`: terço de maior (e de menor) momento de 3, 6 e 12 meses, sem o último mês,
   com a mesma régua.
+- `ga_filter_test.py`: regra de COMPRA do GA com e sem o terço de menor momento de 12 meses, no
+  histórico (régua acima) e nos sinais reais de mar–abr/2026.
 - `signal_history.py` e `signal_audit.py`: sinais do GA gravados no git e o que aconteceu depois.
 - `report.py`: gera os JSON `{rows, meta}` que o painel lê.
 - `dashboard/`: a página do painel (HTML + scripts).
@@ -52,3 +54,7 @@ python -m pytest tests/test_prob_engine.py
 - Momento de 12 meses (sem o último mês): o terço de maior momento rendeu +4,0% ao ano acima da
   carteira de todas as ações (t = 1,7), e o de menor, −6,0% (t = −2,3), nos dois períodos e nas
   20 datas. Ganhou em 11 de 16 anos; em 2016 rendeu −19%. O de 3 meses não funcionou (−2,0%).
+- Filtro de momento nas compras do GA: +1,2% ao ano sobre a regra original (t = 1,7), mas tira só
+  7,6% das compras e a regra filtrada segue −6,7% ao ano abaixo da carteira de todas as ações em
+  2019–2026. Nos sinais reais, 24 de 90 compras estavam no terço de menor momento: acerto 25% e
+  −3,24% por operação, contra 43,9% e +1,15% nas demais (amostra de poucas semanas).

@@ -231,3 +231,15 @@ class MomentumTest(unittest.TestCase):
         self.assertEqual(p[m["top_12m"]].mom_12m.tolist(), [5, 6, 6, 5])
         self.assertEqual(p[m["bot_12m"]].mom_12m.tolist(), [1, 2, 2, -1])
         self.assertEqual(int(m["abs_12m"].sum()), 11)
+
+
+class GaFilterTest(unittest.TestCase):
+    def test_bottom_third_is_ranked_across_all_stocks(self):
+        from analysis.prob_engine import ga_filter_test as G, stage_rule_test as R
+        # six stocks in one period; the two lowest-momentum ones are the bottom third
+        p = pd.DataFrame({"period": 0, "mom_12m": [-0.5, -0.1, 0.0, 0.1, 0.2, 0.9],
+                          "stage": [R.IDEAL, R.STAGE4, R.MOMENTUM, R.STAGE4, R.IDEAL, R.ATRASADO]})
+        m = G.masks(p)
+        self.assertEqual(m["ga_so_bot"].tolist(), [True, False, False, False, False, False])
+        self.assertEqual(m["ga_sem_bot"].tolist(), [False, False, True, False, True, False])
+        self.assertEqual(m["sem_bot_12m"].tolist(), [False, False, True, True, True, True])
