@@ -58,3 +58,14 @@ python -m pytest tests/test_prob_engine.py
   7,6% das compras e a regra filtrada segue −6,7% ao ano abaixo da carteira de todas as ações em
   2019–2026. Nos sinais reais, 24 de 90 compras estavam no terço de menor momento: acerto 25% e
   −3,24% por operação, contra 43,9% e +1,15% nas demais (amostra de poucas semanas).
+
+## Filtro de momento no `ga_run.py`
+
+O filtro acima está ligado na geração de sinais (`momentum_filter.py`, na raiz do repositório).
+Em cada pregão as ações (classe `equity` em `ticker_metadata`; FIIs, ETFs e cripto ficam de fora)
+são ordenadas pelo momento de 12 meses sem o último mês. Uma COMPRA de ação no terço inferior
+vira MANTER, com o motivo no início de `recomendacao`. O percentil aparece na coluna
+`momento_12m_pct` do arquivo de aplicação (vazio quando não há 252 pregões ou menos de 15 ações
+ranqueadas). O filtro só rebaixa compras: vendas e manutenções não mudam.
+
+Para desligar: `GA_MOMENTUM_FILTER=0`.

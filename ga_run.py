@@ -85,6 +85,7 @@ import matplotlib.pyplot as plt
 
 # --- Modular GA pipeline imports ---
 from payload_store import PayloadStore, build_window_plans
+import momentum_filter
 from ga_run_modular_final import run_global_ga_two_stage
 from auto_tune import AutoTuner
 
@@ -4274,6 +4275,14 @@ def run():
         """
         return classify_operational_universe_tier(_wr, _wr_tgt, _alpha_ann, _mdd_abs, _n_trades)
 
+    # Percentil de momento 12m (sem o ultimo mes) de cada acao entre as acoes,
+    # nos dias de apply. Usado para rebaixar BUYs do terco inferior (momentum_filter.py).
+    _mom_pct = momentum_filter.momentum_percentiles(
+        momentum_filter.store_series(store, store.tickers, get_ticker_meta), last_n=APPLY_DAYS
+    ) if momentum_filter.enabled() else {}
+    print(f"[APPLY] filtro de momento 12m: {'ativo' if momentum_filter.enabled() else 'desligado'} "
+          f"({len(_mom_pct)} dias com ranking)")
+
     n_tickers_phase3 = len(store.tickers)
     for ix_tkr, tkr in enumerate(store.tickers, 1):
         arrays = store.get_ticker_arrays(tkr)
@@ -4987,6 +4996,11 @@ def run():
             )
             if _op_gate_reason:
                 _low_wr_reason = _op_gate_reason
+            # Filtro de momento 12m: BUY no terco inferior vira HOLD (so acoes).
+            _mom12_pct = momentum_filter.percentile_for(_mom_pct, tkr, dates[i])
+            sig, _mom_reason = momentum_filter.demote_low_momentum_buy(sig, _mom12_pct)
+            if _mom_reason:
+                _low_wr_reason = _mom_reason
             final_sig = sig
 
             # ═══════════════════════════════════════════════════════════════
@@ -5330,6 +5344,7 @@ def run():
                 "regime": _regime_str,
                 # === Auditoria ===
                 "signal_ga": signal_ga,      # sinal bruto do GA (pre-override)
+                "momento_12m_pct": None if _mom12_pct is None else round(_mom12_pct * 100.0, 1),
             })
 
         _tkr_meta = get_ticker_meta(tkr)
@@ -5611,7 +5626,7 @@ def run():
                         "oos_wr_ci_lo": 12, "oos_alpha_delta": 14,
                         "recent_operability_score": 20, "recent_operability_tier": 18,
                         "recent_operability_blockers": 32,
-                        "queda_max": 10, "regime": 13, "signal_ga": 10,
+                        "queda_max": 10, "regime": 13, "signal_ga": 10, "momento_12m_pct": 16,
                     }
                     for col_idx, col_name in enumerate(df_app.columns):
                         ws_app.set_column(col_idx, col_idx, apply_widths.get(col_name, 11))
