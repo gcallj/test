@@ -288,3 +288,44 @@ class MomentumNowTest(unittest.TestCase):
         tickers = {r["ticker"] for r in momentum_now(assets)}
         self.assertNotIn("SAPR11", tickers)
         self.assertEqual(len(tickers), 16)
+
+
+class UnfinishedBarTest(unittest.TestCase):
+    def _df(self, last):
+        idx = pd.bdate_range(end=last, periods=5)
+        return pd.DataFrame({"Close": np.arange(5.0)}, index=idx)
+
+    def test_b3_bar_is_kept_only_after_the_close(self):
+        from analysis.prob_engine.data import drop_unfinished_bar
+        df = self._df("2026-12-18")
+        during = pd.Timestamp("2026-12-18 11:53", tz="America/Sao_Paulo")
+        after = pd.Timestamp("2026-12-18 19:00", tz="America/Sao_Paulo")
+        self.assertEqual(drop_unfinished_bar(df, "PETR4.SA", during).index.max(), pd.Timestamp("2026-12-17"))
+        self.assertEqual(drop_unfinished_bar(df, "^BVSP", during).index.max(), pd.Timestamp("2026-12-17"))
+        self.assertEqual(drop_unfinished_bar(df, "PETR4.SA", after).index.max(), pd.Timestamp("2026-12-18"))
+        # late at night in Sao Paulo it is already the next UTC day: B3 goes by local time
+        night = pd.Timestamp("2026-12-18 22:30", tz="America/Sao_Paulo")
+        self.assertEqual(drop_unfinished_bar(df, "PETR4.SA", night).index.max(), pd.Timestamp("2026-12-18"))
+
+    def test_crypto_bar_of_the_utc_day_is_dropped(self):
+        from analysis.prob_engine.data import drop_unfinished_bar
+        df = self._df("2026-12-18")
+        self.assertEqual(drop_unfinished_bar(df, "BTC-USD", pd.Timestamp("2026-12-18 23:59", tz="UTC")).index.max(),
+                         pd.Timestamp("2026-12-17"))
+        self.assertEqual(drop_unfinished_bar(df, "BTC-USD", pd.Timestamp("2026-12-19 00:30", tz="UTC")).index.max(),
+                         pd.Timestamp("2026-12-18"))
+
+    def test_unfinished_bar_never_reaches_the_cache(self):
+        import tempfile
+        from unittest import mock
+        from analysis.prob_engine import data as D
+        today = pd.Timestamp.now(tz="America/Sao_Paulo").tz_localize(None).normalize()
+        df = pd.DataFrame({"Open": 1.0, "High": 1.0, "Low": 1.0, "Close": 1.0, "Volume": 1.0},
+                          index=pd.DatetimeIndex([today - pd.Timedelta(days=1), today], name="Date"))
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(D, "_download_one", return_value=df), \
+                mock.patch.object(D, "B3_FINAL_AFTER", (24, 0)):
+            got = D.load_prices(["X.SA"], Path(tmp), refresh=True)["X.SA"]
+            cached = pd.read_csv(Path(tmp) / "X.SA.csv", index_col="Date", parse_dates=True)
+        self.assertEqual(got.index.max(), today - pd.Timedelta(days=1))
+        self.assertEqual(cached.index.max(), today - pd.Timedelta(days=1))

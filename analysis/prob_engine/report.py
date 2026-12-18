@@ -546,7 +546,19 @@ def main():
     ap.add_argument("--out", default="output/prob_engine_report")
     ap.add_argument("--walkforward", default=None, help="pickle from a previous walk-forward run")
     ap.add_argument("--signals", default=None, help="pickle of signal_history.collect()")
+    ap.add_argument("--refresh-prices", action="store_true",
+                    help="download all prices again (closed sessions only) before building")
     args = ap.parse_args()
+    if args.refresh_prices:
+        from analysis.prob_engine.data import MARKET_TICKER, default_universe, refresh_prices
+        from analysis.prob_engine.universe import CRYPTO_MARKET
+        status = refresh_prices(default_universe() + [MARKET_TICKER, CRYPTO_MARKET])
+        dates = pd.Series({t: v for t, v in status.items() if v[:2] == "20"})
+        newest = dates.max() if len(dates) else None
+        print(f"precos atualizados: {len(dates)} de {len(status)}; sessao mais recente {newest}")
+        for t, v in sorted(status.items()):
+            if v[:2] != "20" or (not t.endswith("-USD") and v < newest):
+                print(f"  {t}: {v}")
     build(Path(args.out), Path(args.walkforward) if args.walkforward else None,
           Path(args.signals) if args.signals else None)
 
