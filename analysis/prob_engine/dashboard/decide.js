@@ -628,17 +628,19 @@
     if (ses) out.push(card('ev-se', 'Momento de 12 meses na bolsa sueca', tByT(ses.t), msv('se_spread_12m_full', 'value', yr(ses.value)),
       PA.node('span', null, 'entre o terço superior e o inferior, 2011–2026 (t = ', msv('se_spread_12m_full', 't', PA.num(ses.t)), '). O resultado da B3 não se repetiu: trate a recomendação como sinal moderado.'),
       '#teste-suecia', Math.abs(Number(ses.t)) < 2 ? 'Não se repetiu' : null));
-    const lb = PA.find(PA.rows('se_search_verdict'), { strategy: 'lowbeta' });
-    const nPass = (PA.rows('se_search_verdict') || []).filter((r) => r.passed === true || r.passed === 'true').length;
-    const nAll = (PA.rows('se_search_verdict') || []).length;
-    if (lb) {
-      const ok = lb.passed === true || lb.passed === 'true';
-      out.push(card('ev-search', 'Beta baixo, na Suécia e na B3', ok ? 'ok' : 'bad',
-        PA.v(yr(lb.alpha_se), 'se_search_verdict', 'alpha_se', { strategy: 'lowbeta' }),
-        PA.node('span', null, 'de alfa na Suécia, 2003–2026 (t = ', PA.v(PA.num(lb.t_se), 'se_search_verdict', 't_se', { strategy: 'lowbeta' }),
-          '), e ', PA.v(PA.spct(lb.alpha_b3), 'se_search_verdict', 'alpha_b3', { strategy: 'lowbeta' }), ' na B3. ',
-          `A única de ${nAll} regras que passou${nPass === 1 ? '' : ` (passaram ${nPass})`}: menos risco com retorno parecido, não retorno maior.`),
-        '#teste-busca', ok ? 'Funciona (risco)' : null));
+    // low beta, as test 12 measured it: alpha above the local cash rate
+    const lbSe = PA.find(PA.rows('search2'), { market: 'Suécia', period: '2003–2026', strategy: 'lowbeta' });
+    const lbB3 = PA.find(PA.rows('search2'), { market: 'B3', period: '2011–2026', strategy: 'lowbeta' });
+    if (lbSe && lbB3) {
+      const lv = (r, f, t) => PA.v(t, 'search2', f, { market: r.market, period: r.period, strategy: 'lowbeta' });
+      const both = Number(lbSe.alpha_t) >= 2 && Number(lbB3.alpha_t) >= 2;
+      const one = Number(lbSe.alpha_t) >= 2 || Number(lbB3.alpha_t) >= 2;
+      out.push(card('ev-search', 'Beta baixo, na Suécia e na B3', both ? 'ok' : one ? 'warn' : 'bad',
+        lv(lbSe, 'alpha_med', yr(lbSe.alpha_med)),
+        PA.node('span', null, 'de alfa acima do caixa na Suécia, 2003–2026 (t = ', lv(lbSe, 'alpha_t', PA.num(lbSe.alpha_t)),
+          '), e ', lv(lbB3, 'alpha_med', PA.spct(lbB3.alpha_med)), ' na B3 acima do CDI (t = ', lv(lbB3, 'alpha_t', PA.num(lbB3.alpha_t)),
+          '). Passou no teste 10, que não descontava os juros; na B3 o ganho era quase todo CDI. Menos risco com retorno parecido, não retorno maior.'),
+        '#teste-busca2', both ? 'Funciona (risco)' : one ? (Number(lbSe.alpha_t) >= 2 ? 'Só na Suécia' : 'Só na B3') : null));
     }
     if (!out.length) { PA.empty(el, 'mom_summary'); return; }
     el.replaceChildren(...out);
@@ -664,6 +666,13 @@
   SEARCH_KEYS.forEach((k) => {
     PLACAR[k] = { search: true, b3: P('se_search_verdict', { strategy: k }, 'alpha_b3', 't_b3'), se: P('se_search_verdict', { strategy: k }, 'alpha_se', 't_se') };
   });
+  // Low beta is shown as test 12 measured it: alpha above the local cash rate.
+  // Test 10 counted cash as zero, which booked part of the CDI as alpha on the B3.
+  const S2_FULL = { B3: '2011–2026', 'Suécia': '2003–2026' };
+  const s2 = (market, strategy) => P('search2', { market, period: S2_FULL[market], strategy }, 'alpha_med', 'alpha_t');
+  PLACAR.lowbeta = { b3: s2('B3', 'lowbeta'), se: s2('Suécia', 'lowbeta') };
+  PLACAR.lowbeta_mom = { search2: ['lowbeta_mom_b3', 'lowbeta_mom_se'],
+    b3: P('search2_verdict', { candidate: 'lowbeta_mom_b3' }, 'alpha', 't'), se: P('search2_verdict', { candidate: 'lowbeta_mom_se' }, 'alpha', 't') };
   const has = (x) => x !== null && x !== undefined && x !== '';
   const readP = (s) => {
     if (!s) return null;
@@ -709,6 +718,49 @@
     const near = Number(r.alpha_se) > 0 && yes(r.pass_periods) && yes(r.pass_b3);
     return [near ? 'warn' : 'bad', near ? 'Quase' : 'Não passou', ...why];
   };
+  // Test 12: a candidate passes on its own market; the row shows the better of its two.
+  const search2Verdict = (ids) => {
+    const rs = ids.map((c) => PA.find(PA.rows('search2_verdict'), { candidate: c })).filter(Boolean);
+    if (!rs.length) return null;
+    const ok = rs.find((r) => yes(r.passed));
+    if (ok) return ['ok', 'Passou', 'com ' + ok.market + ' como mercado principal'];
+    const near = rs.find((r) => yes(r.pass_holm) && yes(r.pass_periods));
+    if (near) return ['warn', 'Só na ' + near.market, 'passou no corte e em cada período, mas não se repetiu na ' + near.replication];
+    return ['bad', 'Não passou'];
+  };
+  const s2row = (market, strategy) => PA.find(PA.rows('search2'), { market, period: S2_FULL[market], strategy });
+  const s2v = (r, field, text) => PA.v(text, 'search2', field, { market: r.market, period: r.period, strategy: r.strategy });
+  const NOTES = {
+    mom: () => {
+      const us = PA.find(PA.rows('search2_verdict'), { candidate: 'mom_us' });
+      const eu = PA.find(PA.rows('search2_verdict'), { candidate: 'mom_eu' });
+      if (!us || !eu) return null;
+      const w = (r, f, t) => PA.v(t, 'search2_verdict', f, { candidate: r.candidate });
+      return ['Terço superior nos EUA ', w(us, 'alpha', PA.spct(us.alpha)), ' (t ', w(us, 't', PA.num(us.t)), ') e na Europa ',
+        w(eu, 'alpha', PA.spct(eu.alpha)), ' (t ', w(eu, 't', PA.num(eu.t)), ') acima do caixa: não passou no teste 12.'];
+    },
+    lowbeta: () => {
+      const r = PA.find(PA.rows('se_search_verdict'), { strategy: 'lowbeta' });
+      if (!r) return null;
+      const w = (f, t) => PA.v(t, 'se_search_verdict', f, { strategy: 'lowbeta' });
+      return ['No teste 10, com o caixa a zero, passou nos dois (B3 ', w('alpha_b3', PA.spct(r.alpha_b3)), ', t ', w('t_b3', PA.num(r.t_b3)),
+        '). Descontado o CDI, o ganho na B3 quase some.'];
+    },
+  };
+  ['ma200', 'halloween'].forEach((k) => {
+    NOTES[k] = () => {
+      const b = s2row('B3', k); const se = s2row('Suécia', k);
+      if (!b || !se) return null;
+      return ['Com juros no caixa (teste 12): B3 ', s2v(b, 'alpha_med', PA.spct(b.alpha_med)), ' (t ', s2v(b, 'alpha_t', PA.num(b.alpha_t)),
+        '), Suécia ', s2v(se, 'alpha_med', PA.spct(se.alpha_med)), ' (t ', s2v(se, 'alpha_t', PA.num(se.alpha_t)), ').'];
+    };
+  });
+  dash.draw('placar-note', (el) => {
+    const f = NOTES[el.getAttribute('data-k')];
+    const parts = f ? f() : null;
+    if (!parts) { el.textContent = '—'; return; }
+    el.replaceChildren(...parts);
+  });
   dash.draw('placar', (el) => {
     const k = el.getAttribute('data-k');
     const m = el.getAttribute('data-m');
@@ -728,7 +780,8 @@
     if (spec.search) {
       const r = PA.find(PA.rows('se_search_verdict'), { strategy: k });
       v = r ? searchVerdict(r) : null;
-    } else if (k === 'vol') v = b ? (b.v > 1 ? ['ok', 'Funciona', 'move as chances e o tamanho da posição'] : ['bad', 'Não ajudou']) : null;
+    } else if (spec.search2) v = search2Verdict(spec.search2);
+    else if (k === 'vol') v = b ? (b.v > 1 ? ['ok', 'Funciona', 'move as chances e o tamanho da posição'] : ['bad', 'Não ajudou']) : null;
     else if (k === 'dir') v = b && b.t !== null ? (Math.abs(b.t) >= 2 ? ['ok', 'Funciona'] : ['bad', 'Não funciona', 'nenhum método acertou a direção']) : null;
     else v = byT(b, s);
     if (!v) { blank(); return; }

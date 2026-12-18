@@ -3,6 +3,7 @@
 Usage:
     python -m analysis.prob_engine.report --out output/prob_engine_report \
         --walkforward output/prob_engine_report/wf.pkl
+    python -m analysis.prob_engine.report --only-search2   # test 12 only, from the cache
 
 Every file carries this module's own source in `meta` so a reader can see how
 each number was produced. Prices: Yahoo Finance daily bars, dividend/split
@@ -652,7 +653,6 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
     skipped_rows = [{"ticker": k.replace(".SA", ""), "reason": v} for k, v in sorted(skipped.items())]
 
     # ---------------------------------------------------------- write
-    code = Path(__file__).read_text()
     engine_code = (Path(__file__).parent / "engine.py").read_text()
     rule_code = (Path(__file__).parent / "stage_rule_test.py").read_text()
     mom_code = (Path(__file__).parent / "momentum_test.py").read_text()
@@ -661,13 +661,7 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
     se_code = (Path(__file__).parent / "sweden.py").read_text()
     search_code = (Path(__file__).parent / "strategy_search.py").read_text()
     mf_code = Path(momentum_filter.__file__).read_text()
-    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    common = [
-        {"label": "report.py", "value": code, "type": "code", "lang": "python"},
-        {"label": "Preços", "value": "Yahoo Finance, barras diárias ajustadas (auto_adjust=True), desde 2010"},
-        {"label": "Gerado em", "value": stamp},
-        {"label": "Repositório", "value": "gcallj/test, analysis/prob_engine/"},
-    ]
+    common = _common_meta()
     files = {
         "snapshot": (snap, [{"label": "engine.py", "value": engine_code, "type": "code", "lang": "python"}]),
         "tickers": (tick, []),
@@ -708,13 +702,59 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None):
         "se_search_curve": (search_curve, []),
         "se_search_years": (search_years, []),
         "se_lowbeta_now": (lowbeta_now, []),
+        **search2_files(),
     }
-    for name, (rows, extra_meta) in files.items():
-        payload = {"rows": rows, "meta": extra_meta + common}
-        (out_dir / f"{name}.json").write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False))
+    write_files(out_dir, files, common)
     print("chosen estimators:", chosen)
     print({k: len(v[0]) for k, v in files.items()})
     return chosen
+
+
+def _common_meta() -> list[dict]:
+    return [
+        {"label": "report.py", "value": Path(__file__).read_text(), "type": "code", "lang": "python"},
+        {"label": "Preços", "value": "Yahoo Finance, barras diárias ajustadas (auto_adjust=True), desde 2010"},
+        {"label": "Gerado em", "value": datetime.now(timezone.utc).isoformat(timespec="seconds")},
+        {"label": "Repositório", "value": "gcallj/test, analysis/prob_engine/"},
+    ]
+
+
+def write_files(out_dir: Path, files: dict, common: list[dict]) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, (rows, extra_meta) in files.items():
+        payload = {"rows": rows, "meta": extra_meta + common}
+        (out_dir / f"{name}.json").write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False))
+
+
+def search2_files() -> dict:
+    """Test 12, the second pre-registered batch (strategy_search2.py): every
+    rule in every market and period, and the verdict of the four candidates."""
+    from analysis.prob_engine import rates, strategy_search2 as T
+    from analysis.prob_engine.data import REPO_ROOT
+
+    tabs = T.run(REPO_ROOT / "output" / "strategy_search2")
+    rows = [{"market": r.market, "period": r.period, "strategy": r.strategy, "label": T.LABELS.get(r.strategy, r.strategy),
+             "alpha_med": _pct(r.alpha_med, 1), "alpha_min": _pct(r.alpha_min, 1), "alpha_max": _pct(r.alpha_max, 1),
+             "alpha_t": _num(r.alpha_t_med, 2), "alpha_pos_share": _pct(r.alpha_pos_share, 0),
+             "alpha_raw": _pct(r.alpha_raw_med, 1), "alpha_raw_t": _num(r.alpha_raw_t_med, 2),
+             "vs_med": _pct(r.vs_med, 1), "beta": _num(r.beta, 2), "cagr": _pct(r.cagr, 1), "vol": _pct(r.vol, 1),
+             "sharpe": _num(r.sharpe, 2), "max_dd": _pct(r.max_dd, 1), "cash": _pct(r.cash, 1),
+             "turnover": _pct(r.turnover, 0), "invested": _pct(r.invested, 0), "n_med": _num(r.n_med, 1),
+             "vs_ref": _pct(r.vs_ref_med, 1), "vs_ref_t": _num(r.vs_ref_t_med, 2), "grids": int(r.grids)}
+            for _, r in tabs["table"].iterrows()]
+    verdict = [{"candidate": r.candidate, "label": r.label, "rule": r.rule, "detail": r.detail, "market": r.market,
+                "period": r.period, "alpha": _pct(r.alpha, 1), "t": _num(r.t, 2), "p": _num(r.p, 5),
+                "holm_threshold": _num(r.holm_threshold, 5), "t_needed": _num(r.t_needed, 2),
+                "alpha_raw": _pct(r.alpha_raw, 1), "replication": r.replication, "alpha_rep": _pct(r.alpha_rep, 1),
+                "t_rep": _num(r.t_rep, 2), "pass_holm": bool(r.pass_holm), "pass_periods": bool(r.pass_periods),
+                "pass_rep": bool(r.pass_rep), "passed": bool(r.passed)}
+               for _, r in tabs["verdict"].iterrows()]
+    here = Path(__file__).parent
+    code = [{"label": f, "value": (here / f).read_text(), "type": "code", "lang": "python"}
+            for f in ("strategy_search2.py", "rates.py", "markets.py")]
+    sources = [{"label": "Juros do caixa", "value": "; ".join(rates.SOURCES.values())},
+               {"label": "Preços dos EUA e da Europa", "value": "Yahoo Finance: lista do S&P 100 com o ^GSPC; listas do DAX 40 e do CAC 40 com o ^GDAXI e o ^FCHI"}]
+    return {"search2": (rows, code + sources), "search2_verdict": (verdict, [])}
 
 
 def main():
@@ -724,7 +764,12 @@ def main():
     ap.add_argument("--signals", default=None, help="pickle of signal_history.collect()")
     ap.add_argument("--refresh-prices", action="store_true",
                     help="download all prices again (closed sessions only) before building")
+    ap.add_argument("--only-search2", action="store_true",
+                    help="write only test 12 (search2*.json), from the cached prices")
     args = ap.parse_args()
+    if args.only_search2:
+        write_files(Path(args.out), search2_files(), _common_meta())
+        return
     if args.refresh_prices:
         from analysis.prob_engine.data import MARKET_TICKER, default_universe, refresh_prices
         from analysis.prob_engine.universe import CRYPTO_MARKET
@@ -740,6 +785,14 @@ def main():
         se_dates = pd.Series({t: v for t, v in se_status.items() if v[:2] == "20"})
         print(f"precos da Suecia atualizados: {len(se_dates)} de {len(se_status)}; "
               f"sessao mais recente {se_dates.max() if len(se_dates) else None}")
+        from analysis.prob_engine import markets, rates
+        for name, tick, idx, cache in (("EUA", markets.US_TICKERS, [markets.US_INDEX], markets.US_CACHE),
+                                       ("Europa", markets.EU_TICKERS, list(markets.EU_INDEXES), markets.EU_CACHE)):
+            st = refresh_prices(list(tick) + idx, cache)
+            ok = [v for v in st.values() if v[:2] == "20"]
+            print(f"precos de {name} atualizados: {len(ok)} de {len(st)}; sessao mais recente {max(ok) if ok else None}")
+        for r in rates.SOURCES:
+            print(f"juro {r}: ultimo dado {rates.load_rate(r, refresh=True).index.max().date()}")
     build(Path(args.out), Path(args.walkforward) if args.walkforward else None,
           Path(args.signals) if args.signals else None)
 

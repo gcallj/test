@@ -13,14 +13,15 @@ documento leva a pesquisa para o Mac.
 
 Em 2026-12-18 o segundo lote foi pré-registrado (`3cca125`), aprovado pelo usuário e rodado no
 Mac: é o teste 12, `strategy_search2.py` (seção "Segundo lote"). Nenhum candidato passou.
-**Ainda não está no painel.** O próximo passo é perguntar ao usuário se quer levá-lo ao painel
-e, antes de qualquer rodada nova, pré-registrar o terceiro lote.
+No mesmo dia ele foi para o painel (aba Testes, `#teste-busca2`), com o placar e o cartão do
+beta baixo medidos acima do caixa. O próximo passo é, antes de qualquer rodada nova,
+pré-registrar o terceiro lote (seção "Próximo lote").
 
 ## Onde parou
 
 - **Painel:** artefato do tipo Data, https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn
   (slug `25dd3395-8a10-49d1-9d84-6f9a934f9661`). Cinco abas: Hoje, Ativos, O que funciona
-  (veredictos e placar), Testes (11 testes por tema) e Método.
+  (veredictos e placar), Testes (12 testes por tema) e Método.
 - **Testes já feitos** (números 2011–2026 salvo indicação, depois de custos):
 
 | Ideia | B3 | Suécia | Situação |
@@ -39,7 +40,10 @@ e, antes de qualquer rodada nova, pré-registrar o terceiro lote.
 | Teste 12: beta baixo + momento (Suécia principal) | −1,0% | +5,7% (t 2,67), 2003–2026 | não passou: Holm e subperíodos ok, mas negativo na B3 |
 | Teste 12: momento nos EUA / Alemanha + França | — | — | não passaram: +0,8% (t 0,57) e +1,7% (t 1,13), 2003–2026 |
 
-O placar do painel lê esses números dos JSON; a tabela acima é só para orientação.
+O placar do painel lê esses números dos JSON; a tabela acima é só para orientação. No placar,
+a linha "Beta baixo" mostra o alfa acima do caixa (teste 12), com veredito "Só na Suécia", e
+uma nota com o resultado do teste 10; "Beta baixo + momento" é linha nova; momento, MM200 e
+novembro a abril ganharam uma nota com o teste 12.
 
 ## Configurar o Mac
 
@@ -76,8 +80,11 @@ python -m analysis.prob_engine.report --out output/prob_engine_report --refresh-
 
 Rode sempre da raiz do repositório (o `report.py` importa `momentum_filter` da raiz).
 
-- Os preços ficam em `output/prob_engine_cache` (B3) e `output/prob_engine_cache_se`
-  (Suécia). Sem `--refresh-prices`, as rodadas seguintes usam o cache e não tocam no Yahoo.
+- Os preços ficam em `output/prob_engine_cache` (B3), `output/prob_engine_cache_se`
+  (Suécia), `output/prob_engine_cache_us` e `_eu`; os juros do caixa, em
+  `output/prob_engine_rates`. Desde o teste 12, `--refresh-prices` atualiza também os EUA, a
+  Europa e os juros, e o relatório inteiro grava `search2*.json`. Sem `--refresh-prices`, as
+  rodadas seguintes usam o cache e não tocam no Yahoo.
 - `output/` está no `.gitignore`: **nunca commitar**. Manter esses arquivos é justamente a
   vantagem de rodar no Mac.
 - Para pular a validação walk-forward, que é a parte lenta, quando só a busca mudou:
@@ -168,24 +175,29 @@ Mostrar a lista e a nota de corte ao usuário antes de rodar.
 
 O painel é um artefato do tipo **Data**. O conteúdo fica no banco do artefato e se publica
 com as ferramentas do conector `claude-artifacts`: `upload_asset`, `db_list`, `db_get`,
-`db_write_files` e `db_whoami`. Se a sessão do Mac não tiver esse conector, faça a pesquisa,
+`db_write`, `db_str_replace` e `db_whoami`. Se a sessão do Mac não tiver esse conector, faça a pesquisa,
 commite e deixe a publicação para uma sessão que tenha (por exemplo, na nuvem).
 
 - **Documentos:**
   - `files/<nome>` guarda `{text}`, um por arquivo da página (`index.html`, `app.js`,
-    `tabs.js`, `decide.js`, `detail.js`, `tests.js`, `rule.js`, `search.js`);
+    `tabs.js`, `decide.js`, `detail.js`, `tests.js`, `rule.js`, `search.js`, `search2.js`);
   - `datasets/<id>` guarda `{title, description, source: {kind: "file", url: "/_blob/<id do upload>", name, format: "json"}, updated: {at, by}, fixed: true}`;
   - existem também `dash/meta` e `dash/params`.
 - **Dados novos ou mudados:**
   1. `upload_asset` do JSON;
   2. `db_list` em `datasets` (com `as_file`) para pegar as versões;
-  3. `db_write_files` com `op: update`, o novo `source.url` e `updated.at`, e `ifVersion`.
+  3. `db_write` com `op: update`, o novo `source.url` e `updated.at`, e `ifVersion`.
 
   Para um conjunto novo, use `op: set` com o documento inteiro.
 - **Arquivos da página:**
   1. antes de escrever, leia as versões vivas (`db_list files`) e compare com o repositório:
      o usuário pode ter editado o texto no lápis do painel;
   2. escreva com `ifVersion`.
+
+  Cada chamada de escrita aceita no máximo 64 KB, e `index.html` (66 KB) e `decide.js` (65 KB)
+  já passaram disso. Para eles, use `db_str_replace` no campo `text`, um trecho por chamada,
+  com `ifVersion` encadeado (cada resposta dá a versão seguinte). Depois, baixe os `files` de
+  novo e compare byte a byte com o repositório.
 - **Regras da página** (ela começa com `<meta name="dash-one-writer">`; o tipo explica em
   `artifact-type/reference/one-writer.md` e `design-defaults.md`, que se leem com
   `describe_type` no slug `7dfcf06e-b15d-4b48-aeaf-1d6edfc6d7a0`):
@@ -203,7 +215,13 @@ commite e deixe a publicação para uma sessão que tenha (por exemplo, na nuvem
 
   O relatório só aparece quando alguém está com o painel aberto.
 
+- **Conjuntos do teste 12:** `search2` (todas as regras, mercados e períodos) e
+  `search2_verdict` (os 4 candidatos). Para refazê-los sem rodar o relatório inteiro:
+  `python -m analysis.prob_engine.report --only-search2` (usa os preços em cache; ~1 min).
+
 ### Verificar o painel no Mac antes de publicar
+
+O Node.js foi instalado neste Mac com `brew install node` em 2026-12-18.
 
 ```bash
 cd analysis/prob_engine/dashboard/harness && npm install && npx playwright install chromium

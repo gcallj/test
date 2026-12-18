@@ -29,7 +29,7 @@ def main():
         raise SystemExit(f"no report JSON in {rep}: run analysis.prob_engine.report first")
     d3 = (H / "node_modules" / "d3" / "dist" / "d3.min.js").read_text(encoding="utf-8")
     body = (DASH / "index.html").read_text(encoding="utf-8")
-    body = re.sub(r'<script src="([a-z]+\.js)"></script>',
+    body = re.sub(r'<script src="([a-z0-9_-]+\.js)"></script>',
                   lambda m: "<script>" + (DASH / m.group(1)).read_text(encoding="utf-8") + "</script>", body)
     page = ('<!doctype html><html><head><meta charset="utf-8">'
             f"<script>{d3}</script>"
