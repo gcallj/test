@@ -214,7 +214,7 @@
       const tip = PA.tip(el);
       const width = Math.max(el.clientWidth, 280);
       const rowH = 44;
-      const m = { t: 8, r: 16, b: 28, l: 84 };
+      const m = { t: 8, r: 22, b: 28, l: 84 };
       const h = m.t + m.b + rowH * rows.length;
       const lo = d3.min(rows, (r) => Number(r.q10));
       const hi = d3.max(rows, (r) => Number(r.q90));

@@ -60,11 +60,16 @@
       });
       el.append(legend);
 
-      const width = Math.max(el.clientWidth, 300);
-      const labelW = Math.min(170, width * 0.38);
-      const rowH = 44;
-      const m = { t: 6, r: 64, b: 28, l: labelW };
+      const width = Math.max(el.clientWidth, 280);
+      const labs = order.map((s) => lines(by(s, TEST) || by(s, TRAIN)));
+      const wR = Math.max(0, ...PA.measure(el, rows.filter((r) => r.period === TEST).map((r) => PA.spct(r.vs_med))));
+      const fit = PA.rowFit(el, width, labs, { rowH: 44, right: wR + 12 });
+      const rowH = fit.rowH;
+      const labelW = Math.max(fit.l, 24);
+      const m = { t: 6, r: Math.max(30, Math.ceil(wR) + 12), b: 28, l: labelW };
       const h = m.t + m.b + rowH * order.length;
+      const lx = fit.above ? 0 : m.l - 8;
+      const la = fit.above ? 'start' : 'end';
       const ext = d3.extent(rows.flatMap((r) => [Number(r.vs_min), Number(r.vs_max), 0]));
       const x = d3.scaleLinear().domain(ext).nice().range([m.l, width - m.r]);
       const svg = d3.create('svg').attr('viewBox', `0 0 ${width} ${h}`).attr('height', h).attr('role', 'img')
@@ -74,11 +79,12 @@
       svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.t).attr('y2', h - m.b).style('stroke', 'var(--cds-chart-reference)');
 
       order.forEach((s, i) => {
-        const cy = m.t + rowH * i + rowH / 2;
+        const y0 = m.t + rowH * i;
+        const cy = fit.cy(y0);
         const g = svg.append('g');
-        const [l1, l2] = lines(by(s, TEST) || by(s, TRAIN));
-        g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy - 2).attr('text-anchor', 'end').text(l1);
-        if (l2) g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy + 11).attr('text-anchor', 'end').text(l2);
+        const [l1, l2] = labs[i];
+        g.append('text').attr('class', 'pa-lbl').attr('x', lx).attr('y', fit.ly(y0, 0)).attr('text-anchor', la).text(l1);
+        if (l2) g.append('text').attr('class', 'pa-lbl').attr('x', lx).attr('y', fit.ly(y0, 1)).attr('text-anchor', la).text(l2);
         [[TRAIN, -7], [TEST, 7]].forEach(([per, dy]) => {
           const r = by(s, per);
           if (!r) return;
@@ -90,7 +96,7 @@
         });
         const t = by(s, TEST);
         if (t) g.append('text').attr('class', 'pa-lbl').attr('x', width - m.r + 6).attr('y', cy + 11).text(PA.spct(t.vs_med));
-        g.append('rect').attr('x', 0).attr('width', width).attr('y', cy - rowH / 2).attr('height', rowH).style('fill', 'transparent')
+        g.append('rect').attr('x', 0).attr('width', width).attr('y', y0).attr('height', rowH).style('fill', 'transparent')
           .on('mousemove', (ev) => {
             const out = [(by(s, TEST) || by(s, TRAIN)).label];
             [TEST, TRAIN].forEach((per) => {

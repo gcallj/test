@@ -1,4 +1,4 @@
-// Test 11: the pre-registered search for a rule that works on the Swedish
+// Test 10: the pre-registered search for a rule that works on the Swedish
 // market, its robustness checks and today's low-beta third in Stockholm.
 (function () {
   const PA = window.PA;
@@ -172,7 +172,7 @@
     const keys = [['universo', 'var(--cds-chart-axis)', 'todas as ações'], ['lowbeta', dash.colors[market === SE ? 1 : 0], 'beta baixo']];
     const width = Math.max(el.clientWidth, 280);
     const h = Math.round(Math.max(200, Math.min(260, width * 0.5)));
-    const m = { t: 10, r: 124, b: 24, l: 40 };
+    const m = { t: 10, r: 132, b: 24, l: 40 };
     const all = rows.map((r) => Number(r.value)).filter((d) => d > 0);
     const x = d3.scaleUtc().domain(d3.extent(rows, (r) => parse(r.date))).range([m.l, width - m.r]);
     const [ylo, yhi] = d3.extent(all);
@@ -225,7 +225,7 @@
     const tip = PA.tip(el);
     const width = Math.max(el.clientWidth, 280);
     const h = Math.round(Math.max(220, Math.min(280, width * 0.4)));
-    const m = { t: 10, r: 8, b: 26, l: 42 };
+    const m = { t: 10, r: 8, b: 26, l: 48 };
     const x = d3.scaleBand().domain(years).range([m.l, width - m.r]).paddingInner(0.25).paddingOuter(0.1);
     const inner = d3.scaleBand().domain(mk.map(([k]) => k)).range([0, x.bandwidth()]).paddingInner(0.12);
     const get = (k, yv) => rows.find((r) => r.market === k && r.year === yv);
@@ -276,11 +276,15 @@
     if (omx) rowsDef.push({ l1: 'Índice OMXS30 real', l2: '2013–2026', pts: [[SE, omx, 1]] });
     el.replaceChildren(legend([[dash.colors[1], 'Suécia 2003–2026'], [dash.colors[0], 'B3 2011–2026']]));
     const tip = PA.tip(el);
-    const width = Math.max(el.clientWidth, 300);
-    const labelW = Math.min(170, width * 0.38);
-    const rowH = 40;
-    const m = { t: 6, r: 64, b: 28, l: labelW };
+    const width = Math.max(el.clientWidth, 280);
+    const wR = Math.max(0, ...PA.measure(el, rowsDef.flatMap((r) => r.pts.filter(([, d]) => d).map(([, d]) => PA.spct(d.alpha_med)))));
+    const fit = PA.rowFit(el, width, rowsDef.map((r) => [r.l1, r.l2]), { rowH: 40, right: wR + 12 });
+    const rowH = fit.rowH;
+    const labelW = Math.max(fit.l, 24);
+    const m = { t: 6, r: Math.max(30, Math.ceil(wR) + 12), b: 28, l: labelW };
     const h = m.t + m.b + rowH * rowsDef.length;
+    const lx = fit.above ? 0 : m.l - 8;
+    const la = fit.above ? 'start' : 'end';
     const vals = rowsDef.flatMap((r) => r.pts.flatMap(([, d]) => (d ? [Number(d.alpha_min), Number(d.alpha_max)] : []))).concat([0]).filter(Number.isFinite);
     const x = d3.scaleLinear().domain(d3.extent(vals)).nice().range([m.l, width - m.r]);
     const svg = svgOf(width, h, 'Alfa anual da carteira de beta baixo com outras janelas e cortes, na Suécia e na B3, e com o índice OMXS30 real');
@@ -288,10 +292,11 @@
       .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor((width - labelW) / 80))).tickFormat((v) => (v > 0 ? '+' : '') + v + '%'));
     svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.t).attr('y2', h - m.b).style('stroke', 'var(--cds-chart-axis)');
     rowsDef.forEach((r, i) => {
-      const cy = m.t + rowH * i + rowH / 2;
+      const y0 = m.t + rowH * i;
+      const cy = fit.cy(y0);
       const g = svg.append('g');
-      g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy - 2).attr('text-anchor', 'end').text(r.l1);
-      if (r.l2) g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy + 11).attr('text-anchor', 'end').style('fill', 'var(--color-fg-muted)').text(r.l2);
+      g.append('text').attr('class', 'pa-lbl').attr('x', lx).attr('y', fit.ly(y0, 0)).attr('text-anchor', la).text(r.l1);
+      if (r.l2) g.append('text').attr('class', 'pa-lbl').attr('x', lx).attr('y', fit.ly(y0, 1)).attr('text-anchor', la).style('fill', 'var(--color-fg-muted)').text(r.l2);
       r.pts.forEach(([mk, d, c], j) => {
         if (!d) return;
         const y = r.pts.length === 1 ? cy : cy + (j ? 7 : -7);
@@ -301,7 +306,7 @@
           .style('fill', dash.colors[c]).style('stroke', 'var(--color-panel)').attr('stroke-width', 2);
         g.append('text').attr('class', 'pa-lbl').attr('x', width - m.r + 6).attr('y', y + 4).text(PA.spct(d.alpha_med));
       });
-      g.append('rect').attr('x', 0).attr('width', width).attr('y', cy - rowH / 2).attr('height', rowH).style('fill', 'transparent')
+      g.append('rect').attr('x', 0).attr('width', width).attr('y', y0).attr('height', rowH).style('fill', 'transparent')
         .on('mousemove', (ev) => tip.show(ev, [r.l1 + (r.l2 ? ` (${r.l2})` : ''), ...r.pts.filter(([, d]) => d).map(([mk, d]) =>
           `${mk === SE && d.market === OMX ? 'Suécia com OMXS30' : mk}: alfa ${PA.spct(d.alpha_med)} ao ano (de ${PA.spct(d.alpha_min)} a ${PA.spct(d.alpha_max)}), t ${PA.num(d.alpha_t)}, retorno ${PA.pct(d.cagr)} ao ano, volatilidade ${PA.pct(d.vol)}`)]))
         .on('mouseleave', () => tip.hide());

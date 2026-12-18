@@ -49,8 +49,10 @@ python -m pytest tests/test_prob_engine.py
   volatilidade), `ladder` (chance de tocar cada nível), `prices` (último ano com médias),
   `mom_years` (momento ano a ano), `stop_test` e `stop_pos` (teste de stop) e `se_test`,
   `se_years` e `se_skipped` (bolsa sueca), e `se_search*` e `se_lowbeta_now` (busca na Suécia).
-- `dashboard/`: a página do painel (HTML + scripts). `decide.js` desenha a camada de decisão:
-  mercado, mapa momento × risco, recomendação, plano de operação e gráficos de preço e de níveis.
+- `dashboard/`: a página do painel (HTML + scripts), em cinco abas: Hoje (mercado, mapa e
+  recomendações), Ativos (um ativo e a tabela de todos), O que funciona (veredictos e o placar de
+  cada ideia na B3 e na Suécia), Testes (os 11 testes por tema) e Método. `tabs.js` cuida das
+  abas, dos links `#id` e da impressão; `decide.js` desenha a camada de decisão e o placar.
 
 ## Recomendação e plano no painel
 

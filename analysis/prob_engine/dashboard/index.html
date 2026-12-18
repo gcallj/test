@@ -118,16 +118,66 @@
 .pa-chart-sm { min-height: 140px; }
 .pa-table td .pa-badge { font-size: 11px; padding: 0 7px; }
 @media print { .pa-table-wrap { max-height: none; overflow: visible; } .pa-more:not([open]) > *:not(summary) { display: block; } }
+.pa-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--color-border-line); overflow-x: auto; scrollbar-width: none; position: sticky; top: 0; z-index: 3; background: var(--color-bg); }
+.pa-tabs::-webkit-scrollbar { display: none; }
+.pa-tab { font: inherit; font-size: var(--cds-font-size-body); background: transparent; border: 0; border-bottom: 2px solid transparent; padding: var(--cds-pad-sm) var(--cds-pad-md); color: var(--color-fg-muted); cursor: pointer; white-space: nowrap; }
+.pa-tab:hover { color: var(--color-fg); }
+.pa-tab[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+.pa-tab:focus-visible { outline: 2px solid var(--color-fg); outline-offset: -2px; }
+.pa-panel { display: flex; flex-direction: column; gap: var(--cds-gap-lg); min-width: 0; }
+.pa-panel[hidden] { display: none; }
+.pa-panel-lede { margin: 0; color: var(--color-fg-muted); max-width: 78ch; line-height: 1.45; }
+.pa-print-only { display: none; }
+.pa [id] { scroll-margin-top: 56px; }
+a.pa-chip { text-decoration: none; }
+.pa-chip .pa-muted { font-variant-numeric: tabular-nums; }
+.pa-group-sub { margin: 0; color: var(--color-fg-muted); max-width: 78ch; }
+.pa-table-wrap.pa-tall { max-height: none; }
+.pa-placar td, .pa-placar th { vertical-align: top; }
+.pa-placar tbody tr { cursor: default; }
+.pa-placar tbody tr.pa-placar-group th { position: static; color: var(--color-fg); padding-top: var(--cds-pad-md); background: transparent; }
+.pa-placar td.pa-idea { white-space: normal; min-width: 190px; max-width: 300px; }
+.pa-placar td.pa-measure { white-space: normal; min-width: 170px; max-width: 240px; color: var(--color-fg-muted); }
+.pa-placar td.pa-verdict-cell { white-space: normal; min-width: 150px; }
+.pa-placar .pa-small { margin-top: 2px; }
+.pa-placar a { color: var(--color-fg-muted); }
+.pa-placar-box { container-type: inline-size; }
+@container (max-width: 640px) {
+  .pa-placar thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .pa-placar, .pa-placar tbody { display: block; }
+  .pa-placar tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px var(--cds-gap-md); padding: var(--cds-pad-sm) 0; border-bottom: 1px solid var(--color-border-line); }
+  .pa-placar tbody tr.pa-placar-group { display: block; border-bottom: 0; padding: var(--cds-pad-md) 0 0; }
+  .pa-placar tbody tr.pa-placar-group th { display: block; border-bottom: 0; padding: 0; }
+  .pa-placar td { display: block; border-bottom: 0; padding: 0; white-space: normal; min-width: 0; max-width: none; }
+  .pa-placar td.pa-num { text-align: left; }
+  .pa-placar td[data-label]::before { content: attr(data-label); display: block; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .pa-placar td.pa-idea, .pa-placar td.pa-verdict-cell, .pa-placar td.pa-measure { grid-column: 1 / -1; }
+  .pa-placar td.pa-verdict-cell { order: 1; }
+  .pa-placar td.pa-measure { order: 2; }
+  .pa-placar td.pa-go { order: 3; }
+}
+@media print { .pa-tabs { display: none; } .pa-print-only { display: block; } .pa-panel ~ .pa-panel { break-before: page; } }
 </style>
 
 <div class="pa" data-read lang="pt-BR">
 
+
 <header id="topo">
   <h1 class="pa-title">Probabilidades e recomendações — B3, FIIs e cripto</h1>
   <p class="pa-lede" data-draw="page-lede" data-source="mercado">—</p>
-  <p class="pa-small">Recomendação, chances e tamanho de posição vêm só do que passou nos testes fora da amostra (2011–2026): o momento de 12 meses para escolher ações na B3 e a volatilidade atual para medir o risco. Stops fixos e o momento na bolsa sueca foram testados e não confirmaram (testes 9 e 10). Na busca com critério fixado antes, só o beta baixo passou, e como redução de risco, não como retorno maior (teste 11). Não é recomendação de investimento.</p>
+  <p class="pa-small">Recomendação, chances e tamanho de posição vêm só do que passou nos testes fora da amostra (2011–2026): o momento de 12 meses para escolher ações na B3 e a volatilidade de hoje para medir o risco. O placar de cada ideia testada, na B3 e na Suécia, está na aba “O que funciona”. Não é recomendação de investimento.</p>
 </header>
 
+<nav class="pa-tabs" id="abas" role="tablist" aria-label="Partes do painel">
+  <button class="pa-tab" type="button" role="tab" id="tab-hoje" aria-controls="hoje" aria-selected="true">Hoje</button>
+  <button class="pa-tab" type="button" role="tab" id="tab-ativos" aria-controls="ativos" aria-selected="false" tabindex="-1">Ativos</button>
+  <button class="pa-tab" type="button" role="tab" id="tab-evidencias" aria-controls="evidencias" aria-selected="false" tabindex="-1">O que funciona</button>
+  <button class="pa-tab" type="button" role="tab" id="tab-testes" aria-controls="testes" aria-selected="false" tabindex="-1">Testes</button>
+  <button class="pa-tab" type="button" role="tab" id="tab-sobre" aria-controls="sobre" aria-selected="false" tabindex="-1">Método</button>
+</nav>
+
+<section class="pa-panel" id="hoje" role="tabpanel" aria-labelledby="tab-hoje">
+<h2 class="pa-title pa-print-only">Hoje</h2>
 <section class="pa-section" id="mercado">
   <div class="pa-kpis" data-draw="mkt-cards" data-source="mercado"></div>
   <div class="pa-card" id="mapa" data-embeddable>
@@ -138,6 +188,24 @@
   </div>
 </section>
 
+<section class="pa-card" id="recomendacoes" data-embeddable>
+  <h2 class="pa-h2">Recomendações de hoje: momento de 12 meses</h2>
+  <div data-draw="momnow-lede">—</div>
+  <div class="pa-stats" data-draw="years-stats" data-source="mom_summary"></div>
+  <div id="anos">
+    <h3 class="pa-h3">Ano a ano: terço superior contra terço inferior</h3>
+    <p class="pa-small">Retorno acima da média das ações, mediana das trocas de cada ano, depois de custos. Barras acima de zero = ganhou da média.</p>
+    <div class="pa-chart" data-draw="years-chart" data-source="mom_years"></div>
+  </div>
+  <h3 class="pa-h3">As ações em cada grupo hoje</h3>
+  <div class="pa-thirds" data-draw="momnow-groups" data-source="mom_now mom_now_resumo"></div>
+  <p class="pa-small">Cada grupo vai do maior para o menor momento; clique numa ação para abri-la. Mesmo código do <code>ga_run.py</code> (<code>momentum_filter.py</code>), com os preços deste painel: uma ação perto do corte pode trocar de grupo no GA. FIIs, ETFs e cripto não entram; SAPR11 e IVVB11 ficam de fora porque o cadastro do GA os classifica como FII. Para desligar o filtro no GA: <code>GA_MOMENTUM_FILTER=0</code>.</p>
+</section>
+</section>
+
+<section class="pa-panel" id="ativos" role="tabpanel" aria-labelledby="tab-ativos" hidden>
+<h2 class="pa-title pa-print-only">Ativos</h2>
+<p class="pa-panel-lede">Escolha um ativo, o prazo e o tamanho do movimento: o cartão mostra a recomendação, as chances e o plano; a tabela no fim compara todos os ativos no mesmo movimento e prazo.</p>
 <div class="pa-controls" id="controles">
   <label>Ativo
     <select class="dash-select" data-draw="ticker-select" aria-label="Ativo" data-source="tickers"></select>
@@ -180,11 +248,11 @@
   </div>
 
   <div class="pa-section" id="plano">
-    <h3 class="pa-h3" data-draw="plan-title">Plano de operação</h3>
+    <h3 class="pa-h3" data-draw="plan-title">—</h3>
     <div class="pa-kpis" data-draw="plan-cards" data-source="plan tickers"></div>
     <h3 class="pa-h3">Se for usar stop: quanto cada largura custou</h3>
     <div class="pa-chart pa-chart-sm" data-draw="plan-bars" data-source="plan stop_test"></div>
-    <p class="pa-small">Barras: chance de este ativo tocar o stop em algum momento do prazo, pela volatilidade de hoje. À direita: quanto o mesmo stop mudou o retorno anual da carteira de momento, contra segurar até o fim do prazo (teste 9). Desvio = volatilidade diária prevista × √prazo. Posição = 1% ÷ oscilação típica.</p>
+    <p class="pa-small">Barras: chance de este ativo tocar o stop em algum momento do prazo, pela volatilidade de hoje. À direita: quanto o mesmo stop mudou o retorno anual da carteira de momento, contra segurar até o fim do prazo (teste 11). Desvio = volatilidade diária prevista × √prazo. Posição = 1% ÷ oscilação típica.</p>
   </div>
 
   <div id="preco">
@@ -231,20 +299,6 @@
   </details>
 </section>
 
-<section class="pa-card" id="recomendacoes" data-embeddable>
-  <h2 class="pa-h2">Recomendações de hoje: momento de 12 meses</h2>
-  <div data-draw="momnow-lede">—</div>
-  <div class="pa-stats" data-draw="years-stats" data-source="mom_summary"></div>
-  <div id="anos">
-    <h3 class="pa-h3">Ano a ano: terço superior contra terço inferior</h3>
-    <p class="pa-small">Retorno acima da média das ações, mediana das trocas de cada ano, depois de custos. Barras acima de zero = ganhou da média.</p>
-    <div class="pa-chart" data-draw="years-chart" data-source="mom_years"></div>
-  </div>
-  <h3 class="pa-h3">As ações em cada grupo hoje</h3>
-  <div class="pa-thirds" data-draw="momnow-groups" data-source="mom_now mom_now_resumo"></div>
-  <p class="pa-small">Cada grupo vai do maior para o menor momento; clique numa ação para abri-la. Mesmo código do <code>ga_run.py</code> (<code>momentum_filter.py</code>), com os preços deste painel: uma ação perto do corte pode trocar de grupo no GA. FIIs, ETFs e cripto não entram; SAPR11 e IVVB11 ficam de fora porque o cadastro do GA os classifica como FII. Para desligar o filtro no GA: <code>GA_MOMENTUM_FILTER=0</code>.</p>
-</section>
-
 <section class="pa-card" id="ranking">
   <h2 class="pa-h2">Todos os ativos no movimento e prazo escolhidos</h2>
   <div class="pa-controls">
@@ -276,14 +330,65 @@
     </table>
   </div>
 </section>
+</section>
 
-<section class="pa-card" id="testes">
+<section class="pa-panel" id="evidencias" role="tabpanel" aria-labelledby="tab-evidencias" hidden>
+<h2 class="pa-title pa-print-only">O que funciona</h2>
+<section class="pa-card" id="veredictos">
   <h2 class="pa-h2">O que os testes mostraram</h2>
   <p class="pa-small">Cada teste usa só dados conhecidos em cada data e mede o resultado depois. ✓ = efeito com t ≥ 2; ~ = na direção certa, mas fraco; ✗ = não ajudou.</p>
   <div class="pa-verdicts" data-draw="verdicts" data-source="validation_overview validation_summary rule_test mom_summary ga_filter_pair stop_test se_search_verdict"></div>
+</section>
+
+<section class="pa-card" id="placar" data-embeddable>
+  <h2 class="pa-h2">Placar: cada ideia testada, na B3 e na Suécia</h2>
+  <p class="pa-small">Número = ganho ao ano depois de custos, na medida de cada teste; entre parênteses, o t (|t| ≥ 2 costuma separar efeito de ruído). As medidas mudam de linha para linha, então compare B3 com Suécia na mesma linha, não linhas entre si. As regras da busca precisavam de três coisas, fixadas antes: t acima do corte para 9 testes na Suécia, ganho nos três períodos suecos e ganho na B3.</p>
+  <div class="pa-table-wrap pa-tall pa-placar-box">
+    <table class="pa-table pa-placar" id="tabela-placar">
+      <thead><tr><th>Ideia</th><th class="pa-num">B3</th><th class="pa-num">Suécia</th><th>Medida</th><th>Veredito</th><th>Detalhe</th></tr></thead>
+      <tbody>
+        <tr class="pa-placar-group"><th colspan="6" scope="colgroup">Escolher ações</th></tr>
+        <tr><td class="pa-idea">Momento de 12 meses<div class="pa-small">terço de maior alta em 12 meses, sem o último mês; base das recomendações</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="mom" data-m="b3" data-source="mom_summary"></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="mom" data-m="se" data-source="mom_summary"></td><td class="pa-measure">Terço superior menos o inferior, ao ano, 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="mom" data-m="v" data-source="mom_summary"></td><td class="pa-go"><a href="#teste-momento">teste 8</a> · <a href="#teste-suecia">9</a></td></tr>
+        <tr><td class="pa-idea">Beta baixo<div class="pa-small">terço que menos acompanha o índice, em 252 pregões</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="lowbeta" data-m="b3" data-source="se_search_verdict"></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="lowbeta" data-m="se" data-source="se_search_verdict"></td><td class="pa-measure">Alfa ao ano contra todas as ações; Suécia 2003–2026, B3 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="lowbeta" data-m="v" data-source="se_search_verdict"></td><td class="pa-go"><a href="#teste-busca">teste 10</a></td></tr>
+        <tr><td class="pa-idea">Baixa volatilidade<div class="pa-small">terço que menos oscila, em 252 pregões</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="lowvol" data-m="b3" data-source="se_search_verdict"></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="lowvol" data-m="se" data-source="se_search_verdict"></td><td class="pa-measure">Alfa ao ano contra todas as ações; Suécia 2003–2026, B3 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="lowvol" data-m="v" data-source="se_search_verdict"></td><td class="pa-go"><a href="#teste-busca">teste 10</a></td></tr>
+        <tr><td class="pa-idea">Perto da máxima de 52 semanas<div class="pa-small">terço mais perto da máxima de 252 pregões</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="high52" data-m="b3" data-source="se_search_verdict"></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="high52" data-m="se" data-source="se_search_verdict"></td><td class="pa-measure">Alfa ao ano contra todas as ações; Suécia 2003–2026, B3 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="high52" data-m="v" data-source="se_search_verdict"></td><td class="pa-go"><a href="#teste-busca">teste 10</a></td></tr>
+        <tr><td class="pa-idea">Momento residual 12-1<div class="pa-small">momento de 12 meses descontado o índice</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="resmom" data-m="b3" data-source="se_search_verdict"></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="resmom" data-m="se" data-source="se_search_verdict"></td><td class="pa-measure">Alfa ao ano contra todas as ações; Suécia 2003–2026, B3 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="resmom" data-m="v" data-source="se_search_verdict"></td><td class="pa-go"><a href="#teste-busca">teste 10</a></td></tr>
+        <tr><td class="pa-idea">Acima da média de 200 pregões<div class="pa-small">ações com fechamento acima da própria média</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="trend" data-m="b3" data-source="se_search_verdict"></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="trend" data-m="se" data-source="se_search_verdict"></td><td class="pa-measure">Alfa ao ano contra todas as ações; Suécia 2003–2026, B3 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="trend" data-m="v" data-source="se_search_verdict"></td><td class="pa-go"><a href="#teste-busca">teste 10</a></td></tr>
+        <tr><td class="pa-idea">Sem ações-loteria<div class="pa-small">terço com menor alta diária nos últimos 21 pregões</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="lowmax" data-m="b3" data-source="se_search_verdict"></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="lowmax" data-m="se" data-source="se_search_verdict"></td><td class="pa-measure">Alfa ao ano contra todas as ações; Suécia 2003–2026, B3 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="lowmax" data-m="v" data-source="se_search_verdict"></td><td class="pa-go"><a href="#teste-busca">teste 10</a></td></tr>
+        <tr><td class="pa-idea">Reversão de 1 mês<div class="pa-small">terço que mais caiu nos últimos 21 pregões</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="rev1m" data-m="b3" data-source="se_search_verdict"></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="rev1m" data-m="se" data-source="se_search_verdict"></td><td class="pa-measure">Alfa ao ano contra todas as ações; Suécia 2003–2026, B3 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="rev1m" data-m="v" data-source="se_search_verdict"></td><td class="pa-go"><a href="#teste-busca">teste 10</a></td></tr>
+        <tr><td class="pa-idea">Momento de 12 meses em FIIs<div class="pa-small">o mesmo corte em terços, entre fundos imobiliários</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="fii" data-m="b3" data-source="mom_summary"></td><td class="pa-num pa-muted" data-label="Suécia">não testado</td><td class="pa-measure">Terço superior menos o inferior, ao ano, 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="fii" data-m="v" data-source="mom_summary"></td><td class="pa-go"><span class="pa-muted">—</span></td></tr>
+        <tr class="pa-placar-group"><th colspan="6" scope="colgroup">Quando estar no mercado</th></tr>
+        <tr><td class="pa-idea">Índice acima da média de 200<div class="pa-small">todas as ações quando o índice está acima da média; senão caixa</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="ma200" data-m="b3" data-source="se_search_verdict"></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="ma200" data-m="se" data-source="se_search_verdict"></td><td class="pa-measure">Alfa ao ano contra todas as ações; Suécia 2003–2026, B3 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="ma200" data-m="v" data-source="se_search_verdict"></td><td class="pa-go"><a href="#teste-busca">teste 10</a></td></tr>
+        <tr><td class="pa-idea">Novembro a abril<div class="pa-small">todas as ações de novembro a abril; caixa de maio a outubro</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="halloween" data-m="b3" data-source="se_search_verdict"></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="halloween" data-m="se" data-source="se_search_verdict"></td><td class="pa-measure">Alfa ao ano contra todas as ações; Suécia 2003–2026, B3 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="halloween" data-m="v" data-source="se_search_verdict"></td><td class="pa-go"><a href="#teste-busca">teste 10</a></td></tr>
+        <tr class="pa-placar-group"><th colspan="6" scope="colgroup">Regras do GA</th></tr>
+        <tr><td class="pa-idea">Regra de COMPRA do GA<div class="pa-small">estágio Minervini do <code>ga_run.py</code></div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="ga" data-m="b3" data-source="rule_test"></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="ga" data-m="se" data-source="se_test"></td><td class="pa-measure">Contra todas as ações, ao ano, 2019–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="ga" data-m="v" data-source="rule_test se_test"></td><td class="pa-go"><a href="#teste-invertida">teste 5</a></td></tr>
+        <tr><td class="pa-idea">Filtro de momento no GA<div class="pa-small">tirar das compras o terço de menor momento</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="gaf" data-m="b3" data-source="ga_filter_pair"></td><td class="pa-num pa-muted" data-label="Suécia">não testado</td><td class="pa-measure">Ganho sobre a regra original, ao ano, 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="gaf" data-m="v" data-source="ga_filter_pair"></td><td class="pa-go"><a href="#teste-filtro-ga">teste 7</a></td></tr>
+        <tr class="pa-placar-group"><th colspan="6" scope="colgroup">Risco e previsão</th></tr>
+        <tr><td class="pa-idea">Volatilidade de hoje<div class="pa-small">para medir o tamanho provável do movimento</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="vol" data-m="b3" data-source="validation_overview"></td><td class="pa-num pa-muted" data-label="Suécia">não testado</td><td class="pa-measure">Ganho de acerto (Brier) sobre a frequência histórica, chances de subir em ações</td><td class="pa-verdict-cell" data-draw="placar" data-k="vol" data-m="v" data-source="validation_overview"></td><td class="pa-go"><a href="#teste-metodos">teste 1</a></td></tr>
+        <tr><td class="pa-idea">Prever a direção<div class="pa-small">subir ou cair, pelo retorno previsto</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="dir" data-m="b3" data-source="validation_summary"></td><td class="pa-num pa-muted" data-label="Suécia">não testado</td><td class="pa-measure">Correlação de ordem (IC) entre previsto e real em 20 pregões</td><td class="pa-verdict-cell" data-draw="placar" data-k="dir" data-m="v" data-source="validation_summary"></td><td class="pa-go"><a href="#teste-ranking">teste 3</a></td></tr>
+        <tr><td class="pa-idea">Stop de 1 desvio<div class="pa-small">na carteira de momento, checado na mínima do dia</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="stop" data-m="b3" data-source="stop_test"></td><td class="pa-num" data-label="Suécia" data-draw="placar" data-k="stop" data-m="se" data-source="stop_test"></td><td class="pa-measure">Efeito no retorno da carteira de momento, ao ano, 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="stop" data-m="v" data-source="stop_test"></td><td class="pa-go"><a href="#teste-stop">teste 11</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+</section>
+
+<section class="pa-panel" id="testes" role="tabpanel" aria-labelledby="tab-testes" hidden>
+<h2 class="pa-title pa-print-only">Testes</h2>
+<p class="pa-panel-lede">Os testes em detalhe, por tema. Cada um usa só dados conhecidos em cada data e mede o resultado depois; os números estão no placar da aba “O que funciona”.</p>
+<nav class="pa-chips" id="grupos" aria-label="Grupos de testes">
+  <a class="pa-chip" href="#grupo-previsao">Prever chances e risco <span class="pa-muted">1–3</span></a>
+  <a class="pa-chip" href="#grupo-ga">Regras do GA <span class="pa-muted">4–7</span></a>
+  <a class="pa-chip" href="#grupo-acoes">Escolher ações, B3 e Suécia <span class="pa-muted">8–10</span></a>
+  <a class="pa-chip" href="#grupo-risco">Stops <span class="pa-muted">11</span></a>
+</nav>
+
+<section class="pa-card" id="grupo-previsao">
+  <h2 class="pa-h2">Prever chances e risco</h2>
+  <p class="pa-group-sub">As chances deste painel acertam? Algum método prevê a direção?</p>
 
   <div class="pa-controls">
-    <label>Classe nos testes 1 a 3
+    <label>Classe nos testes 1, 2 e 4
       <select class="dash-select" id="sel-vcls" aria-label="Classe nos testes">
         <option value="Ação">Ações</option><option value="FII">FIIs</option><option value="Cripto">Cripto</option>
       </select>
@@ -308,20 +413,30 @@
     </div>
   </div>
 
+  <div class="pa-test" id="teste-ranking">
+    <h3 class="pa-h3">3. Dá para escolher as ações que vão subir mais?</h3>
+    <p data-draw="ic-note">—</p>
+  </div>
+</section>
+
+<section class="pa-card" id="grupo-ga">
+  <h2 class="pa-h2">Regras do GA</h2>
+  <p class="pa-group-sub">A regra de estágio usada pelo <code>ga_run.py</code>, a versão invertida, os sinais reais e o filtro de momento.</p>
+
   <div class="pa-test" id="teste-estagio" data-embeddable>
-    <h3 class="pa-h3">3. O estágio Minervini usado pelo GA prevê retorno?</h3>
+    <h3 class="pa-h3">4. O estágio Minervini usado pelo GA prevê retorno?</h3>
     <label class="pa-small">Horizonte
       <select class="dash-select" id="sel-sh" aria-label="Horizonte do teste de estágio">
         <option value="60">60 pregões</option><option value="20">20 pregões</option>
       </select>
     </label>
-    <p class="pa-small">Retorno acima do IBOV em cada estágio, menos a média de todos os dias, em pontos percentuais. Barras: intervalo de 95% com erros agrupados por mês. Desde 2011, regra do <code>ga_run.py</code> com a correção do Stage 3.</p>
+    <p class="pa-small">Retorno acima do IBOV em cada estágio, menos a média de todos os dias, em pontos percentuais. Barras: intervalo de 95% com erros agrupados por mês. Desde 2011, regra do <code>ga_run.py</code> com a correção do Stage 3. Classe escolhida no grupo acima.</p>
     <div class="pa-chart" data-draw="stage-chart" data-source="stages"></div>
     <details class="pa-more"><summary>Leitura do resultado</summary><div data-draw="stage-note">—</div></details>
   </div>
 
   <div class="pa-test" id="teste-invertida" data-embeddable>
-    <h3 class="pa-h3">4. A regra invertida funciona fora da amostra?</h3>
+    <h3 class="pa-h3">5. A regra invertida funciona fora da amostra?</h3>
     <p class="pa-small" data-draw="rule-caption">—</p>
     <div class="pa-chart" data-draw="rule-chart" data-source="rule_test"></div>
     <details class="pa-more">
@@ -331,22 +446,6 @@
         <table class="pa-table" id="tabela-invertida">
           <thead><tr><th>Regra</th><th class="pa-num">2011–2018: mediana (pior a melhor)</th><th class="pa-num">2019–2026: mediana (pior a melhor)</th><th class="pa-num">Datas com ganho, 2019–2026</th><th class="pa-num">Ações na carteira, 2019–2026</th></tr></thead>
           <tbody data-draw="rule-table"></tbody>
-        </table>
-      </div>
-    </details>
-  </div>
-
-  <div class="pa-test" id="teste-momento" data-embeddable>
-    <h3 class="pa-h3">5. O momento de 3 a 12 meses escolhe ações melhores?</h3>
-    <p class="pa-small">A cada troca, a carteira fica com o terço das ações de maior momento (ou de menor, para comparar), sem contar o último mês. Regras fixadas antes de ver o resultado. Mesma régua do teste 4. Só ações da lista atual.</p>
-    <div class="pa-chart" data-draw="mom-chart" data-source="mom_test"></div>
-    <details class="pa-more">
-      <summary>Leitura do resultado e tabela</summary>
-      <div data-draw="mom-note">—</div>
-      <div class="pa-table-wrap">
-        <table class="pa-table" id="tabela-momento">
-          <thead><tr><th>Regra</th><th class="pa-num">2011–2018: mediana (pior a melhor)</th><th class="pa-num">2019–2026: mediana (pior a melhor)</th><th class="pa-num">Datas com ganho, 2019–2026</th><th class="pa-num">Ações na carteira, 2019–2026</th></tr></thead>
-          <tbody data-draw="mom-table"></tbody>
         </table>
       </div>
     </details>
@@ -373,7 +472,7 @@
 
   <div class="pa-test" id="teste-filtro-ga" data-embeddable>
     <h3 class="pa-h3">7. Tirar o terço de menor momento melhora as compras do GA?</h3>
-    <p class="pa-small">No histórico de 2011 a 2026, a regra de COMPRA do GA reconstruída pelo estágio, com e sem as ações do terço inferior de momento no dia, na régua dos testes 4 e 5. Já aplicado no <code>ga_run.py</code>; as ações afetadas hoje estão em “Recomendações de hoje”, grupo EVITAR.</p>
+    <p class="pa-small">No histórico de 2011 a 2026, a regra de COMPRA do GA reconstruída pelo estágio, com e sem as ações do terço inferior de momento no dia, na régua dos testes 5 e 8. Já aplicado no <code>ga_run.py</code>; as ações afetadas hoje estão em “Recomendações de hoje”, grupo EVITAR.</p>
     <div class="pa-chart" data-draw="gaf-chart" data-source="ga_filter"></div>
     <details class="pa-more">
       <summary>Leitura do resultado e sinais reais de mar–abr/2026</summary>
@@ -386,32 +485,30 @@
       </div>
     </details>
   </div>
+</section>
 
-  <div class="pa-test" id="teste-ranking">
-    <h3 class="pa-h3">8. Dá para escolher as ações que vão subir mais?</h3>
-    <p data-draw="ic-note">—</p>
-  </div>
+<section class="pa-card" id="grupo-acoes">
+  <h2 class="pa-h2">Escolher ações, na B3 e na Suécia</h2>
+  <p class="pa-group-sub">O momento de 12 meses, a mesma regra na bolsa sueca e a busca por outras regras com critério fixado antes.</p>
 
-  <div class="pa-test" id="teste-stop" data-embeddable>
-    <h3 class="pa-h3">9. Um stop por volatilidade melhora a carteira de momento?</h3>
-    <p class="pa-small">A carteira do teste 5 (terço superior de momento de 12 meses), com o stop do plano em três larguras: 0,5, 1 e 1,5 desvio do retorno de 20 pregões, pela volatilidade conhecida no dia. O stop é checado na mínima de cada pregão; a saída é no stop, ou na abertura se ela já veio abaixo, paga custo, e o dinheiro fica parado até a troca seguinte. Eixo: quanto o stop mudou o retorno anual contra a mesma carteira sem stop, 2011–2026; ponto = mediana das 20 grades de datas, linha = da pior à melhor.</p>
-    <div data-draw="stop-legend"></div>
-    <div class="pa-chart" data-draw="stop-chart" data-source="stop_test"></div>
-    <div class="pa-stats" data-draw="stop-stats" data-source="stop_test stop_pos"></div>
+  <div class="pa-test" id="teste-momento" data-embeddable>
+    <h3 class="pa-h3">8. O momento de 3 a 12 meses escolhe ações melhores?</h3>
+    <p class="pa-small">A cada troca, a carteira fica com o terço das ações de maior momento (ou de menor, para comparar), sem contar o último mês. Regras fixadas antes de ver o resultado. Mesma régua do teste 5. Só ações da lista atual.</p>
+    <div class="pa-chart" data-draw="mom-chart" data-source="mom_test"></div>
     <details class="pa-more">
       <summary>Leitura do resultado e tabela</summary>
-      <div data-draw="stop-note">—</div>
+      <div data-draw="mom-note">—</div>
       <div class="pa-table-wrap">
-        <table class="pa-table" id="tabela-stop">
-          <thead><tr><th>Mercado</th><th>Carteira</th><th class="pa-num">Efeito do stop ao ano (pior a melhor grade)</th><th class="pa-num">Retorno ao ano</th><th class="pa-num">Volatilidade</th><th class="pa-num">Queda máxima</th><th class="pa-num">Pior período</th><th class="pa-num">Posições que saem antes</th></tr></thead>
-          <tbody data-draw="stop-table"></tbody>
+        <table class="pa-table" id="tabela-momento">
+          <thead><tr><th>Regra</th><th class="pa-num">2011–2018: mediana (pior a melhor)</th><th class="pa-num">2019–2026: mediana (pior a melhor)</th><th class="pa-num">Datas com ganho, 2019–2026</th><th class="pa-num">Ações na carteira, 2019–2026</th></tr></thead>
+          <tbody data-draw="mom-table"></tbody>
         </table>
       </div>
     </details>
   </div>
 
   <div class="pa-test" id="teste-suecia" data-embeddable>
-    <h3 class="pa-h3">10. O momento funciona em outro mercado? Bolsa de Estocolmo</h3>
+    <h3 class="pa-h3">9. O momento funciona em outro mercado? Bolsa de Estocolmo</h3>
     <p class="pa-small" data-draw="se-lede">—</p>
     <div class="pa-stats" data-draw="se-stats" data-source="mom_summary se_test"></div>
     <div class="pa-chart" data-draw="se-chart" data-source="se_test"></div>
@@ -427,8 +524,9 @@
       </div>
     </details>
   </div>
+
   <div class="pa-test" id="teste-busca" data-embeddable>
-    <h3 class="pa-h3">11. Alguma estratégia funciona na Suécia? Busca com critério fixado antes</h3>
+    <h3 class="pa-h3">10. Alguma estratégia funciona na Suécia? Busca com critério fixado antes</h3>
     <p class="pa-small" data-draw="search-lede" data-source="se_search_verdict">—</p>
     <div class="pa-stats" data-draw="search-stats" data-source="se_search se_search_verdict"></div>
     <h3 class="pa-h3">Alfa de cada regra, por período: ponto = mediana das 20 grades, linha = da pior à melhor</h3>
@@ -454,7 +552,7 @@
     <p class="pa-small">Ganha nas quedas e fica para trás nas altas fortes, como 2009 e 2020: a vantagem é o risco menor, não um retorno maior todo ano.</p>
     <h3 class="pa-h3">O resultado depende do ajuste exato? Outras janelas e cortes (checagem, não escolha)</h3>
     <div class="pa-chart" data-draw="search-checks" data-source="se_search_checks se_search"></div>
-    <h3 class="pa-h3" data-draw="search-now-title" data-source="se_lowbeta_now">Terço de menor beta na Suécia hoje</h3>
+    <h3 class="pa-h3" data-draw="search-now-title" data-source="se_lowbeta_now">—</h3>
     <div class="pa-chips" data-draw="search-now" data-source="se_lowbeta_now"></div>
     <p class="pa-small">Beta contra a média das ações suecas da lista, em 252 pregões até o último fechamento. Carteira de peso igual, revista a cada 20 pregões. Isto descreve o teste; não é recomendação de investimento.</p>
     <details class="pa-more">
@@ -469,12 +567,53 @@
   </div>
 </section>
 
+<section class="pa-card" id="grupo-risco">
+  <h2 class="pa-h2">Stops</h2>
+  <p class="pa-group-sub">Sair antes do fim do prazo, num stop por volatilidade, melhora a carteira de momento?</p>
+
+  <div class="pa-test" id="teste-stop" data-embeddable>
+    <h3 class="pa-h3">11. Um stop por volatilidade melhora a carteira de momento?</h3>
+    <p class="pa-small">A carteira do teste 8 (terço superior de momento de 12 meses), com o stop do plano em três larguras: 0,5, 1 e 1,5 desvio do retorno de 20 pregões, pela volatilidade conhecida no dia. O stop é checado na mínima de cada pregão; a saída é no stop, ou na abertura se ela já veio abaixo, paga custo, e o dinheiro fica parado até a troca seguinte. Eixo: quanto o stop mudou o retorno anual contra a mesma carteira sem stop, 2011–2026; ponto = mediana das 20 grades de datas, linha = da pior à melhor.</p>
+    <div data-draw="stop-legend"></div>
+    <div class="pa-chart" data-draw="stop-chart" data-source="stop_test"></div>
+    <div class="pa-stats" data-draw="stop-stats" data-source="stop_test stop_pos"></div>
+    <details class="pa-more">
+      <summary>Leitura do resultado e tabela</summary>
+      <div data-draw="stop-note">—</div>
+      <div class="pa-table-wrap">
+        <table class="pa-table" id="tabela-stop">
+          <thead><tr><th>Mercado</th><th>Carteira</th><th class="pa-num">Efeito do stop ao ano (pior a melhor grade)</th><th class="pa-num">Retorno ao ano</th><th class="pa-num">Volatilidade</th><th class="pa-num">Queda máxima</th><th class="pa-num">Pior período</th><th class="pa-num">Posições que saem antes</th></tr></thead>
+          <tbody data-draw="stop-table"></tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+</section>
+</section>
+
+<section class="pa-panel" id="sobre" role="tabpanel" aria-labelledby="tab-sobre" hidden>
+<h2 class="pa-title pa-print-only">Método</h2>
+<section class="pa-card" id="metodo">
+  <h2 class="pa-h2">Como os números foram calculados e limitações</h2>
+  <ul class="pa-list">
+    <li><b>Dados:</b> barras diárias do Yahoo Finance ajustadas por proventos e desdobramentos, desde 2010. Cotações paradas sem negócio foram removidas e quebras de unidade (como XPML11 em jan/2026) ajustadas. A barra do dia só entra depois do fechamento (18h30 em São Paulo; em cripto, depois da meia-noite UTC). A queda de 26/10/2026 (circuit breaker após a eleição, IBOV −13,9% no dia) foi mantida: é um evento real.</li>
+    <li><b>Recomendação:</b> ações com 12 meses de preços, ordenadas pelo retorno de 12 meses até 1 mês atrás e divididas em terços (mesmo código do <code>ga_run.py</code>). Terço superior = COMPRAR, meio = NEUTRO, inferior = EVITAR. FIIs, cripto e o índice ficam SEM SINAL.</li>
+    <li><b>Plano e stop:</b> a saída testada é no fim do prazo. Oscilação típica = 1 desvio-padrão do retorno do prazo (volatilidade diária prevista × √prazo); tamanho da posição = 1% ÷ essa oscilação. O stop de proteção opcional fica em 1,5 desvio; a chance de tocá-lo conta todos os dias do histórico do ativo, reescalados pela volatilidade de hoje. Stops de 0,5, 1 e 1,5 desvio e o alvo de 2× foram testados na carteira de momento (teste 11).</li>
+    <li><b>Bolsa sueca:</b> ações de Estocolmo listadas hoje (Yahoo Finance, sufixo .ST), uma classe por empresa, com o OMXS30 como calendário; mesmo código e custos da B3. Fora da análise: <span data-draw="se-skipped" data-source="se_skipped">—</span>.</li>
+    <li><b>Busca na Suécia (teste 10):</b> nove regras só de preço, com um ajuste cada, como publicadas: baixa volatilidade, beta baixo, sem ações-loteria, reversão de 1 mês, perto da máxima de 52 semanas, momento residual, acima da média de 200, índice acima da média de 200 (senão caixa) e novembro a abril. Lista, medida e nota de corte foram gravadas no repositório antes da primeira rodada (<code>strategy_search.py</code>). Alfa = intercepto da regressão do retorno de cada período no da carteira de todas as ações; t pela mesma regressão; correção de Holm para 9 testes. Ações com 777 pregões de histórico (as mesmas para todas as regras), preços desde 2000. O OMXS30 no Yahoo só começa em 2010, então até 2010 o índice é a média das próprias ações; a checagem com o OMXS30 real vai de 2013 a 2026. O caixa rende zero, o que joga contra as regras com caixa.</li>
+    <li><b>Chances de subir e cair:</b> em ações e cripto, a frequência histórica do próprio ativo reescalada pela volatilidade prevista hoje (mistura de 20, 60 e 252 pregões). Em FIIs, a frequência histórica pura, que foi a melhor nos testes. A faixa é o intervalo de 95% por amostragem; não inclui erro de modelo.</li>
+    <li><b>Validação:</b> no primeiro pregão de cada mês desde 2016, cada ativo recebeu uma previsão usando só resultados já conhecidos naquela data, depois comparada com o que aconteceu. Em <span class="pa-v" data-draw="n-forecasts" data-source="validation_summary" data-field="value" data-where="metric=forecasts">—</span> previsões, a volatilidade atual foi o único fator que melhorou o acerto.</li>
+    <li><b>Fora da análise:</b> <span data-draw="skipped" data-source="skipped">—</span></li>
+    <li><b>Código:</b> <code>analysis/prob_engine/</code> no repositório; o código que gerou cada arquivo está nas Fontes.</li>
+  </ul>
+</section>
+
 <section class="pa-card" id="proximos-testes">
   <h2 class="pa-h2">O que mais testar, em ordem de prioridade</h2>
   <ol class="pa-list">
     <li><b>Parar de otimizar os genes do GA e corrigir a régua.</b> Os ciclos automáticos rejeitaram mais de 2 mil variações desde abril e o alpha anualizado segue negativo nos relatórios do próprio repositório. Antes de qualquer novo sweep, trocar o critério de aceite por um holdout intocado e por resultado depois de custos.</li>
-    <li><b>Decidir o papel do GA.</b> Mesmo sem o terço de menor momento (teste 7), a regra de COMPRA do GA ficou abaixo da carteira com todas as ações desde 2019, enquanto o terço de maior momento ficou acima (teste 5). Comparar o GA com essa alternativa simples, na mesma régua.</li>
-    <li><b>Beta baixo na B3, com critério fixado antes.</b> Passou na Suécia e repetiu na B3 (teste 11). Antes de usá-lo na recomendação, testar junto com o momento (terço de maior momento dentro do terço de menor beta) e com o CDI no caixa, com a nota de corte escrita antes.</li>
+    <li><b>Decidir o papel do GA.</b> Mesmo sem o terço de menor momento (teste 7), a regra de COMPRA do GA ficou abaixo da carteira com todas as ações desde 2019, enquanto o terço de maior momento ficou acima (teste 8). Comparar o GA com essa alternativa simples, na mesma régua.</li>
+    <li><b>Beta baixo na B3, com critério fixado antes.</b> Passou na Suécia e repetiu na B3 (teste 10). Antes de usá-lo na recomendação, testar junto com o momento (terço de maior momento dentro do terço de menor beta) e com o CDI no caixa, com a nota de corte escrita antes.</li>
     <li><b>Entender por que o momento não se repetiu na Suécia.</b> Repetir o teste em mais mercados (EUA, Europa) e com o universo histórico completo, incluindo as empresas que saíram da bolsa, antes de dar mais peso à recomendação.</li>
     <li><b>Calibrar o “win rate” exibido nos sinais.</b> Mostrar o acerto previsto com o intervalo de confiança e recalibrar com os resultados reais, mês a mês, como no teste 2.</li>
     <li><b>Testar dados que não vêm do preço:</b> fluxo estrangeiro, juros futuros (DI), câmbio, revisões de lucro, datas de resultado e de proventos.</li>
@@ -482,24 +621,11 @@
     <li><b>Medir custos reais de execução</b> por liquidez: em ativos com pouco volume, o slippage pode passar dos 0,10% por lado assumidos.</li>
   </ol>
 </section>
-
-<details class="pa-card" id="metodo">
-  <summary>Como os números foram calculados e limitações</summary>
-  <ul class="pa-list">
-    <li><b>Dados:</b> barras diárias do Yahoo Finance ajustadas por proventos e desdobramentos, desde 2010. Cotações paradas sem negócio foram removidas e quebras de unidade (como XPML11 em jan/2026) ajustadas. A barra do dia só entra depois do fechamento (18h30 em São Paulo; em cripto, depois da meia-noite UTC). A queda de 26/10/2026 (circuit breaker após a eleição, IBOV −13,9% no dia) foi mantida: é um evento real.</li>
-    <li><b>Recomendação:</b> ações com 12 meses de preços, ordenadas pelo retorno de 12 meses até 1 mês atrás e divididas em terços (mesmo código do <code>ga_run.py</code>). Terço superior = COMPRAR, meio = NEUTRO, inferior = EVITAR. FIIs, cripto e o índice ficam SEM SINAL.</li>
-    <li><b>Plano e stop:</b> a saída testada é no fim do prazo. Oscilação típica = 1 desvio-padrão do retorno do prazo (volatilidade diária prevista × √prazo); tamanho da posição = 1% ÷ essa oscilação. O stop de proteção opcional fica em 1,5 desvio; a chance de tocá-lo conta todos os dias do histórico do ativo, reescalados pela volatilidade de hoje. Stops de 0,5, 1 e 1,5 desvio e o alvo de 2× foram testados na carteira de momento (teste 9).</li>
-    <li><b>Bolsa sueca:</b> ações de Estocolmo listadas hoje (Yahoo Finance, sufixo .ST), uma classe por empresa, com o OMXS30 como calendário; mesmo código e custos da B3. Fora da análise: <span data-draw="se-skipped" data-source="se_skipped">—</span>.</li>
-    <li><b>Busca na Suécia (teste 11):</b> nove regras só de preço, com um ajuste cada, como publicadas: baixa volatilidade, beta baixo, sem ações-loteria, reversão de 1 mês, perto da máxima de 52 semanas, momento residual, acima da média de 200, índice acima da média de 200 (senão caixa) e novembro a abril. Lista, medida e nota de corte foram gravadas no repositório antes da primeira rodada (<code>strategy_search.py</code>). Alfa = intercepto da regressão do retorno de cada período no da carteira de todas as ações; t pela mesma regressão; correção de Holm para 9 testes. Ações com 777 pregões de histórico (as mesmas para todas as regras), preços desde 2000. O OMXS30 no Yahoo só começa em 2010, então até 2010 o índice é a média das próprias ações; a checagem com o OMXS30 real vai de 2013 a 2026. O caixa rende zero, o que joga contra as regras com caixa.</li>
-    <li><b>Chances de subir e cair:</b> em ações e cripto, a frequência histórica do próprio ativo reescalada pela volatilidade prevista hoje (mistura de 20, 60 e 252 pregões). Em FIIs, a frequência histórica pura, que foi a melhor nos testes. A faixa é o intervalo de 95% por amostragem; não inclui erro de modelo.</li>
-    <li><b>Validação:</b> no primeiro pregão de cada mês desde 2016, cada ativo recebeu uma previsão usando só resultados já conhecidos naquela data, depois comparada com o que aconteceu. Em <span class="pa-v" data-draw="n-forecasts" data-source="validation_summary" data-field="value" data-where="metric=forecasts">—</span> previsões, a volatilidade atual foi o único fator que melhorou o acerto.</li>
-    <li><b>Fora da análise:</b> <span data-draw="skipped" data-source="skipped">—</span></li>
-    <li><b>Código:</b> <code>analysis/prob_engine/</code> no repositório; o código que gerou cada arquivo está nas Fontes.</li>
-  </ul>
-</details>
+</section>
 
 </div>
 <script src="app.js"></script>
+<script src="tabs.js"></script>
 <script src="detail.js"></script>
 <script src="tests.js"></script>
 <script src="rule.js"></script>

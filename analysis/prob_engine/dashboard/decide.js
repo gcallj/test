@@ -113,7 +113,7 @@
       const cur = PA.params().ticker;
       const width = Math.max(el.clientWidth, 280);
       const h = Math.round(Math.max(280, Math.min(440, width * 0.55)));
-      const m = { t: 42, r: 14, b: 42, l: 50 };
+      const m = { t: 42, r: 22, b: 42, l: 50 };
       const x = d3.scaleLinear().domain(d3.extent(pts, (d) => Number(d.mom_12m))).nice().range([m.l, width - m.r]);
       const y = d3.scaleLinear().domain([0, d3.max(pts, (d) => d.vol)]).nice().range([h - m.b, m.t]);
       const svg = svgOf(width, h, 'Mapa das ações: momento de 12 meses no eixo horizontal, volatilidade anual no vertical, forma e cor pela recomendação');
@@ -123,7 +123,7 @@
       svg.append('g').attr('transform', `translate(0,${h - m.b})`)
         .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(width / 90))).tickFormat((v) => (v > 0 ? '+' : '') + v + '%'));
       svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat((v) => v + '%'));
-      svg.append('text').attr('class', 'pa-lbl').attr('x', width - m.r).attr('y', h - 6).attr('text-anchor', 'end').text('momento de 12 meses (sem o último mês) →');
+      svg.append('text').attr('class', 'pa-lbl').attr('x', width - m.r).attr('y', h - 6).attr('text-anchor', 'end').text(width < 420 ? 'momento de 12 meses →' : 'momento de 12 meses (sem o último mês) →');
       svg.append('text').attr('class', 'pa-lbl').attr('x', m.l).attr('y', 12).text('↑ volatilidade ao ano');
       // the two cuts between thirds
       const third = (k) => pts.filter((d) => d.third === k).map((d) => Number(d.mom_12m));
@@ -283,7 +283,7 @@
     el.replaceChildren(
       card(null, 'Entrada (fechamento de ' + PA.date(tk.date) + ')', PA.v(PA.price(tk.close, tk), 'tickers', 'close', { ticker: tk.ticker })),
       card(null, 'Saída: no fim do prazo', '~' + fmtDay(exit),
-        `Depois de ${zl}, quando a recomendação é revista. Foi a regra testada; stops custaram retorno (teste 9).`),
+        `Depois de ${zl}, quando a recomendação é revista. Foi a regra testada; stops custaram retorno (teste 11).`),
       card(null, 'Oscilação típica no prazo (1 desvio-padrão)',
         PA.node('span', null, v1('stop', '−' + PA.pct(one.stop)), ' a +' + PA.pct((upPx / close - 1) * 100)),
         PA.node('span', null, v1('stop_price', PA.price(one.stop_price, tk)), ' a ' + PA.price(upPx, tk) + ', pela volatilidade de hoje')),
@@ -307,23 +307,37 @@
       if (!rows.length) { PA.empty(el, 'plan'); return; }
       el.replaceChildren();
       const tip = PA.tip(el);
-      const width = Math.max(el.clientWidth, 280);
-      const labelW = Math.min(150, width * 0.34);
-      const rightW = Math.min(170, width * 0.3);
-      const rowH = 40;
-      const stack = width < 560;
-      const m = { t: stack ? 36 : 22, r: rightW, b: 6, l: labelW };
+      const width = Math.max(el.clientWidth, 260);
+      const effect = (r) => {
+        const b3 = stopRow('B3', STOP_KEY[r.mult]);
+        const se = stopRow('Suécia', STOP_KEY[r.mult]);
+        return b3 && se ? `${PA.spct(b3.vs_top_med)} · ${PA.spct(se.vs_top_med)}` : '';
+      };
+      const labs = rows.map((r) => [`Stop de ${multTxt(r.mult)} desvio`, `−${PA.pct(r.stop)} · ${PA.price(r.stop_price, tk)}`]);
+      const wR = Math.max(0, ...PA.measure(el, rows.map(effect), 'pa-lbl pa-lbl-strong'));
+      const fit = PA.rowFit(el, width, labs, { rowH: 40, right: wR + 12, cls: 'pa-lbl pa-lbl-strong', minPlot: 90 });
+      const H1 = 'chance de ser tocado no prazo';
+      const H2 = 'efeito ao ano: B3 · Suécia';
+      const [w1, w2] = PA.measure(el, [H1, H2]);
+      const rowH = fit.rowH;
+      const m = { r: Math.ceil(wR) + 12, b: 6, l: fit.l };
+      const h1x = m.l + w1 <= width ? m.l : 0;
+      const stack = h1x + w1 + 16 + w2 > width;
+      m.t = stack ? 36 : 22;
       const h = m.t + m.b + rowH * rows.length;
       const x = d3.scaleLinear().domain([0, 100]).range([m.l, width - m.r]);
+      const lx = fit.above ? 0 : m.l - 8;
+      const la = fit.above ? 'start' : 'end';
       const svg = svgOf(width, h, `Chance de ${tk.ticker} tocar cada largura de stop em ${PA.zLabel(p.z, tk.cls)} e o efeito de cada largura na carteira de momento`);
-      svg.append('text').attr('class', 'pa-lbl').attr('x', m.l).attr('y', 12).text('chance de ser tocado no prazo');
-      svg.append('text').attr('class', 'pa-lbl').attr('x', width).attr('y', stack ? 28 : 12).attr('text-anchor', 'end').text('efeito ao ano: B3 · Suécia');
+      svg.append('text').attr('class', 'pa-lbl').attr('x', h1x).attr('y', 12).text(H1);
+      svg.append('text').attr('class', 'pa-lbl').attr('x', width).attr('y', stack ? 28 : 12).attr('text-anchor', 'end').text(H2);
       rows.forEach((r, i) => {
-        const cy = m.t + i * rowH + rowH / 2;
+        const y0 = m.t + i * rowH;
+        const cy = fit.cy(y0);
         const g = svg.append('g');
         const strong = r.default === true || r.default === 'true';
-        g.append('text').attr('class', 'pa-lbl' + (strong ? ' pa-lbl-strong' : '')).attr('x', m.l - 8).attr('y', cy - 3).attr('text-anchor', 'end').text(`Stop de ${multTxt(r.mult)} desvio`);
-        g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy + 11).attr('text-anchor', 'end').text(`−${PA.pct(r.stop)} · ${PA.price(r.stop_price, tk)}`);
+        g.append('text').attr('class', 'pa-lbl' + (strong ? ' pa-lbl-strong' : '')).attr('x', lx).attr('y', fit.ly(y0, 0)).attr('text-anchor', la).text(labs[i][0]);
+        g.append('text').attr('class', 'pa-lbl').attr('x', lx).attr('y', fit.ly(y0, 1)).attr('text-anchor', la).text(labs[i][1]);
         const v = Math.max(0, Math.min(100, Number(r.p_stop_any) || 0));
         g.append('rect').attr('x', x(0)).attr('width', Math.max(0, x(100) - x(0))).attr('y', cy - 9).attr('height', 18).attr('rx', 3).style('fill', 'var(--cds-chart-grid)');
         g.append('rect').attr('x', x(0)).attr('width', Math.max(1, x(v) - x(0))).attr('y', cy - 9).attr('height', 18).attr('rx', 3).style('fill', 'var(--color-bad)');
@@ -333,10 +347,9 @@
         const b3 = stopRow('B3', STOP_KEY[r.mult]);
         const se = stopRow('Suécia', STOP_KEY[r.mult]);
         if (b3 && se) {
-          g.append('text').attr('class', 'pa-lbl pa-lbl-strong').attr('x', width).attr('y', cy + 4).attr('text-anchor', 'end')
-            .text(`${PA.spct(b3.vs_top_med)} · ${PA.spct(se.vs_top_med)}`);
+          g.append('text').attr('class', 'pa-lbl pa-lbl-strong').attr('x', width).attr('y', cy + 4).attr('text-anchor', 'end').text(effect(r));
         }
-        g.append('rect').attr('x', 0).attr('width', width).attr('y', cy - rowH / 2).attr('height', rowH).style('fill', 'transparent')
+        g.append('rect').attr('x', 0).attr('width', width).attr('y', y0).attr('height', rowH).style('fill', 'transparent')
           .on('mousemove', (ev) => tip.show(ev, [
             `Stop de ${multTxt(r.mult)} desvio: −${PA.pct(r.stop)} (${PA.price(r.stop_price, tk)})`,
             `${tk.ticker} toca esse nível em algum momento de ${PA.zLabel(p.z, tk.cls)} em ${PA.pct(r.p_stop_any)} dos casos`,
@@ -460,7 +473,7 @@
       const tip = PA.tip(el);
       const width = Math.max(el.clientWidth, 260);
       const h = Math.round(Math.max(220, Math.min(320, width * 0.6)));
-      const m = { t: 12, r: 12, b: 36, l: 44 };
+      const m = { t: 12, r: 20, b: 36, l: 44 };
       const x = d3.scaleLinear().domain([0, maxL]).range([m.l, width - m.r]);
       const y = d3.scaleLinear().domain([0, 100]).range([h - m.b, m.t]);
       const svg = svgOf(width, h, `Chance de ${tk.ticker} tocar cada nível de alta e de queda em ${PA.zLabel(p.z, tk.cls)}`);
@@ -517,7 +530,7 @@
       const tip = PA.tip(el);
       const width = Math.max(el.clientWidth, 280);
       const h = Math.round(Math.max(220, Math.min(300, width * 0.42)));
-      const m = { t: 10, r: 8, b: 26, l: 42 };
+      const m = { t: 10, r: 16, b: 26, l: 48 };
       const x = d3.scaleBand().domain(rows.map((r) => r.year)).range([m.l, width - m.r]).paddingInner(0.25).paddingOuter(0.1);
       const inner = d3.scaleBand().domain(['superior', 'inferior']).range([0, x.bandwidth()]).paddingInner(0.12);
       const ext = d3.extent(rows.flatMap((r) => [Number(r.superior), Number(r.inferior), 0]));
@@ -631,7 +644,98 @@
     el.replaceChildren(...out);
   });
 
-  // ------------------------------------------------------------ test 9: stops on the momentum portfolio
+  // ------------------------------------------------------------ scoreboard: every idea, in B3 and Sweden
+  // One drawing for every cell of #tabela-placar: data-k names the idea, data-m the
+  // column (b3, se or v for the verdict). Each spec says where the numbers live.
+  const P = (id, where, vf, tf, opt = {}) => ({ id, where, vf, tf, ...opt });
+  const SEARCH_KEYS = ['lowbeta', 'lowvol', 'high52', 'resmom', 'trend', 'lowmax', 'rev1m', 'ma200', 'halloween'];
+  const PLACAR = {
+    mom: { b3: P('mom_summary', { metric: 'spread_12m_full' }, 'value', 't'), se: P('mom_summary', { metric: 'se_spread_12m_full' }, 'value', 't') },
+    fii: { b3: P('mom_summary', { metric: 'fii_spread_12m_full' }, 'value', 't') },
+    ga: { b3: P('rule_test', { period: '2019–2026', strategy: 'ga_comprar' }, 'vs_med', 't_med'), se: P('se_test', { period: '2019–2026', strategy: 'ga_comprar' }, 'vs_med', 't_med') },
+    gaf: { b3: P('ga_filter_pair', { period: '2011–2026' }, 'diff_med', 't_med') },
+    stop: {
+      b3: P('stop_test', { market: 'B3', period: '2011–2026', strategy: 'stop10' }, 'vs_top_med', 't_top_med'),
+      se: P('stop_test', { market: 'Suécia', period: '2011–2026', strategy: 'stop10' }, 'vs_top_med', 't_top_med'),
+    },
+    vol: { b3: P('validation_overview', { cls: 'Ação', dir: 'up', estimator: 'base_vol' }, 'bss', null, { fmt: (v) => PA.spct(v, 2) }) },
+    dir: { b3: P('validation_summary', { metric: 'ic_ticker_mean' }, 'value', 'value', { fmt: (v) => PA.num(v, 3), tWhere: { metric: 'ic_ticker_t' } }) },
+  };
+  SEARCH_KEYS.forEach((k) => {
+    PLACAR[k] = { search: true, b3: P('se_search_verdict', { strategy: k }, 'alpha_b3', 't_b3'), se: P('se_search_verdict', { strategy: k }, 'alpha_se', 't_se') };
+  });
+  const has = (x) => x !== null && x !== undefined && x !== '';
+  const readP = (s) => {
+    if (!s) return null;
+    const r = PA.find(PA.rows(s.id), s.where);
+    if (!r || !has(r[s.vf])) return null;
+    const tw = s.tWhere || s.where;
+    const tr = s.tWhere ? PA.find(PA.rows(s.id), s.tWhere) : r;
+    const t = s.tf && tr && has(tr[s.tf]) ? Number(tr[s.tf]) : null;
+    const node = PA.node('span', null, PA.v((s.fmt || PA.spct)(r[s.vf]), s.id, s.vf, s.where));
+    if (t !== null) node.append(PA.node('span', 'pa-muted', ' (t ', PA.v(PA.num(t), s.id, s.tf, tw), ')'));
+    return { v: Number(r[s.vf]), t, node };
+  };
+  const ICON = { ok: '✓', warn: '~', bad: '✗' };
+  const chip = (tone, word, ...note) => {
+    const c = PA.node('span', 'pa-verdict', PA.node('span', 'pa-badge-icon', ICON[tone]), word);
+    c.setAttribute('data-tone', tone);
+    return note.length ? [c, PA.node('div', 'pa-small', ...note)] : [c];
+  };
+  const strong = (x) => x && x.t !== null && x.t >= 2;
+  const byT = (b, s) => {
+    if (b && s) {
+      if (strong(b) && strong(s)) return ['ok', 'Funciona nos dois'];
+      if (strong(b)) return ['warn', 'Só na B3', 'não se repetiu na Suécia'];
+      if (strong(s)) return ['warn', 'Só na Suécia', 'não se repetiu na B3'];
+      if (b.v < 0 && s.v < 0) return ['bad', 'Perdeu nos dois'];
+      return ['bad', 'Não funciona'];
+    }
+    const x = b || s;
+    if (!x) return null;
+    if (strong(x)) return ['ok', 'Funciona'];
+    if (x.t !== null && x.t >= 1) return ['warn', 'Ajuda pouco'];
+    return ['bad', 'Não funciona'];
+  };
+  const yes = (x) => x === true || x === 'true';
+  const searchVerdict = (r) => {
+    const w = { strategy: r.strategy };
+    if (yes(r.passed)) return ['ok', 'Passou', 'nos três critérios'];
+    let why;
+    if (!(Number(r.alpha_se) > 0)) why = ['negativa na Suécia'];
+    else if (!yes(r.pass_holm)) why = ['t abaixo do corte de ', PA.v(PA.num(r.t_needed), 'se_search_verdict', 't_needed', w)];
+    else if (!yes(r.pass_periods)) why = ['perdeu num dos períodos suecos'];
+    else why = ['não se repetiu na B3'];
+    const near = Number(r.alpha_se) > 0 && yes(r.pass_periods) && yes(r.pass_b3);
+    return [near ? 'warn' : 'bad', near ? 'Quase' : 'Não passou', ...why];
+  };
+  dash.draw('placar', (el) => {
+    const k = el.getAttribute('data-k');
+    const m = el.getAttribute('data-m');
+    const spec = PLACAR[k];
+    if (!spec) { el.textContent = '—'; return; }
+    const ids = [spec.b3, spec.se].filter(Boolean).map((s) => s.id);
+    const blank = () => { el.textContent = ids.some((id) => PA.status(id) === 'error') ? 'falhou' : '—'; };
+    if (m === 'b3' || m === 'se') {
+      const got = readP(spec[m]);
+      if (!got) { blank(); return; }
+      el.replaceChildren(got.node);
+      return;
+    }
+    const b = readP(spec.b3);
+    const s = readP(spec.se);
+    let v = null;
+    if (spec.search) {
+      const r = PA.find(PA.rows('se_search_verdict'), { strategy: k });
+      v = r ? searchVerdict(r) : null;
+    } else if (k === 'vol') v = b ? (b.v > 1 ? ['ok', 'Funciona', 'move as chances e o tamanho da posição'] : ['bad', 'Não ajudou']) : null;
+    else if (k === 'dir') v = b && b.t !== null ? (Math.abs(b.t) >= 2 ? ['ok', 'Funciona'] : ['bad', 'Não funciona', 'nenhum método acertou a direção']) : null;
+    else v = byT(b, s);
+    if (!v) { blank(); return; }
+    el.replaceChildren(...chip(...v));
+  });
+
+  // ------------------------------------------------------------ test 11: stops on the momentum portfolio
   const MKT = [['B3', 0], ['Suécia', 1]];
   const STOP_ROWS = [
     ['stop05', 'Momento com stop', 'vs_top', 'de 0,5 desvio'],
@@ -651,11 +755,15 @@
       const get = (mk, s) => stopRow(mk, s);
       el.replaceChildren();
       const tip = PA.tip(el);
-      const width = Math.max(el.clientWidth, 300);
-      const labelW = Math.min(170, width * 0.38);
-      const rowH = 46;
-      const m = { t: 6, r: 58, b: 28, l: labelW };
+      const width = Math.max(el.clientWidth, 280);
+      const wR = Math.max(0, ...PA.measure(el, STOP_ROWS.flatMap(([s, , f]) => MKT.map(([mk]) => get(mk, s)).filter(Boolean).map((r) => PA.spct(r[f + '_med'])))));
+      const fit = PA.rowFit(el, width, STOP_ROWS.map(([, l1, , l2]) => [l1, l2]), { rowH: 46, right: wR + 12 });
+      const rowH = fit.rowH;
+      const labelW = Math.max(fit.l, 24);
+      const m = { t: 6, r: Math.max(30, Math.ceil(wR) + 12), b: 28, l: labelW };
       const h = m.t + m.b + rowH * STOP_ROWS.length;
+      const lx = fit.above ? 0 : m.l - 8;
+      const la = fit.above ? 'start' : 'end';
       const vals = STOP_ROWS.flatMap(([s, , f]) => MKT.flatMap(([mk]) => {
         const r = get(mk, s);
         return r ? [Number(r[f + '_min'] ?? r[f + '_med']), Number(r[f + '_max'] ?? r[f + '_med'])] : [];
@@ -666,10 +774,11 @@
         .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor((width - labelW) / 80))).tickFormat((v) => (v > 0 ? '+' : '') + v + '%'));
       svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.t).attr('y2', h - m.b).style('stroke', 'var(--cds-chart-reference)');
       STOP_ROWS.forEach(([s, l1, f, l2], i) => {
-        const cy = m.t + rowH * i + rowH / 2;
+        const y0 = m.t + rowH * i;
+        const cy = fit.cy(y0);
         const g = svg.append('g');
-        g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy - 2).attr('text-anchor', 'end').text(l1);
-        g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy + 11).attr('text-anchor', 'end')
+        g.append('text').attr('class', 'pa-lbl').attr('x', lx).attr('y', fit.ly(y0, 0)).attr('text-anchor', la).text(l1);
+        g.append('text').attr('class', 'pa-lbl').attr('x', lx).attr('y', fit.ly(y0, 1)).attr('text-anchor', la)
           .text(l2 || '');
         MKT.forEach(([mk, c], j) => {
           const r = get(mk, s);
@@ -683,7 +792,7 @@
             .style('fill', dash.colors[c]).style('stroke', 'var(--color-panel)').attr('stroke-width', 2);
           g.append('text').attr('class', 'pa-lbl').attr('x', width - m.r + 6).attr('y', y + 4).text(PA.spct(r[f + '_med']));
         });
-        g.append('rect').attr('x', 0).attr('width', width).attr('y', cy - rowH / 2).attr('height', rowH).style('fill', 'transparent')
+        g.append('rect').attr('x', 0).attr('width', width).attr('y', y0).attr('height', rowH).style('fill', 'transparent')
           .on('mousemove', (ev) => {
             const out = [l1 + ' ' + (l2 || (f === 'vs_top' ? 'na carteira de momento' : '')), f === 'vs_top' ? 'Contra a mesma carteira sem stop, 2011–2026:' : 'Contra todas as ações sem stop, 2011–2026:'];
             MKT.forEach(([mk]) => {
@@ -753,7 +862,7 @@
     el.replaceChildren(...out);
   });
 
-  // ------------------------------------------------------------ test 10: momentum in Stockholm
+  // ------------------------------------------------------------ test 9: momentum in Stockholm
   dash.draw('se-stats', (el) => {
     const top = ms('se_top_12m_full'); const bot = ms('se_bot_12m_full'); const sp = ms('se_spread_12m_full');
     const yp = ms('se_years_positive'); const yt = ms('se_years_total');
@@ -773,7 +882,7 @@
   dash.draw('se-lede', (el) => {
     const n = ms('se_n_stocks'); const n11 = ms('se_n_2011');
     if (!n || !n11) { el.textContent = '—'; return; }
-    el.replaceChildren('Mesmo código, regras e custos do teste 5, em ', msv('se_n_stocks', 'value', PA.int(n.value)),
+    el.replaceChildren('Mesmo código, regras e custos do teste 8, em ', msv('se_n_stocks', 'value', PA.int(n.value)),
       ' ações de grande e média capitalização listadas hoje em Estocolmo (', msv('se_n_2011', 'value', PA.int(n11.value)),
       ' com preços desde 2011), contra a carteira de todas elas. Calendário e mercado pelo índice OMXS30. Só empresas listadas hoje, como na B3.');
   });

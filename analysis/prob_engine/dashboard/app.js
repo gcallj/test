@@ -79,6 +79,27 @@
       hide() { t.hidden = true; },
     };
   };
+  // Widths of labels as the page draws them, from a throwaway svg inside the drawing.
+  PA.measure = (host, texts, cls = 'pa-lbl') => {
+    const svg = d3.select(host).append('svg').attr('width', 1).attr('height', 1)
+      .style('position', 'absolute').style('left', '0').style('top', '0').style('visibility', 'hidden');
+    const out = texts.map((t) => svg.append('text').attr('class', cls).text(t).node().getComputedTextLength());
+    svg.remove();
+    return out;
+  };
+  // Where a row chart's left labels go: beside the rows when they fit, else above each row.
+  // lines: one [line1, line2] per row. right: room the right-hand labels need.
+  PA.rowFit = (host, width, lines, { rowH = 44, right = 0, cls = 'pa-lbl', minPlot = 110 } = {}) => {
+    const w = Math.max(0, ...PA.measure(host, lines.flat().filter(Boolean), cls));
+    const two = lines.some((x) => x && x[1]);
+    if (w + 12 <= width * 0.45 && width - w - 12 - right >= minPlot) {
+      return { above: false, l: Math.ceil(w) + 12, rowH, top: 0,
+        cy: (y0) => y0 + rowH / 2, ly: (y0, k) => y0 + rowH / 2 + (k ? 11 : -2) };
+    }
+    const top = two ? 28 : 15;
+    return { above: true, l: 0, rowH: rowH - 8 + top, top,
+      cy: (y0) => y0 + top + (rowH - 8) / 2, ly: (y0, k) => y0 + (k ? 24 : 11) };
+  };
   PA.failed = (el, msg) => el.replaceChildren(PA.node('p', 'pa-small', msg || 'Não foi possível carregar estes dados.'));
   PA.date = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '—');
   // Prices: R$ for B3, US$ for crypto, plain points for the index.
@@ -104,6 +125,7 @@
     return b;
   };
   PA.scrollToAsset = () => {
+    if (PA.openTab && PA.openTab('ativo')) return;
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     document.querySelectorAll('#ativo').forEach((s) => s.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' }));
   };

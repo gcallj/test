@@ -42,7 +42,7 @@
       const tip = PA.tip(el);
       const width = Math.max(el.clientWidth, 260);
       const size = Math.min(width, 360);
-      const m = { t: 10, r: 14, b: 40, l: 48 };
+      const m = { t: 10, r: 22, b: 40, l: 48 };
       const x = d3.scaleLinear().domain([0, 100]).range([m.l, size - m.r]);
       const y = d3.scaleLinear().domain([0, 100]).range([size - m.b, m.t]);
       const svg = d3.create('svg').attr('viewBox', `0 0 ${size} ${size}`).attr('height', size).style('max-width', size + 'px')
@@ -80,11 +80,16 @@
         const se = t ? Math.abs(v / t) : 0;
         return { r, v, t, lo: v - 1.96 * se, hi: v + 1.96 * se };
       });
-      const width = Math.max(el.clientWidth, 300);
-      const labelW = Math.min(230, width * 0.45);
-      const rowH = 34;
-      const m = { t: 6, r: 70, b: 28, l: labelW };
+      const width = Math.max(el.clientWidth, 280);
+      const labs = data.map((d) => [d.r.stage.replace('Stage 2 Alta - ', 'Stage 2 '), 'GA: ' + d.r.action]);
+      const wR = Math.max(0, ...PA.measure(el, data.map((d) => PA.pp(d.v).replace(' p.p.', ''))));
+      const fit = PA.rowFit(el, width, labs, { rowH: 34, right: wR + 12 });
+      const rowH = fit.rowH;
+      const labelW = Math.max(fit.l, 30);
+      const m = { t: 6, r: Math.max(36, Math.ceil(wR) + 12), b: 28, l: labelW };
       const h = m.t + m.b + rowH * data.length;
+      const lx = fit.above ? 0 : m.l - 8;
+      const la = fit.above ? 'start' : 'end';
       const ext = d3.extent(data.flatMap((d) => [d.lo, d.hi, 0]));
       const x = d3.scaleLinear().domain(ext).nice().range([m.l, width - m.r]);
       const svg = d3.create('svg').attr('viewBox', `0 0 ${width} ${h}`).attr('height', h).attr('role', 'img')
@@ -92,16 +97,17 @@
       svg.append('g').attr('transform', `translate(0,${h - m.b})`).call(d3.axisBottom(x).ticks(Math.max(3, Math.floor((width - labelW) / 80))).tickFormat((v) => (v > 0 ? '+' : '') + v + ' p.p.'));
       svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.t).attr('y2', h - m.b).style('stroke', 'var(--cds-chart-reference)');
       data.forEach((d, i) => {
-        const cy = m.t + rowH * i + rowH / 2;
+        const y0 = m.t + rowH * i;
+        const cy = fit.cy(y0);
         const g = svg.append('g');
-        g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy - 2).attr('text-anchor', 'end').text(d.r.stage.replace('Stage 2 Alta - ', 'Stage 2 '));
-        g.append('text').attr('class', 'pa-lbl').attr('x', m.l - 8).attr('y', cy + 11).attr('text-anchor', 'end').text('GA: ' + d.r.action);
+        g.append('text').attr('class', 'pa-lbl').attr('x', lx).attr('y', fit.ly(y0, 0)).attr('text-anchor', la).text(labs[i][0]);
+        g.append('text').attr('class', 'pa-lbl').attr('x', lx).attr('y', fit.ly(y0, 1)).attr('text-anchor', la).text(labs[i][1]);
         const x0 = Math.min(x(0), x(d.v));
         g.append('rect').attr('x', x0).attr('width', Math.max(2, Math.abs(x(d.v) - x(0)))).attr('y', cy - 7).attr('height', 14).attr('rx', 4)
           .style('fill', dash.colors[0]);
         g.append('line').attr('x1', x(d.lo)).attr('x2', x(d.hi)).attr('y1', cy).attr('y2', cy).style('stroke', 'var(--color-fg)').attr('stroke-width', 1.5);
         g.append('text').attr('class', 'pa-lbl').attr('x', width - m.r + 6).attr('y', cy + 4).text(PA.pp(d.v).replace(' p.p.', ''));
-        g.append('rect').attr('x', 0).attr('width', width).attr('y', cy - rowH / 2).attr('height', rowH).style('fill', 'transparent')
+        g.append('rect').attr('x', 0).attr('width', width).attr('y', y0).attr('height', rowH).style('fill', 'transparent')
           .on('mousemove', (ev) => tip.show(ev, [d.r.stage, `Diferença vs média: ${PA.pp(d.v)}`, `Intervalo 95%: ${PA.pp(d.lo)} a ${PA.pp(d.hi)}`, `t = ${PA.num(d.t)}`, `${PA.int(d.r.n_obs)} dias-ativo`]))
           .on('mouseleave', () => tip.hide());
       });
@@ -170,7 +176,7 @@
       PA.v(PA.num(m.value, 3), 'validation_summary', 'value', { metric: 'ic_ticker_mean' }), ' (t = ',
       PA.v(PA.num(t.value), 'validation_summary', 'value', { metric: 'ic_ticker_t' }), ', em ',
       PA.v(PA.int(months.value), 'validation_summary', 'value', { metric: 'months' }),
-      ' meses). Em termos práticos, zero: essas probabilidades servem para dimensionar risco e alvo, não para escolher vencedores. Para escolher, o que mostrou algum resultado foi o momento de 12 meses (teste 5).'
+      ' meses). Em termos práticos, zero: essas probabilidades servem para dimensionar risco e alvo, não para escolher vencedores. Para escolher, o que mostrou algum resultado foi o momento de 12 meses (teste 8).'
     );
   });
 
