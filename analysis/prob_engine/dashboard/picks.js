@@ -13,6 +13,15 @@
   const lc = (s) => String(s || '').charAt(0).toLowerCase() + String(s || '').slice(1);
   const SV = 'search8_verdict';
   const SS = 'search8_state';
+  // Test 19 (B3 only): an approved allocation rule takes the B3 card.
+  const S9S = 'search9_state';
+  const S9V = 'search9_verdict';
+  const S9T = 'search9_today';
+  const alloc = () => {
+    if (PA.MK.code !== 'B3') return null;
+    const s9 = (PA.rows(S9S) || [])[0];
+    return s9 && s9.basis_rule ? s9 : null;
+  };
   // The page calls the buying score "melhor"; the tests call it "nota".
   const RULE_KEY = (s) => (s === 'melhor' ? 'nota' : s);
   const SORT_KEY = (s) => (s === 'nota' ? 'melhor' : s);
@@ -72,12 +81,14 @@
   };
 
   dash.calc('picks_strategy', {
-    inputs: ['picks', 'search8_state'],
+    inputs: ['picks', 'search8_state', 'search9_state'],
     title: 'Ações da estratégia de hoje',
     description: 'As ações que a regra do mercado escolhido compra no último fechamento (a aprovada de maior Sharpe no teste 18; sem aprovada, a do teste 17), com o peso de cada uma e o plano: stop a 1 desvio de 20 pregões, alvo a 2. Pesos iguais; pelo inverso do risco nas regras assim; a parte investida reduzida nas de volatilidade-alvo. Vazio quando a regra manda ficar em caixa.',
-    fn: (picks, search8_state) => {
+    fn: (picks, search8_state, search9_state) => {
       const mk = window.PA.MK.code;
       const st = own(search8_state, mk)[0] || {};
+      const s9 = own(search9_state, mk)[0];
+      if (s9 && s9.basis_rule) return [];  // the B3 card holds test 19's allocation
       if (yes(st.default_ind) && !yes(st.index_up)) return [];
       const n = Number(st.default_n) || 3;
       const top = rank(own(picks, mk), SORT_KEY(st.default_sort) || 'melhor', yes(st.default_mm200), yes(st.default_stage), n, mk)
@@ -132,8 +143,48 @@
   const WORD = { aprovado: 'aprovada', promissor: 'promissora, não aprovada', 'não passou': 'não passou' };
   const PART = { 3: 'um terço', 4: 'um quarto', 5: 'um quinto', 8: 'um oitavo', 10: 'um décimo' };
 
+  const stat = (big, ...label) => PA.node('div', 'pa-stat', PA.node('div', 'pa-stat-num', big), PA.node('div', 'pa-small', ...label));
+  const yr = (node) => PA.node('span', null, node, PA.node('span', 'pa-small', ' ao ano'));
+
+  // The B3 card when test 19 approved an allocation rule.
+  const allocCard = (el, s9) => {
+    const ver = PA.rows(S9V) || [];
+    const r = ver.find((x) => x.rule === s9.basis_rule);
+    if (!r) { el.textContent = '—'; return; }
+    const ref = (k) => ver.find((x) => x.rule === k) || { rule: k };
+    const br = ref('brasil');
+    const us = ref('eua');
+    const cd = ref('cdi');
+    const w = (x, f, t) => PA.v(t, S9V, f, { rule: x.rule });
+    const sv = (f, t) => PA.v(t, S9S, f, { mk: s9.mk });
+    el.replaceChildren(
+      PA.node('p', null, badge(true, 'Aprovada no teste 19'), ' ', PA.node('b', null, r.label)),
+      PA.node('div', 'pa-stats',
+        stat(yr(w(r, 'cagr', PA.spct(r.cagr))), PA.node('b', null, 'esta estratégia'), `, ${s9.span}; pior queda `, w(r, 'maxdd', PA.spct(r.maxdd))),
+        stat(yr(w(br, 'cagr', PA.spct(br.cagr))), 'Ibovespa (BOVA11); pior queda ', w(br, 'maxdd', PA.spct(br.maxdd))),
+        stat(yr(w(us, 'cagr', PA.spct(us.cagr))), 'S&P 500 em reais (IVVB11); pior queda ', w(us, 'maxdd', PA.spct(us.maxdd))),
+        stat(yr(w(cd, 'cagr', PA.spct(cd.cagr))), 'CDI')),
+      PA.node('p', 'pa-small', 'Por metade: ', w(r, 'cagr_h1', PA.spct(r.cagr_h1)), ' ao ano em 2006–2015 e ', w(r, 'cagr_h2', PA.spct(r.cagr_h2)),
+        ' em 2016–2026 (CDI: ', w(cd, 'cagr_h1', PA.spct(cd.cagr_h1)), ' e ', w(cd, 'cagr_h2', PA.spct(cd.cagr_h2)), '). Oscilação de ', w(r, 'vol', PA.pct(r.vol)),
+        ' ao ano; Sharpe ', w(r, 'sharpe', PA.num(r.sharpe)), ', contra ', w(br, 'sharpe', PA.num(br.sharpe)), ' do Ibovespa. Ficou no CDI em ', w(r, 'cash_share', PA.pct(r.cash_share)), ' do tempo.'),
+      PA.node('p', 'pa-warn', 'Cuidado com o número das ações: a lista só tem empresas que existem hoje, com o mesmo peso cada. Só por isso, a média simples delas rendeu ',
+        sv('ew_cagr', PA.spct(s9.ew_cagr)), ' ao ano, contra ', w(br, 'cagr', PA.spct(br.cagr)), ' do Ibovespa, e o momento acrescentou pouco (', sv('mom10_cagr', PA.spct(s9.mom10_cagr)),
+        '). O que se sustenta é a troca: a mesma média com a troca para EUA ou CDI rendeu ', sv('ew_gem_cagr', PA.spct(s9.ew_gem_cagr)), ' com pior queda de ',
+        sv('ew_gem_maxdd', PA.spct(s9.ew_gem_maxdd)), ', contra ', sv('ew_maxdd', PA.spct(s9.ew_maxdd)), ' sem ela (checagem fora do teste).'),
+      PA.node('ol', 'pa-list',
+        PA.node('li', null, PA.node('b', null, 'A cada 20 pregões, compare quanto renderam em 12 meses: '), 'o Ibovespa (BOVA11), o S&P 500 em reais (IVVB11) e o CDI.'),
+        PA.node('li', null, PA.node('b', null, 'Ibovespa o melhor e acima do CDI: '), 'compre as 10 ações da lista que mais subiram em 12 meses, um décimo do dinheiro em cada.'),
+        PA.node('li', null, PA.node('b', null, 'S&P 500 o melhor e acima do CDI: '), 'tudo em IVVB11.'),
+        PA.node('li', null, PA.node('b', null, 'Nenhum acima do CDI: '), 'tudo no CDI (Tesouro Selic ou um CDB de liquidez diária).'),
+        PA.node('li', null, PA.node('b', null, 'Sem alvo nem stop: '), 'a proteção é a troca; refaça a conta a cada 20 pregões.')),
+      PA.node('p', 'pa-small', PA.node('b', null, 'No teste 19 '), '(2006–2026, 15 regras): ', w(r, 'alpha', PA.spct(r.alpha)),
+        ' ao ano acima do Ibovespa descontado o risco (t ', w(r, 't', PA.num(r.t)), '; corte ', w(r, 't_needed', PA.num(r.t_needed)), ': aprovada).'));
+  };
+
   // The rule, its status, the steps and what to expect.
   dash.draw('pk-strategy', (el) => {
+    const s9 = alloc();
+    if (s9) { allocCard(el, s9); return; }
     const st = (PA.rows(SS) || [])[0];
     const ver = PA.rows(SV);
     if (!st || !ver) { PA.empty(el, SS); return; }
@@ -157,8 +208,6 @@
           below(best.cagr_h2, st.caixa_cagr_h2) ? [`, menos que o ${PA.MK.cash} (`, sv('caixa_cagr_h2', PA.spct(st.caixa_cagr_h2)), ')'] : []].flat() : []),
         '. Aqui não há, hoje, estratégia de poucas ações com evidência.'));
     }
-    const stat = (big, ...label) => PA.node('div', 'pa-stat', PA.node('div', 'pa-stat-num', big), PA.node('div', 'pa-small', ...label));
-    const yr = (node) => PA.node('span', null, node, PA.node('span', 'pa-small', ' ao ano'));
     if (has(r.cagr)) {
       out.push(PA.node('div', 'pa-stats',
         stat(yr(w(r, 'cagr', PA.spct(r.cagr))), PA.node('b', null, 'esta estratégia'), `, ${st.span}; pior queda `, w(r, 'maxdd', PA.spct(r.maxdd))),
@@ -188,12 +237,35 @@
     el.replaceChildren(...out);
   });
 
+  // What test 19's rule holds today (the B3 only).
+  dash.draw('pk-alloc', (el) => {
+    const s9 = alloc();
+    if (!s9) { el.replaceChildren(PA.node('p', 'pa-small', 'Nenhuma regra de alocação foi aprovada no teste 19; a estratégia é a lista de ações abaixo.')); return; }
+    const sv = (f, t) => PA.v(t, S9S, f, { mk: s9.mk });
+    const dec = s9.decision;
+    const row = (name, f, on) => PA.node('tr', on ? 'pa-top' : null, PA.node('td', null, name), PA.node('td', 'pa-num', sv(f, PA.spct(s9[f]))),
+      PA.node('td', null, on ? '✓ hoje' : ''));
+    const table = PA.node('table', 'pa-table', PA.node('thead', null, PA.node('tr', null, PA.node('th', null, 'Onde pôr o dinheiro'),
+      PA.node('th', 'pa-num', 'Rendeu em 12 meses'), PA.node('th', null, 'Escolha'))),
+    PA.node('tbody', null, row('Ações: as 10 de maior momento (Ibovespa, BOVA11)', 'mom_brasil', dec === 'acoes'),
+      row('S&P 500 em reais (IVVB11)', 'mom_eua', dec === 'eua'), row('CDI (Tesouro Selic)', 'mom_cdi', dec === 'cdi')));
+    const say = dec === 'cdi' ? 'tudo no CDI: nem o Ibovespa nem o S&P 500 renderam mais que ele em 12 meses.'
+      : dec === 'eua' ? 'tudo em IVVB11: o S&P 500 em reais rendeu mais que o Ibovespa e que o CDI em 12 meses.'
+        : dec === 'acoes' ? 'as 10 ações abaixo, um décimo do dinheiro em cada: o Ibovespa rendeu mais que o S&P 500 e que o CDI em 12 meses.' : 'veja os pesos.';
+    const out = [PA.node('p', null, PA.node('b', null, 'Hoje (fechamento de ', PA.date(s9.date), '): '), say), PA.node('div', 'pa-table-wrap', table)];
+    if (dec === 'acoes') {
+      const held = (PA.rows(S9T) || []).filter((x) => x.rule === s9.basis_rule && x.kind === 'acao');
+      out.push(PA.node('div', 'pa-chips', ...held.map((x) => chip(x.asset))));
+    }
+    el.replaceChildren(...out);
+  });
+
   // Today's stocks of the strategy, with the trade.
   dash.draw('pk-top', (tb) => {
     const rows = PA.rows('picks_strategy');
     if (!rows) { tb.replaceChildren(); return; }
     if (!rows.length) {
-      const td = PA.node('td', null, 'Hoje a regra não compra nenhuma ação.');
+      const td = PA.node('td', null, alloc() ? 'A estratégia da B3 não usa alvo e stop: o que comprar hoje está acima.' : 'Hoje a regra não compra nenhuma ação.');
       td.colSpan = 10;
       tb.replaceChildren(PA.node('tr', null, td));
       return;
@@ -214,6 +286,10 @@
 
   // Why buy when the stop is more likely than the target.
   dash.draw('pk-why', (el) => {
+    if (alloc()) {
+      el.replaceChildren(PA.node('p', 'pa-small', 'A estratégia da B3 não usa alvo nem stop: a proteção é trocar as ações pelo S&P 500 ou pelo CDI quando o Ibovespa rende menos que eles em 12 meses. O ranking completo abaixo ainda mostra o plano com alvo e stop das regras de poucas ações.'));
+      return;
+    }
     const plans = PA.rows('search7_plans');
     const st = (PA.rows(SS) || [])[0];
     if (!plans || !st) { PA.empty(el, 'search7_plans'); return; }
@@ -461,5 +537,65 @@
       td(null, badge(r.status));
       return tr;
     }));
+  });
+})();
+
+// Test 19 in the tests tab (the B3 only): allocation, momentum and the CDI switch.
+(function () {
+  const PA = window.PA;
+  const yes = (x) => x === true || x === 'true';
+  const lc = (s) => String(s || '').charAt(0).toLowerCase() + String(s || '').slice(1);
+  const stat = (big, ...label) => PA.node('div', 'pa-stat', PA.node('div', 'pa-stat-num', big), PA.node('div', 'pa-small', ...label));
+  const STATUS = { aprovado: ['ok', '✓', 'Aprovado'], promissor: ['warn', '~', 'Promissor'], 'não passou': ['bad', '✗', 'Não passou'],
+    'referência': ['muted', '•', 'Referência'] };
+  const badge = (status) => {
+    const [tone, icon, word] = STATUS[status] || STATUS['não passou'];
+    const b = PA.node('span', 'pa-verdict', PA.node('span', 'pa-badge-icon', icon), word);
+    b.setAttribute('data-tone', tone);
+    return b;
+  };
+  dash.draw('s9-stats', (el) => {
+    const st = (PA.rows('search9_state') || [])[0];
+    const v = PA.rows('search9_verdict');
+    if (!st || !v) { PA.empty(el, 'search9_state'); return; }
+    const sv = (f, t) => PA.v(t, 'search9_state', f, { mk: st.mk });
+    const w = (x, f, t) => PA.v(t, 'search9_verdict', f, { rule: x.rule });
+    const b = v.find((x) => yes(x.basis));
+    const br = v.find((x) => x.rule === 'brasil') || {};
+    const cd = v.find((x) => x.rule === 'cdi') || {};
+    el.replaceChildren(
+      stat(PA.node('span', null, sv('n_approved', PA.int(st.n_approved)), ' de ', sv('n_rules', PA.int(st.n_rules))), 'regras aprovadas (corte de t ', sv('bar', PA.num(st.bar)), '); ', sv('n_promising', PA.int(st.n_promising)), Number(st.n_promising) === 1 ? ' promissora' : ' promissoras'),
+      stat(b ? w(b, 'cagr', PA.spct(b.cagr)) : '—', b ? ['ao ano na de maior Sharpe: ', lc(b.label)].join('') : 'nenhuma aprovada'),
+      stat(PA.node('span', null, w(br, 'cagr', PA.spct(br.cagr)), ' · ', w(cd, 'cagr', PA.spct(cd.cagr))), 'ao ano: Ibovespa e CDI, ', st.span),
+      stat(sv('pbo', PA.pct(st.pbo)), 'de chance de a melhor regra numa metade do histórico ficar abaixo da mediana na outra (PBO)'));
+  });
+  dash.draw('s9-table', (el) => {
+    const v = PA.rows('search9_verdict');
+    if (!v) { el.replaceChildren(); return; }
+    const w = (r, f, t) => PA.v(t, 'search9_verdict', f, { rule: r.rule });
+    const order = [...v].sort((a, b) => (yes(a.ref) - yes(b.ref)) || ((b.t ?? -99) - (a.t ?? -99)));
+    el.replaceChildren(...order.map((r) => {
+      const tr = PA.node('tr', yes(r.basis) ? 'pa-top' : null);
+      const td = (cls, ...c) => tr.append(PA.node('td', cls, ...c));
+      td(null, yes(r.basis) ? PA.node('b', null, r.label) : r.label, yes(r.basis) ? PA.node('div', 'pa-small', 'a do cartão de estratégia da B3') : '');
+      td('pa-num', w(r, 'cagr', PA.spct(r.cagr)), PA.node('div', 'pa-small', w(r, 'cagr_h1', PA.spct(r.cagr_h1)), ' · ', w(r, 'cagr_h2', PA.spct(r.cagr_h2))));
+      td('pa-num', w(r, 'vol', PA.pct(r.vol)));
+      td('pa-num', w(r, 'sharpe', PA.num(r.sharpe)));
+      td('pa-num', w(r, 'maxdd', PA.spct(r.maxdd)));
+      td('pa-num', w(r, 'cash_share', PA.pct(r.cash_share)));
+      td('pa-num', yes(r.ref) && r.rule !== 'eua' && r.rule !== 'ouro' ? '—' : w(r, 'alpha', PA.spct(r.alpha)));
+      td('pa-num', ...(yes(r.ref) ? ['—'] : [w(r, 't', PA.num(r.t)), PA.node('span', 'pa-muted', ' (', w(r, 't_needed', PA.num(r.t_needed)), ')')]));
+      td(null, badge(r.status));
+      return tr;
+    }));
+  });
+  dash.draw('s9-check', (el) => {
+    const st = (PA.rows('search9_state') || [])[0];
+    if (!st) { el.textContent = '—'; return; }
+    const sv = (f, t) => PA.v(t, 'search9_state', f, { mk: st.mk });
+    el.replaceChildren(PA.node('b', null, 'Checagem fora do teste: '), 'a média simples de todas as ações da lista rendeu ', sv('ew_cagr', PA.spct(st.ew_cagr)),
+      ' ao ano (pior queda ', sv('ew_maxdd', PA.spct(st.ew_maxdd)), '); com a troca para EUA ou CDI, ', sv('ew_gem_cagr', PA.spct(st.ew_gem_cagr)), ' (pior queda ',
+      sv('ew_gem_maxdd', PA.spct(st.ew_gem_maxdd)), '). As 10 de maior momento: ', sv('mom10_cagr', PA.spct(st.mom10_cagr)), ' sem a troca e ', sv('mom10_gem_cagr', PA.spct(st.mom10_gem_cagr)),
+      ' com ela. A lista só tem empresas que existem hoje, com o mesmo peso cada; por isso a média delas fica muito acima do Ibovespa, e esse ganho não deve se repetir.');
   });
 })();

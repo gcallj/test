@@ -1396,6 +1396,53 @@ def _vt_today(name: str, rule: str) -> float:
     return float(T.exposure(np.r_[np.array(r), 0.0])[-1])
 
 
+def search9_files() -> dict:
+    """Test 19 (strategy_search9.py, B3 only): the 15 allocation and momentum
+    rules and the 4 references with their annual returns and verdicts, the
+    weights each rule holds at the last close, and the state the B3 strategy
+    card reads (the approved rule with the highest Sharpe ratio, as the user
+    chose), with the survivor check made outside the test."""
+    from analysis.prob_engine import strategy_search9 as T
+    from analysis.prob_engine.data import REPO_ROOT
+
+    out = REPO_ROOT / "output" / "strategy_search9"
+    v = pd.read_csv(out / "verdict.csv")
+    now = pd.read_csv(out / "today.csv")
+    chk = pd.read_csv(out / "check.csv").set_index("rule")
+    pb = pd.read_csv(out / "pbo.csv").iloc[0]
+    ret = pd.read_csv(out / "returns.csv")
+    rows = []
+    for i, (_, r) in enumerate(v.sort_values("t", ascending=False, na_position="last").iterrows()):
+        rows.append({"mk": "B3", "rule": r.rule, "label": r.label, "order": i + 1, "ref": r.rule in T.REFS,
+                     "alpha": _pct(r.alpha, 1), "t": _num(r.t, 2), "t_needed": _num(r.t_needed, 2), "p_rw": _num(r.p_rw, 4),
+                     "alpha_h1": _pct(r.alpha_h1, 1), "alpha_h2": _pct(r.alpha_h2, 1), "alpha_2x": _pct(r.alpha_2x, 1),
+                     "cagr": _pct(r.cagr, 1), "cagr_h1": _pct(r.cagr_h1, 1), "cagr_h2": _pct(r.cagr_h2, 1),
+                     "vol": _pct(r.vol, 1), "sharpe": _num(r.sharpe, 2), "maxdd": _pct(r.maxdd, 1),
+                     "cash_share": _pct(r.cash_share, 0), "turnover_year": _num(r.turnover_year, 1),
+                     "status": r.status, "basis": bool(r.basis)})
+    basis = v[v.basis.astype(bool)]
+    rule = basis.rule.iloc[0] if len(basis) else ""
+    held = now[now.rule == rule] if rule else now.iloc[:0]
+    kinds = set(held.kind)
+    decision = "acoes" if "acao" in kinds else "eua" if kinds == {"eua"} else "cdi" if kinds == {"cdi"} else "misto"
+    m = now.iloc[0] if len(now) else None
+    state = [{"mk": "B3", "test": 19, "n_rules": len(T.RULES), "n_approved": int((v.status == "aprovado").sum()),
+              "n_promising": int((v.status == "promissor").sum()), "bar": _num(float(v.t_needed.dropna().iloc[0]), 2),
+              "basis_rule": rule, "basis_label": basis.label.iloc[0] if len(basis) else "",
+              "date": str(m.date) if m is not None else "", "decision": decision,
+              "span": f"{ret.start.iloc[0][:4]}–{ret.end.iloc[0][:4]}",
+              **({f"mom_{k}": _pct(float(m[f"mom_{k}"]), 1) for k in ("brasil", "eua", "ouro", "cdi")} if m is not None else {}),
+              **{f"{k}_{x}": (_pct(float(chk.loc[k, x]), 1) if x != "sharpe" else _num(float(chk.loc[k, x]), 2))
+                 for k in chk.index for x in ("cagr", "cagr_h1", "cagr_h2", "sharpe", "maxdd")},
+              "pbo": _pct(float(pb.pbo), 1)}]
+    today = [{"mk": "B3", "rule": r.rule, "asset": r.asset.replace(".SA", ""), "kind": r.kind, "weight": _pct(r.weight, 1)}
+             for _, r in now.iterrows()]
+    here = Path(__file__).parent
+    code = [{"label": "strategy_search9.py", "value": (here / "strategy_search9.py").read_text(), "type": "code",
+             "lang": "python"}]
+    return {"search9_verdict": (rows, code), "search9_state": (state, []), "search9_today": (today, [])}
+
+
 def write_all(out_dir: str = ALL_OUT) -> dict:
     """The single dashboard's datasets: each market's (its report folder),
     merged by name with the market in every row, and tests 16 and 17's."""
@@ -1425,6 +1472,8 @@ def write_all(out_dir: str = ALL_OUT) -> dict:
     from analysis.prob_engine.data import REPO_ROOT as _root
     if (_root / "output" / "strategy_search8" / "verdict.csv").exists():
         files.update(search8_files(s7["search7_state"][0]))
+    if (_root / "output" / "strategy_search9" / "check.csv").exists():
+        files.update(search9_files())
     write_files(out, files, _common_meta())
     return sizes
 

@@ -25,7 +25,7 @@ WORDS = {
         "market": "B3", "na": "na B3",
         "scope": "Ações, FIIs e cripto negociados na B3.",
         "cash": "CDI", "period": "2011–2026", "subs_text": "2011–2018 e em 2019–2026",
-        "mom_test": "8", "tests_picking": "8, 12, 13, 14, 16, 17 e 18", "pool_name": "México + Chile",
+        "mom_test": "8", "tests_picking": "8, 12, 13, 14, 16, 17, 18 e 19", "pool_name": "México + Chile",
         "verdict_sources": "search4_verdict validation_overview validation_summary rule_test mom_summary ga_filter_pair stop_test",
         "score_col": "Momento 12m (percentil)",
         "data_text": "barras diárias do Yahoo Finance ajustadas por proventos e desdobramentos, desde 2000 nos testes de métodos e desde 2010 nas chances. A barra do dia só entra depois do fechamento (18h30 em São Paulo). A queda de 26/10/2026 (circuit breaker, IBOV −13,9%) foi mantida. Caixa: CDI do Banco Central.",

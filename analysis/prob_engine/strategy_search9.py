@@ -490,3 +490,69 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------- for the dashboard, not part of the test
+
+def survivor_check(cal, idx, cdi, stocks) -> pd.DataFrame:
+    """Outside the test, for the reading: the equal-weight of every stock of
+    the list with a year of history, alone ("ew") and with mom10_gem's switch
+    to eua or the cdi ("ew_gem"), next to mom10 and mom10_gem. The list holds
+    only companies listed today, weighted equally: what "ew" makes over the
+    Ibovespa is that, not a rule."""
+    keys = ("ew", "ew_gem", "mom10", "mom10_gem")
+    res = {k: [] for k in keys}
+    for off in range(Z):
+        js = signal_index(cal, off)
+        dates = cal[js]
+        per = {k: [] for k in keys + ("cdi",)}
+        prev = {k: {} for k in keys}
+        for j in js:
+            sg = signals(cal, idx, cdi, stocks, j)
+            fwd = forward(cal, idx, cdi, stocks, j)
+            s = stocks.iloc[: j + 1]
+            m12 = s.iloc[-1] / s.iloc[-1 - LOOK] - 1.0
+            elig = [t for t, x in m12.items() if np.isfinite(x)]
+            ew = {f"s:{t}": 1.0 / len(elig) for t in elig}
+            mom, cm = sg["mom"], sg["cmom"]
+            if mom["brasil"] >= mom["eua"] and mom["brasil"] > cm:
+                ewg = ew
+            elif mom["eua"] > mom["brasil"] and mom["eua"] > cm:
+                ewg = {"eua": 1.0}
+            else:
+                ewg = {"cdi": 1.0}
+            for k, w in (("ew", ew), ("ew_gem", ewg), ("mom10", weights("mom10", sg)), ("mom10_gem", weights("mom10_gem", sg))):
+                per[k].append(period(w, fwd, prev[k]))
+                prev[k] = w
+            per["cdi"].append(fwd["cdi"])
+        c = np.array(per["cdi"])
+        late = dates >= pd.Timestamp(SPLIT[1][1])
+        for k in keys:
+            r = np.array(per[k])
+            st = SR.stats(r, c)
+            st["cagr_h1"], st["cagr_h2"] = SR.stats(r[~late], c[~late])["cagr"], SR.stats(r[late], c[late])["cagr"]
+            res[k].append(st)
+    return pd.DataFrame([{"rule": k, **{m: float(np.median([x[m] for x in v])) for m in v[0]}} for k, v in res.items()])
+
+
+def write_check(out: Path = Path("output/strategy_search9")) -> pd.DataFrame:
+    cal, idx, cdi, stocks = load_assets()
+    tab = survivor_check(cal, idx, cdi, stocks)
+    tab.to_csv(out / "check.csv", index=False)
+    return tab
+
+
+ASSET_TICKERS = ("^BVSP", "BOVA11.SA", "^SP500TR", "IVVB11.SA", "GC=F", "GOLD11.SA", "BRL=X")
+
+
+def write_today(out: Path = Path("output/strategy_search9"), refresh: bool = False) -> pd.DataFrame:
+    """Today's weights of every rule (today.csv), for the dashboard after new
+    prices; with refresh, the assets' closes are downloaded again first. The
+    test's tables are left as the run made them."""
+    if refresh:
+        from analysis.prob_engine.data import REPO_ROOT, load_prices
+        load_prices(list(ASSET_TICKERS), REPO_ROOT / "output" / ASSET_CACHE_NAME, refresh=True)
+    cal, idx, cdi, stocks = load_assets()
+    tab = today(cal, idx, cdi, stocks)
+    tab.to_csv(out / "today.csv", index=False)
+    return tab

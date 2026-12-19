@@ -67,6 +67,12 @@ pré-registrado em `3373783` e aprovado; o usuário escolheu que o cartão mostr
 maior Sharpe. Rodado no mesmo dia (seção "Oitavo lote"): na Suécia o cartão passou a ser 5
 ações por chance + nota do método com pesos pelo inverso do risco; na B3 nada passou.
 
+Depois o usuário pediu: "busque estratégias melhores para a B3". O nono lote (teste 19,
+`strategy_search9.py`, só B3) saiu da escolha de ações: Brasil (BOVA11), S&P 500 em reais
+(IVVB11), ouro (GOLD11) e CDI, com e sem momento, de 2006 a 2026. Pré-registrado em `c4a034f`,
+aprovado e rodado (seção "Nono lote"); o usuário escolheu que a aprovada de maior Sharpe vá para
+o cartão da B3.
+
 ## Onde parou
 
 - **O painel único (B3 e Suécia):** artefato do tipo Data, https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn
@@ -76,12 +82,13 @@ ações por chance + nota do método com pesos pelo inverso do risco; na B3 nada
   `9d963afe-9aca-4b57-a51f-3b3a15cfd249`) ficou parado no teste 15 e não é mais atualizado;
   só se apaga se o usuário pedir.
 - **O formato:** cinco abas, as mesmas nos dois mercados.
-  - Hoje: "Estratégia para comprar poucas ações" (`#ranking-poucas`): a regra de cada mercado
-    com o seu resultado no teste 17 (Suécia: 5 primeiras por chance + nota do método, aprovada;
-    B3: nenhuma aprovada, então a nota de compra acima da média de 200, com o aviso de que ela
-    rendeu menos que qualquer ação), os passos (compra, stop e alvo, venda, nova rodada), o que
-    esperar, as ações de hoje com compra, stop, alvo e chances (`picks_strategy`), e por que o
-    stop é mais provável que o alvo. O ranking completo, com as outras ordens e os filtros,
+  - Hoje: "Estratégia para comprar poucas ações" (`#ranking-poucas`), que abre com quanto a
+    regra rende ao ano ao lado do índice e do caixa. Suécia: a aprovada de maior Sharpe do teste
+    18 (5 por chance + nota do método, pesos pelo inverso do risco), com os passos (compra, stop
+    e alvo, venda, nova rodada), as ações de hoje com peso, compra, stop, alvo e chances
+    (`picks_strategy`) e por que o stop é mais provável que o alvo. B3: a aprovada do teste 19
+    (10 ações de maior momento, ou IVVB11, ou CDI: o melhor em 12 meses), com a decisão de hoje
+    (`#pk-alloc`) e o aviso dos sobreviventes. O ranking completo, com as outras ordens e os filtros,
     fica recolhido em `#ranking-todas` (`picks_ranked`). Depois: carteira do mês (comprar,
     manter, vender), cartões do mercado, acompanhamento real e mapa das ações.
   - Ativos: cartão do ativo, chances, plano, gráficos e ranking.
@@ -165,8 +172,8 @@ pip install pandas numpy scipy yfinance pytest
 python -m pytest tests/test_prob_engine.py tests/test_momentum_filter.py -q
 ```
 
-Devem passar 81 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
-teste 18). No Mac do usuário o `.venv` usa o Python
+Devem passar 85 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
+teste 18, 81 antes do teste 19). No Mac do usuário o `.venv` usa o Python
 3.9.6 do sistema e funciona. Depois, a primeira rodada completa (baixa ~116 ativos da B3 e ~108
 da Suécia desde 2000, uns 100 MB em CSV):
 
@@ -235,6 +242,10 @@ Tudo em `analysis/prob_engine/`. O `README.md` da pasta tem o detalhe.
   datas da grade 0. `python -m analysis.prob_engine.strategy_search7 --workers 8` (uns 25
   minutos; CSVs em `output/strategy_search7/`); `--fake` roda em mercados inventados.
   `today()` dá o ranking do último fechamento com todas as notas e o plano escolhido.
+- `strategy_search9.py`: o nono lote (teste 19, só B3): alocação entre Brasil, EUA, ouro e CDI e
+  o momento de ações com a troca. `python -m analysis.prob_engine.strategy_search9` (cerca de um
+  minuto, CSVs em `output/strategy_search9/`); `--fake` em preços inventados. `survivor_check` e
+  `write_check` fazem a checagem dos sobreviventes; `write_today` refaz só a decisão de hoje.
 - `track.py`: o acompanhamento real. A cada 20 pregões grava a carteira de cada método
   acompanhado (o do painel, os aprovados e os promissores) em
   `output/prob_engine_track/b3.csv` e `se.csv`; as linhas gravadas nunca mudam.
@@ -577,6 +588,40 @@ O cartão da aba Hoje lê `search8_state` e `search8_verdict` (escritos por `rep
 quando existe `output/strategy_search8/verdict.csv`), com uma coluna de peso por ação. Depois de
 atualizar os preços, rode também `python -m analysis.prob_engine.strategy_returns` antes do
 `--merge`, para o rendimento anual da tabela do teste 17.
+
+## Nono lote (teste 19): feito em 2026-12-19, B3, 2 regras aprovadas
+
+Pré-registrado em `c4a034f` e aprovado pelo usuário antes da rodada. 15 regras com o que se
+compra na B3 (Brasil = BOVA11, EUA = IVVB11, ouro = GOLD11, CDI) e as 10 ações de maior
+momento, de 2006 a 2026; antes dos ETFs, os índices de origem com a taxa descontada (^BVSP,
+^SP500TR e GC=F vezes o dólar BRL=X; preços em `output/prob_engine_assets`). Medida: alfa de
+Jensen acima do CDI contra o Ibovespa; Romano e Wolf a 5% entre as 15 (corte 2,49 a 2,53) e as
+duas metades (2006–2015, 2016–2026). FIIs ficaram de fora: o Yahoo tem cerca de metade dos
+rendimentos deles (o HGLG11 aparece com 4% ao ano, contra 7 a 9% de verdade).
+
+| Regra | Rende ao ano (2006–2015 / 2016–2026) | Sharpe | Pior queda | No CDI | t | Resultado |
+|---|---|---|---|---|---|---|
+| 10 de maior momento, ou EUA, ou CDI (o melhor em 12 meses) | 25,1% (27,5 / 22,4) | 0,65 | −28,3% | 20% | 3,22 | **aprovada; o cartão da B3** |
+| 10 de maior momento | 19,5% (13,7 / 25,6) | 0,43 | −47,6% | 0% | 2,87 | aprovada |
+| O melhor entre Brasil e EUA, se acima do CDI | 17,6% (20,5 / 14,9) | 0,43 | −20,8% | 20% | 2,09 | promissora |
+| Cada um de Brasil, EUA e ouro só se acima do CDI | 13,2% | 0,30 | −13,2% | 47% | 1,42 | não passou |
+| Referências: Ibovespa / EUA / ouro / CDI | 7,6% / 13,4% / 12,8% / 10,6% | 0,01 / 0,23 / 0,20 / — | −51% / −53% / −27% / 0 | | | |
+
+- **Cuidado (checagem fora do teste, `survivor_check`):** a lista só tem empresas que existem
+  hoje, com o mesmo peso. A média simples delas rendeu 18,4% ao ano (pior queda −44%), contra
+  7,6% do Ibovespa: é daí que vem a maior parte do alfa das regras de ações, e isso não se repete.
+  O momento acrescentou pouco (19,5%). O que se sustenta é a troca para EUA ou CDI: a média
+  simples com a troca rendeu 23,0% com pior queda de −21,8%.
+- O Ibovespa rendeu menos que o CDI em 2006–2026 (7,6% contra 10,6% ao ano).
+- Hoje (18/12/2026) a regra do cartão está toda no CDI: em 12 meses o Ibovespa rendeu 4,2%, o
+  S&P 500 em reais 9,6% e o CDI 14,4%.
+- PBO 3,4%.
+
+O cartão da B3 lê `search9_state`, `search9_verdict` e `search9_today` (escritos por
+`report.py --merge` quando existe `output/strategy_search9/check.csv`); a tabela de ações com alvo
+e stop fica para a Suécia. Para atualizar a decisão de hoje sem refazer o teste:
+`python -c "from analysis.prob_engine import strategy_search9 as S; S.write_today(refresh=True)"`
+e depois o `--merge`.
 
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 
