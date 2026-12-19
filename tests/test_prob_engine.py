@@ -732,3 +732,188 @@ class TrackTest(unittest.TestCase):
         pf, k = track.portfolio_of(log, "r1")
         self.assertEqual(k, 1)
         self.assertEqual(dict(zip(pf.ticker, pf.action)), {"B.ST": "comprar", "A.ST": "vender"})
+
+
+class StrategySearch5Test(unittest.TestCase):
+    def _cov(self, n=15, T=252, seed=8):
+        from analysis.prob_engine.strategy_search5 import lw_cov
+        rng = np.random.default_rng(seed)
+        m = rng.normal(0, 0.01, (T, 1))
+        X = m * rng.uniform(0.2, 1.5, n) + rng.normal(0, 0.012, (T, n))
+        return lw_cov(X)
+
+    def test_family_is_test14_plus_34(self):
+        from analysis.prob_engine import strategy_search4 as S4
+        from analysis.prob_engine import strategy_search5 as S5
+        self.assertEqual(S5.RULES[:68], S4.RULES)
+        self.assertEqual(len(S5.NEW), 34)
+        self.assertEqual(len(set(S5.RULES)), 102)
+        self.assertFalse(set(S5.CHECKS) & set(S5.RULES))
+        self.assertEqual(len(S5.BEST5_POOL), 97)
+        for r in S5.RULES + S5.CHECKS:
+            self.assertIn(r, S5.LABELS)
+            self.assertIn(r, S5.DETAIL)
+            self.assertIn(r, S5.FAMILY)
+            self.assertIn(r, S5.SEEN) if r in S5.RULES else None
+
+    def test_capped_simplex_projection(self):
+        from analysis.prob_engine.strategy_search5 import project_capped_simplex
+        rng = np.random.default_rng(7)
+        for cap in (1.0, 0.3, 0.1):
+            for _ in range(50):
+                v = rng.normal(0, 0.3, 12)
+                w = project_capped_simplex(v, cap)
+                c = max(cap, 1 / 12)
+                self.assertAlmostEqual(float(w.sum()), 1.0, places=12)
+                self.assertTrue((w >= 0).all() and (w <= c + 1e-12).all())
+                free = (w > 1e-12) & (w < c - 1e-12)
+                if free.any():  # one threshold: w = clip(v - tau, 0, cap)
+                    tau = float((v[free] - w[free]).mean())
+                    self.assertTrue(np.allclose(w, np.clip(v - tau, 0, c), atol=1e-10))
+
+    def test_min_var_matches_a_general_solver(self):
+        from scipy.optimize import minimize
+        from analysis.prob_engine.strategy_search5 import min_var
+        S_ = self._cov()
+        for cap in (1.0, 0.15):
+            w = min_var(S_, cap)
+            res = minimize(lambda x: x @ S_ @ x, np.full(15, 1 / 15), jac=lambda x: 2 * S_ @ x, method="SLSQP",
+                           bounds=[(0, cap)] * 15, constraints=[{"type": "eq", "fun": lambda x: x.sum() - 1}],
+                           options={"ftol": 1e-16, "maxiter": 2000})
+            self.assertAlmostEqual(float(w.sum()), 1.0, places=10)
+            self.assertLessEqual(float(w.max()), cap + 1e-10)
+            self.assertLessEqual(float(w @ S_ @ w), float(res.fun) * (1 + 1e-7))
+
+    def test_ledoit_wolf_shrinks_toward_constant_correlation(self):
+        from analysis.prob_engine.strategy_search5 import lw_cov
+        rng = np.random.default_rng(9)
+        X = rng.normal(0, 0.01, (60, 30)) + rng.normal(0, 0.01, (60, 1))
+        S_ = lw_cov(X)
+        sample = np.cov(X, rowvar=False, ddof=0)
+        self.assertTrue(np.allclose(np.diag(S_), np.diag(sample)))
+        self.assertTrue(np.allclose(S_, S_.T))
+        self.assertGreater(float(np.linalg.eigvalsh(S_)[0]), 0)
+        corr = lambda M: (M / np.sqrt(np.outer(np.diag(M), np.diag(M))))[np.triu_indices(30, 1)]
+        self.assertLess(float(corr(S_).std()), 0.8 * float(corr(sample).std()))
+        Y = rng.normal(0, 0.01, (20000, 5)) + rng.normal(0, 0.01, (20000, 1)) * np.arange(1, 6) / 3
+        big = lw_cov(Y)
+        self.assertTrue(np.allclose(big, np.cov(Y, rowvar=False, ddof=0), rtol=0.02, atol=1e-8))
+
+    def test_max_div_beats_other_portfolios_and_caps(self):
+        from scipy.optimize import minimize
+        from analysis.prob_engine.strategy_search5 import cap_weights, max_div
+        S_ = self._cov(seed=10)
+        sd = np.sqrt(np.diag(S_))
+        ratio = lambda w: float(w @ sd) / float(np.sqrt(w @ S_ @ w))
+        w = max_div(S_)
+        rng = np.random.default_rng(11)
+        for _ in range(200):
+            self.assertGreaterEqual(ratio(w) + 1e-9, ratio(rng.dirichlet(np.ones(15))))
+        res = minimize(lambda x: -ratio(np.abs(x) / np.abs(x).sum()), np.full(15, 1 / 15), method="Nelder-Mead",
+                       options={"maxiter": 40000, "xatol": 1e-10, "fatol": 1e-12})
+        self.assertGreaterEqual(ratio(w) + 1e-6, -float(res.fun))
+        capped = max_div(S_, 0.10)
+        self.assertAlmostEqual(float(capped.sum()), 1.0, places=12)
+        self.assertLessEqual(float(capped.max()), 0.10 + 1e-12)
+        c = cap_weights(np.array([0.5, 0.3, 0.2, 0.0]), 0.4)
+        self.assertTrue(np.allclose(c, [0.4, 0.36, 0.24, 0.0]))
+
+    def test_erc_equalizes_risk_contributions(self):
+        from analysis.prob_engine.strategy_search5 import erc
+        S_ = self._cov(seed=12)
+        w = erc(S_)
+        rc = w * (S_ @ w)
+        self.assertAlmostEqual(float(w.sum()), 1.0, places=12)
+        self.assertTrue(np.allclose(rc, rc.mean(), rtol=1e-7))
+
+    def test_hrp_splits_two_unrelated_blocks_in_half(self):
+        from analysis.prob_engine.strategy_search5 import hrp
+        block = 0.0004 * (0.5 * np.ones((3, 3)) + 0.5 * np.eye(3))
+        S_ = np.zeros((6, 6))
+        S_[:3, :3], S_[3:, 3:] = block, block
+        w = hrp(S_)
+        self.assertTrue((w > 0).all())
+        self.assertAlmostEqual(float(w[:3].sum()), 0.5)
+        self.assertAlmostEqual(float(w.sum()), 1.0)
+
+    def test_one_factor_covariance(self):
+        from analysis.prob_engine.strategy_search5 import one_factor_cov
+        rng = np.random.default_rng(13)
+        m = rng.normal(0, 0.01, 500)
+        X = np.outer(m, [0.5, 1.0, 1.5]) + rng.normal(0, 0.01, (500, 3))
+        S1 = one_factor_cov(X, m)
+        mc, Xc = m - m.mean(), X - X.mean(0)
+        vm = float(mc @ mc) / 500
+        beta = Xc.T @ mc / 500 / vm
+        self.assertTrue(np.allclose(np.diag(S1), (Xc ** 2).mean(0)))
+        self.assertAlmostEqual(float(S1[0, 2]), vm * beta[0] * beta[2])
+
+    def test_rotation_with_sizes_matches_test13_and_buffer(self):
+        from analysis.prob_engine import strategy_search3 as S3
+        from analysis.prob_engine.strategy_search5 import buffer_pick, rotation_pick
+        rng = np.random.default_rng(14)
+        mom = rng.normal(size=40)
+        tick = np.array([f"s{i}" for i in range(40)])
+        rows = np.arange(40)
+        held = set(tick[rng.choice(40, 10, replace=False)])
+        self.assertTrue(np.array_equal(rotation_pick(mom, tick, rows, held, 10, 20), S3.rotation_pick(mom, tick, rows, held)))
+        pct = np.array([0.1, 0.3, 0.4, 0.45, 0.6, 0.9])
+        t6 = np.array(list("abcdef"))
+        got = buffer_pick(pct, t6, np.arange(6), {"c", "e"})
+        self.assertEqual(list(t6[got]), ["a", "b", "c"])  # c stays within the half, e leaves, d never entered
+
+    def test_new_signals_look_only_backwards(self):
+        from analysis.prob_engine.strategy_search5 import stock_signals
+        idx = pd.bdate_range("2010-01-01", periods=1400)
+        rng = np.random.default_rng(15)
+        c = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.01, 1400))), index=idx)
+        v = pd.Series(rng.integers(1000, 5000, 1400).astype(float), index=idx)
+        lidx = pd.Series(np.cumsum(rng.normal(0, 0.01, 1400)), index=idx)
+        cash = pd.Series(np.linspace(1.0, 1.3, 1400), index=idx)
+        full = stock_signals(c, v, lidx, cash, None)
+        cut = stock_signals(c.iloc[:1300], v.iloc[:1300], lidx.iloc[:1300], cash.iloc[:1300], None)
+        cols = ["corr3d", "beta_dimson", "dcorr", "semivol", "es", "corr126", "corr504", "corr756"]
+        pd.testing.assert_frame_equal(full[cols].iloc[:1300].reset_index(drop=True), cut[cols])
+        i = 1350
+        r = np.log(c).diff().to_numpy()
+        m = lidx.diff().to_numpy()
+        w = slice(i - 251, i + 1)
+        self.assertAlmostEqual(full.es.iat[i], float(np.sort(r[w])[:13].mean()))
+        self.assertAlmostEqual(full.semivol.iat[i], float(np.sqrt((np.minimum(r[w], 0) ** 2).mean())))
+        cv = lambda a, b: float(np.cov(a, b, ddof=1)[0, 1])
+        want = (cv(r[w], m[i - 252:i]) + cv(r[w], m[w]) + cv(r[i - 252:i], m[w])) / float(np.var(m[w], ddof=1))
+        self.assertAlmostEqual(full.beta_dimson.iat[i], want, places=10)
+
+    def test_blend_averages_weights_and_pays_on_their_changes(self):
+        from analysis.prob_engine.strategy_search5 import blend
+        dates = pd.to_datetime(["2020-01-01", "2020-02-01"])
+        frame = lambda g: pd.DataFrame({"date": dates, "gross": g, "cash": [0.01, 0.01]}, index=[0, 1])
+        ports = {"universo": frame([0.0, 0.0]), "a": frame([0.10, 0.0]), "b": frame([0.0, 0.20])}
+        held = {"a": [{"x": 1.0}, {"x": 1.0}], "b": [{"y": 1.0}, {"x": 0.5}]}
+        d, w, chosen = blend(ports, held, lambda i: ("a", "b"))
+        self.assertEqual(w[0], {"x": 0.5, "y": 0.5})
+        self.assertAlmostEqual(d.net.iat[0], 0.05 - 1.0 * 0.00275)
+        self.assertEqual(w[1], {"x": 0.75})
+        self.assertAlmostEqual(d.turnover.iat[1], 0.75)
+        self.assertAlmostEqual(d.net.iat[1], 0.10 - 0.75 * 0.00275)
+        self.assertEqual(chosen[0], "a,b")
+
+    def test_learners_see_only_periods_already_over(self):
+        from analysis.prob_engine import strategy_search5 as S5
+        rng = np.random.default_rng(16)
+        rows = []
+        for k in range(60):
+            for s in range(12):
+                f = rng.normal(size=len(S5.ML_FEATURES))
+                rows.append({"period": k, "ticker": f"s{s}", "beta": 1.0, "ret": 0.1 * f[0] + rng.normal(0, 0.05),
+                             **dict(zip(S5.ML_FEATURES, f))})
+        p = pd.DataFrame(rows)
+        for fn in (S5.ridge_resid_scores, S5.ic_scores):
+            got = fn(p)
+            self.assertTrue(np.isnan(got[p.period < 37]).all())
+            self.assertTrue(np.isfinite(got[p.period >= 37]).all())
+            q = p.copy()
+            q.loc[q.period >= 49, "ret"] = rng.normal(0, 1, int((q.period >= 49).sum()))
+            self.assertTrue(np.allclose(fn(q)[p.period <= 50], got[p.period <= 50], equal_nan=True))
+            corr = np.corrcoef(got[p.period >= 37], p.mom[p.period >= 37])[0, 1]
+            self.assertGreater(corr, 0.6)
