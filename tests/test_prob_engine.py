@@ -1144,6 +1144,76 @@ class StrategySearch8Test(unittest.TestCase):
         self.assertTrue(np.all(np.diff(e[21:33]) <= 1e-12))  # falls as the wild periods fill the window
 
 
+class StrategySearch9Test(unittest.TestCase):
+    def sg(self, **kw):
+        base = {"mom": {"brasil": 0.20, "eua": 0.30, "ouro": 0.05}, "mom6": {"brasil": 0.10, "eua": 0.02, "ouro": 0.01},
+                "cmom": 0.10, "cmom6": 0.05, "vol": {"brasil": 0.20, "eua": 0.10, "ouro": 0.20},
+                "cov": np.diag([0.04, 0.01, 0.04]), "br63": 0.30, "top": [f"T{k}" for k in range(10)]}
+        base.update(kw)
+        return base
+
+    def test_every_rule_spends_the_money_once(self):
+        from analysis.prob_engine import strategy_search9 as S9
+        self.assertEqual(len(S9.RULES), 15)
+        for r in S9.RULES + S9.REFS:
+            self.assertAlmostEqual(sum(S9.weights(r, self.sg()).values()), 1.0)
+            self.assertTrue(S9.LABEL[r])
+
+    def test_the_momentum_rules(self):
+        from analysis.prob_engine import strategy_search9 as S9
+        sg = self.sg()
+        self.assertEqual(S9.weights("abs_br", sg), {"brasil": 1.0})
+        self.assertEqual(S9.weights("gem", sg), {"eua": 1.0})
+        self.assertEqual(S9.weights("gem3", sg), {"eua": 1.0})
+        self.assertEqual(S9.weights("gem3_6m", sg), {"brasil": 1.0})
+        w = S9.weights("top2", sg)  # eua and brasil, both above the CDI's 10%
+        self.assertEqual(w, {"eua": 0.5, "brasil": 0.5})
+        w = S9.weights("ts3", sg)  # gold (5%) under the CDI: its third in cash
+        self.assertAlmostEqual(w["cdi"], 1 / 3)
+        w = S9.weights("ts3_rp", sg)  # inverse risk 5, 10, 5 over 20; gold's 0.25 in cash
+        self.assertAlmostEqual(w["eua"], 0.5)
+        self.assertAlmostEqual(w["cdi"], 0.25)
+        w = S9.weights("br_vt", sg)
+        self.assertAlmostEqual(w["brasil"], 0.5)
+        down = self.sg(mom={"brasil": 0.02, "eua": 0.05, "ouro": 0.30})
+        self.assertEqual(S9.weights("abs_br", down), {"cdi": 1.0})
+        self.assertEqual(S9.weights("gem", down), {"cdi": 1.0})
+        self.assertEqual(S9.weights("gem3", down), {"ouro": 1.0})
+        self.assertEqual(S9.weights("mom10_abs", down), {"cdi": 1.0})
+        self.assertEqual(S9.weights("mom10_gem", sg), {"eua": 1.0})  # eua beats brasil
+        up = self.sg(mom={"brasil": 0.40, "eua": 0.30, "ouro": 0.05})
+        w = S9.weights("mom10_gem", up)
+        self.assertEqual((len(w), w["s:T0"]), (10, 0.1))
+
+    def test_costs_and_splice(self):
+        from analysis.prob_engine import strategy_search9 as S9
+        fwd = {"brasil": 0.05, "eua": 0.02, "ouro": -0.01, "cdi": 0.01}
+        r = S9.period({"brasil": 0.5, "cdi": 0.5}, fwd, {"eua": 1.0})  # 0.5 bought, 1.0 sold
+        self.assertAlmostEqual(r, 0.5 * 0.05 + 0.5 * 0.01 - S9.COST1 * 1.5)
+        cal = pd.bdate_range("2020-01-01", periods=6)
+        proxy = pd.Series([100, 101, 102, 103, 104, 105.0], index=cal)
+        etf = pd.Series([50, 50, 50, 60, 66, 66.0], index=cal)
+        out = S9.splice(proxy, etf, str(cal[3].date()), 0.0, cal)
+        r = out.pct_change().round(6).tolist()
+        self.assertAlmostEqual(r[1], 0.01)  # the proxy before the switch
+        self.assertAlmostEqual(r[3], 0.2)  # the ETF from it
+        self.assertAlmostEqual(r[4], 0.1)
+
+    def test_signals_look_back_only(self):
+        from analysis.prob_engine import strategy_search9 as S9
+        cal, idx, cdi, stocks = S9.fake_assets()
+        j = 2000
+        a = S9.signals(cal, idx, cdi, stocks, j)
+        idx2 = idx.copy()
+        idx2.iloc[j + 1:] *= 3.0  # the future changes nothing
+        b = S9.signals(cal, idx2, cdi, stocks, j)
+        self.assertEqual(a["mom"], b["mom"])
+        self.assertEqual(a["top"], b["top"])
+        js = S9.signal_index(cal, 0)
+        self.assertTrue((np.diff(js) == S9.Z).all())
+        self.assertGreaterEqual(cal[js[0]], pd.Timestamp(S9.START))
+
+
 class SinglePageTest(unittest.TestCase):
     def test_market_blocks_and_words(self):
         import importlib.util
