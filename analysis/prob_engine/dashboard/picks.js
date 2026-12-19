@@ -1,33 +1,30 @@
 // The ranking for buying a few stocks (test 16): one row per stock of the
 // market picked, each with the test's trade (target and stop from its
 // volatility), ordered and filtered by the controls. Without a choice, the
-// order the pre-registration fixed (search6_state).
+// order the user asked for: the best to buy first, by the highest expected
+// return, the highest chance of the target before the stop and the lowest
+// risk (the shortest stop), above the 200-session average. Test 16 did not
+// test that order; its approved order stays one choice away.
 (function () {
   const PA = window.PA;
   const MK = PA.mk;
   const yes = (x) => x === true || x === 'true';
   const own = (rows, mk) => (rows || []).filter((r) => !r || !('mk' in r) || r.mk === mk);
 
-  // The order and filters in use: the reader's, else the market's default.
-  PA.pk = (state) => {
+  // The order and filters in use: the reader's, else the default the user asked for.
+  PA.pk = () => {
     const p = PA.params();
-    const st = state || (PA.rows('search6_state') || [])[0] || {};
     const pick = (v, d) => (v === undefined || v === null || v === '' ? d : yes(v));
-    return {
-      sort: p.pk_sort || st.default_sort || 'metodo',
-      mm200: pick(p.pk_mm200, st.default_mm200 === undefined ? true : yes(st.default_mm200)),
-      stage: pick(p.pk_stage, yes(st.default_stage)),
-    };
+    return { sort: p.pk_sort || 'melhor', mm200: pick(p.pk_mm200, true), stage: pick(p.pk_stage, false) };
   };
 
   dash.calc('picks_ranked', {
     inputs: ['picks', 'search6_state'],
     title: 'Ranking para comprar poucas ações',
-    description: 'As ações do mercado escolhido com o plano do teste 16, filtradas e ordenadas como nos controles do ranking (sem escolha, como o teste fixou), com a posição de cada uma. Combinação: média dos percentis da chance de bater o alvo antes do stop e da nota do método.',
+    description: 'As ações do mercado escolhido com o plano do teste 16, filtradas e ordenadas como nos controles do ranking, com a posição de cada uma. Nota de compra (0 a 100): média dos percentis do retorno esperado, da chance de bater o alvo antes do stop e do stop mais curto, entre as ações que passam nos filtros; é a ordem padrão. Chance + nota: média dos percentis da chance e da nota do método.',
     fn: (picks, search6_state) => {
       const mk = window.PA.MK.code;
-      const st = own(search6_state, mk)[0] || {};
-      const c = window.PA.pk(st);
+      const c = window.PA.pk();
       let rows = own(picks, mk).filter((r) => (!c.mm200 || yes(r.above)) && (!c.stage || yes(r.buy_stage)));
       const pct = (key) => {
         const v = rows.map((r) => Number(r[key]));
@@ -36,13 +33,17 @@
       };
       const pa = pct('p_alvo');
       const ps = pct('score');
+      rows = rows.map((r) => ({ ...r, neg_stop: -Number(r.stop) }));  // a shorter stop, a smaller loss
+      const pe = pct('ev');
+      const short = pct('neg_stop');
+      const nota = (r) => Math.round((100 * (pe(Number(r.ev)) + pa(Number(r.p_alvo)) + short(r.neg_stop))) / 3);
       const key = {
-        palvo: (r) => Number(r.p_alvo), ev: (r) => Number(r.ev), metodo: (r) => Number(r.score),
+        melhor: nota, palvo: (r) => Number(r.p_alvo), ev: (r) => Number(r.ev), metodo: (r) => Number(r.score),
         combo: (r) => (pa(Number(r.p_alvo)) + ps(Number(r.score))) / 2,
-      }[c.sort] || ((r) => Number(r.score));
-      rows = rows.map((r) => ({ r, k: key(r) })).sort((a, b) => b.k - a.k || (a.r.ticker < b.r.ticker ? -1 : 1));
-      return rows.map(({ r }, i) => ({
-        mk, rank: i + 1, ticker: r.ticker, close: r.close, stage: r.stage, stage_label: r.stage_label, buy_stage: r.buy_stage,
+      }[c.sort] || nota;
+      rows = rows.map((r) => ({ r, k: key(r), n: nota(r) })).sort((a, b) => b.k - a.k || (a.r.ticker < b.r.ticker ? -1 : 1));
+      return rows.map(({ r, n }, i) => ({
+        mk, rank: i + 1, nota: n, ticker: r.ticker, close: r.close, stage: r.stage, stage_label: r.stage_label, buy_stage: r.buy_stage,
         above: r.above, dist200: r.dist200, score_pct: r.score_pct, p_alvo: r.p_alvo, p_stop: r.p_stop, ev: r.ev,
         alvo: r.alvo, stop: r.stop, alvo_price: r.alvo_price, stop_price: r.stop_price, date: r.date,
       }));
@@ -72,7 +73,7 @@
     if (!rows) { tb.replaceChildren(); return; }
     if (!rows.length) {
       const td = PA.node('td', null, 'Nenhuma ação passa nos filtros escolhidos hoje.');
-      td.colSpan = 10;
+      td.colSpan = 11;
       tb.replaceChildren(PA.node('tr', null, td));
       return;
     }
@@ -84,6 +85,7 @@
       b.type = 'button';
       b.addEventListener('click', () => openAsset(r.ticker));
       td(null, b);
+      td('pa-num', v(r, 'nota', PA.int(r.nota)));
       const [tone, icon] = STAGE_TONE(r);
       const st = PA.node('span', 'pa-verdict', PA.node('span', 'pa-badge-icon', icon), String(r.stage_label || '—').replace('Stage 2 Alta - ', 'Alta, ').replace('Stage ', 'Estágio '));
       st.setAttribute('data-tone', tone);
@@ -104,13 +106,31 @@
     const ver = PA.rows('search6_verdict');
     const st = (PA.rows('search6_state') || [])[0];
     if (!ver || !st) { PA.empty(el, 'search6_verdict'); return; }
-    const c = PA.pk(st);
+    const c = PA.pk();
     const filt = c.stage ? 'estagio' : c.mm200 ? 'mm200' : 'todas';
-    const r3 = ver.find((r) => r.rule === `${c.sort}_${filt}_3`);
-    const r5 = ver.find((r) => r.rule === `${c.sort}_${filt}_5`);
     const w = (r, f, t) => PA.v(t, 'search6_verdict', f, { rule: r.rule });
     const sv = (f, t) => PA.v(t, 'search6_state', f, { market: st.market });
     const word = { aprovado: 'aprovado', promissor: 'promissor, não aprovado', 'não passou': 'não passou' };
+    if (c.sort === 'melhor') {  // the order the user asked for: not in test 16
+      const e3 = ver.find((r) => r.rule === `ev_${filt}_3`);
+      const p3 = ver.find((r) => r.rule === `palvo_${filt}_3`);
+      const best = ver.find((r) => yes(r.basis));
+      const out = [PA.node('b', null, 'Ordem pedida por você, ainda não testada: '),
+        'primeiro as de maior retorno esperado, maior chance de bater o alvo antes do stop e stop mais curto (a nota de compra). '];
+      if (e3 && p3) {
+        out.push(`No teste 16 (${PA.MK.name}, 2016–2026), com este filtro, as 3 primeiras só pelo retorno esperado renderam `, w(e3, 'alpha', PA.spct(e3.alpha)),
+          ' ao ano (t ', w(e3, 't', PA.num(e3.t)), ') e só pela chance ', w(p3, 'alpha', PA.spct(p3.alpha)), ' (t ', w(p3, 't', PA.num(p3.t)),
+          ') acima de comprar qualquer ação com o mesmo plano: nenhuma das duas passou. ');
+      }
+      if (best) {
+        out.push('A ordem aprovada foi “', best.label.toLowerCase(), '”, com ', w(best, 'alpha', PA.spct(best.alpha)), ' ao ano (t ', w(best, 't', PA.num(best.t)),
+          '): escolha “Chance + nota do método”, sem filtros, para vê-la.');
+      }
+      el.replaceChildren(...out);
+      return;
+    }
+    const r3 = ver.find((r) => r.rule === `${c.sort}_${filt}_3`);
+    const r5 = ver.find((r) => r.rule === `${c.sort}_${filt}_5`);
     const out = [PA.node('b', null, 'No teste 16 '), `(${PA.MK.name}, 2016–2026): `];
     if (r3) {
       out.push('comprar as 3 primeiras desta ordem rendeu ', w(r3, 'alpha', PA.spct(r3.alpha)),
@@ -127,8 +147,8 @@
     const rows = PA.rows('picks_ranked');
     const st = (PA.rows('search6_state') || [])[0];
     if (!rows || !st) { el.textContent = '—'; return; }
-    el.replaceChildren('Fechamento de ', PA.date(st.date), '. As chances vêm de situações parecidas no passado (o motor de análogos), com o alvo e o stop medidos pela volatilidade de cada ação; o estágio é a regra do GA (✓ estágio de compra). ',
-      'As 3 primeiras em negrito. Não é recomendação de investimento.');
+    el.replaceChildren('Fechamento de ', PA.date(st.date), '. As chances e o retorno esperado vêm de situações parecidas no passado (o motor de análogos), com o alvo e o stop medidos pela volatilidade de cada ação; o estágio é a regra do GA (✓ estágio de compra). ',
+      'Nota de compra: 0 a 100, a média dos percentis do retorno esperado, da chance de bater o alvo antes do stop e do stop mais curto entre as ações da lista. As 3 primeiras em negrito. Não é recomendação de investimento.');
   });
 })();
 
@@ -161,7 +181,7 @@
     el.replaceChildren(...[...v].sort((a, b) => b.t - a.t).map((r) => {
       const tr = PA.node('tr');
       const td = (cls, ...c) => tr.append(PA.node('td', cls, ...c));
-      td(null, yes(r.basis) ? PA.node('b', null, r.label) : r.label, yes(r.basis) ? PA.node('div', 'pa-small', 'a ordem padrão do ranking') : '');
+      td(null, yes(r.basis) ? PA.node('b', null, r.label) : r.label, yes(r.basis) ? PA.node('div', 'pa-small', 'a aprovada de maior t') : '');
       td('pa-num', w(r, 'alpha', PA.spct(r.alpha)));
       td('pa-num', w(r, 't', PA.num(r.t)), PA.node('span', 'pa-muted', ' (', w(r, 't_needed', PA.num(r.t_needed)), ')'));
       td('pa-num', w(r, 'alpha_h1', PA.spct(r.alpha_h1)), ' · ', w(r, 'alpha_h2', PA.spct(r.alpha_h2)));

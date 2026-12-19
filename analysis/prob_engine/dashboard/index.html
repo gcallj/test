@@ -30,7 +30,7 @@
   <div class='pa-controls'>
     <label>Ordenar por
       <select class='dash-select' id='sel-pk-sort' aria-label='Ordem do ranking'>
-        <option value='metodo'>Nota do método do mercado</option><option value='palvo'>Chance de bater o alvo antes do stop</option><option value='ev'>Retorno esperado do plano</option><option value='combo'>Chance + nota do método</option>
+        <option value='melhor'>Melhor para comprar: retorno, chance e menor risco</option><option value='combo'>Chance + nota do método (aprovada no teste 16)</option><option value='metodo'>Nota do método do mercado</option><option value='palvo'>Chance de bater o alvo antes do stop</option><option value='ev'>Retorno esperado do plano</option>
       </select>
     </label>
     <label class='pa-check'><input type='checkbox' id='chk-pk-mm200'> Só acima da média de 200</label>
@@ -39,7 +39,7 @@
   <p class='pa-small' data-draw='pk-evidence' data-source='search6_verdict search6_state picks_ranked'>—</p>
   <div class='pa-table-wrap'>
     <table class='pa-table' id='tabela-ranking-poucas'>
-      <thead><tr><th class='pa-num'>#</th><th>Ação</th><th>Estágio</th><th class='pa-num'>Contra a média de 200</th><th class='pa-num'>Nota do método</th><th class='pa-num'>Alvo antes do stop</th><th class='pa-num'>Stop antes do alvo</th><th class='pa-num'>Retorno esperado</th><th class='pa-num'>Alvo</th><th class='pa-num'>Stop</th></tr></thead>
+      <thead><tr><th class='pa-num'>#</th><th>Ação</th><th class='pa-num'>Nota de compra</th><th>Estágio</th><th class='pa-num'>Contra a média de 200</th><th class='pa-num'>Nota do método</th><th class='pa-num'>Alvo antes do stop</th><th class='pa-num'>Stop antes do alvo</th><th class='pa-num'>Retorno esperado</th><th class='pa-num'>Alvo</th><th class='pa-num'>Stop</th></tr></thead>
       <tbody data-draw='pk-table' data-source='picks_ranked'></tbody>
     </table>
   </div>
@@ -493,7 +493,7 @@
   <h2 class='pa-h2'>Como os números foram calculados e limitações</h2>
   <ul class='pa-list'>
     <li><b>Dados:</b> <span data-mk='B3'>barras diárias do Yahoo Finance ajustadas por proventos e desdobramentos, desde 2000 nos testes de métodos e desde 2010 nas chances. A barra do dia só entra depois do fechamento (18h30 em São Paulo). A queda de 26/10/2026 (circuit breaker, IBOV −13,9%) foi mantida. Caixa: CDI do Banco Central.</span><span data-mk='SE' hidden>barras diárias do Yahoo Finance (sufixo .ST) ajustadas por proventos e desdobramentos, desde 2000 nos testes de métodos e desde 2010 nas chances; o OMXS30 (^OMX) como índice. Nos testes de métodos o índice é a média das ações da lista, que começa antes. Empresas que pagam dividendo em outra moeda (ABB, AstraZeneca, Evolution, Nordea) têm o retorno total subestimado pelo Yahoo. Caixa: taxa do Riksbank.</span></li>
-    <li><b>Ranking para poucas ações (teste 16):</b> a chance de bater o alvo antes do stop vem de situações parecidas no passado, só com o que se sabia em cada data; o alvo e o stop saem da volatilidade de cada ação (1 desvio de 20 pregões de stop, 2 de alvo). A ordem padrão é a da regra aprovada de maior t no teste 16; sem aprovada, a nota do método, sem as ações abaixo da média de 200.</li>
+    <li><b>Ranking para poucas ações (teste 16):</b> a chance de bater o alvo antes do stop vem de situações parecidas no passado, só com o que se sabia em cada data; o alvo e o stop saem da volatilidade de cada ação (1 desvio de 20 pregões de stop, 2 de alvo). A ordem padrão, pedida pelo usuário, põe primeiro a de maior retorno esperado, maior chance de bater o alvo antes do stop e stop mais curto (a nota de compra), só entre as ações acima da média de 200; essa ordem não foi testada. A ordem aprovada no teste 16 (chance + nota do método) fica no seletor.</li>
     <li><b>Carteira do mês:</b> o método aprovado com o maior t no teste <span data-mk='B3'>14</span><span data-mk='SE' hidden>15</span>; sem aprovado, o método que o painel já usava. <span data-mk='B3'>Pesos iguais</span><span data-mk='SE' hidden>Pesos iguais, salvo nas carteiras otimizadas e nas misturas, que usam os pesos do método</span>, refeita a cada 20 pregões, compra no pregão seguinte ao sinal, 0,55% de custo por ida e volta.</li>
     <li><b>Acompanhamento real:</b> desde a primeira carteira gravada, cada método aprovado ou promissor forma a sua no mesmo dia; o arquivo só cresce. É a única medida fora da amostra.</li>
     <li><b>Teste <span data-mk='B3'>14</span><span data-mk='SE' hidden>15</span>:</b> correção de Romano e Wolf: o t de cada método é comparado com o maior t que os <span data-mk='B3'>68</span><span data-mk='SE' hidden>102</span> métodos atingiriam por acaso, medido por bootstrap estacionário (blocos de 6 períodos em média, 20 mil sorteios). Alfa de Jensen acima do <span data-mk='B3'>CDI</span><span data-mk='SE' hidden>juro do Riksbank</span>.</li>

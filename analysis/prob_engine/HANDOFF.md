@@ -432,9 +432,16 @@ média de 200 + estágio de compra), 3 ou 5 ações, e as duas regras só de fil
 - **Ressalvas:** na B3 o ganho da regra aprovada veio quase todo de 2016–2020; PBO 23% (B3) e 22%
   (Suécia); dentro da amostra; só empresas listadas hoje.
 
-Pela regra fixada antes, o ranking do painel abre na regra aprovada de cada mercado, sem filtro.
-Os controles deixam ligar a média de 200 e o estágio; a frase de evidência acima da tabela mostra
-o resultado do teste 16 para a ordem e os filtros escolhidos.
+O ranking do painel abriu primeiro na regra aprovada de cada mercado, sem filtro, como a regra
+fixada antes mandava. Depois o usuário pediu outra ordem: "da melhor ticket a se comprar, com
+maior retorno previsto, maior taxa de sucesso e menor risco primeiro". Agora o ranking abre na
+**nota de compra** (0 a 100): a média dos percentis do retorno esperado do plano, da chance de
+bater o alvo antes do stop e do stop mais curto (o risco é a perda se o stop for acionado),
+entre as ações acima da média de 200. Essa ordem **não foi testada**; o teste 16 só tem as
+partes (retorno esperado sozinho e chance sozinha, nenhuma aprovada), e a frase acima da tabela
+diz isso. A ordem aprovada (chance + nota do método) e as outras ficam no seletor; com elas, a
+frase mostra o resultado do teste 16 para a ordem e os filtros escolhidos. O estágio fica numa
+coluna (✓ de compra, ✗ topo ou queda) e num filtro desligado.
 
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 
