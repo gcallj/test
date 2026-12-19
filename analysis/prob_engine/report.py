@@ -944,7 +944,8 @@ def track_files(home: str) -> dict:
                      "next": str(track.next_date(m.calendar, at).date()),
                      "n": int((pf.action != "vender").sum()), "cash_weight": _pct(cash_w, 1),
                      "n_buy": int((pf.action == "comprar").sum()), "n_sell": int((pf.action == "vender").sum())})
-    record = [{"rule": x.rule, "label": T.LABELS.get(x.rule, x.rule), "k": int(x.k), "date": str(x.date.date()),
+    record = [{"rule": x.rule, "label": T.LABELS.get(x.rule, x.rule), "k": int(x.k), "n_portfolios": int(x.k) + 1,
+               "date": str(x.date.date()),
                "entry": None if pd.isna(x.entry) else str(x.entry.date()),
                "exit": None if pd.isna(x.exit) else str(x.exit.date()), "status": x.status,
                "ret": _pct(x.ret, 2), "yardstick": _pct(x.yardstick, 2), "excess": _pct(x.excess, 2),
@@ -978,7 +979,7 @@ def _reco_rows(home: str, m, log: pd.DataFrame, basis: str) -> list[dict]:
     q = m.sig[(m.sig.date == at) & (m.sig.age >= T.HIST) & np.isfinite(m.sig.beta) & np.isfinite(m.sig.mom)].copy()
     col = {"lowcorr": "corr", "lowbeta": "beta", "lowbeta_fp": "beta_fp", "lowbeta_top10": "beta", "lowbeta_hold60": "beta",
            "lowbeta_ma200": "beta", "lowvol": "vol", "lowdbeta": "dbeta"}.get(basis, "beta")
-    q["pct"] = q[col].rank(pct=True)
+    q["pct"] = q[col].rank(pct=True, ascending=False)  # 100 = the best by the method (the lowest)
     q["rank"] = q[col].rank(method="first").astype(int)
     return [{"ticker": _short(x.ticker), "reco": "COMPRAR" if x.ticker in held else "NEUTRO",
              "group": "carteira" if x.ticker in held else "fora", "score": _num(x[col], 3),

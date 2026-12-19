@@ -138,7 +138,7 @@
       const td = (cls, ...c) => tr.append(PA.node('td', cls, ...c));
       td(null, i.label, yes(i.basis) ? PA.node('span', 'pa-muted', ' · o do painel') : '');
       td(null, badge(i.status));
-      td('pa-num', w(r, 'k', PA.int(Number(r.k) + 1)));
+      td('pa-num', w(r, 'n_portfolios', PA.int(r.n_portfolios)));
       td('pa-num', r.entry ? w(r, 'total', PA.spct(r.total)) : '—');
       td('pa-num', r.entry ? w(r, 'total_yardstick', PA.spct(r.total_yardstick)) : '—');
       td('pa-num', r.entry ? w(r, 'excess_total', PA.spct(r.excess_total)) : '—');

@@ -588,10 +588,11 @@
     const vo = PA.find(PA.rows('validation_overview'), { cls: 'Ação', dir: 'up', estimator: 'base_vol' });
     const ic = PA.find(PA.rows('validation_summary'), { metric: 'ic_ticker_mean' });
     const ict = PA.find(PA.rows('validation_summary'), { metric: 'ic_ticker_t' });
-    const ga = PA.find(PA.rows('rule_test'), { period: '2019–2026', strategy: 'ga_comprar' });
+    const b3 = MK.code === 'B3';  // the GA runs on the B3 only
+    const ga = b3 ? PA.find(PA.rows('rule_test'), { period: '2019–2026', strategy: 'ga_comprar' }) : null;
     const sp = ms('spread_12m_full');
     const fs = ms('fii_spread_12m_full');
-    const gf = PA.find(PA.rows('ga_filter_pair'), { period: '2011–2026' });
+    const gf = b3 ? PA.find(PA.rows('ga_filter_pair'), { period: '2011–2026' }) : null;
     const VERD = { ok: ['✓', 'Funciona'], bad: ['✗', 'Não funciona'], warn: ['~', 'Ajuda pouco'] };
     const card = (id, title, verdict, big, text, href, wordOver) => {
       const [icon, w0] = VERD[verdict];
