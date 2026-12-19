@@ -192,6 +192,24 @@ class StrategySearch13Test(unittest.TestCase):
         self.assertEqual(len(T.ENTRIES), 21)
 
 
+class StrategySearch14Test(unittest.TestCase):
+    def test_rules_and_filters(self):
+        import pandas as pd
+        from analysis.prob_engine import strategy_search14 as T
+        self.assertEqual(len(T.NEW_RULES), 8)
+        self.assertEqual(T.plan_of("t24_movel_largo"), "movel15")
+        self.assertEqual(T.plan_of("t24_parcial_movel"), "parcial_movel")
+        self.assertEqual(T.plan_of("t24_movel_topo"), "movel")
+        self.assertEqual(T.PAUSE["t24_movel_tudo"], "code_movel")
+        # the trailing stop at 1.5 and 0.75 times the distance: a path that falls 3% after a rise of 1%
+        path = np.array([[0.01, -0.02, -0.03, 0.0]])
+        res15, code15 = T.S11.trailing(path, 1.5 * np.array([0.03]))
+        res075, code075 = T.S11.trailing(path, 0.75 * np.array([0.03]))
+        # 4.5% under the high of +1% is never reached: held to the end; 2.25% under it sells at -2%
+        self.assertEqual((int(code15[0]), int(code075[0])), (0, -1))
+        np.testing.assert_allclose([res15[0], res075[0]], [0.0, -0.02], atol=1e-12)
+
+
 if __name__ == "__main__":
     unittest.main()
 
