@@ -25,7 +25,7 @@
   // The card's verdict row and its dataset: test 20's when Sweden's card moved to one of its rules.
   const S10V = 'search10_verdict';
   const cardOf = (st) => {
-    const src = { 20: S10V, 21: 'search11_verdict' }[Number((st || {}).test)] || SV;
+    const src = { 20: S10V, 21: 'search11_verdict', 24: 'search14_verdict' }[Number((st || {}).test)] || SV;
     return { src, row: (PA.rows(src) || []).find((x) => x.rule === (st || {}).default_rule) };
   };
   // The levels of the card's plan for one stock of today's ranking, as tests 16 and 20 set them.
@@ -931,13 +931,15 @@
 // with the card's rule and the references (the index, any stock, cash).
 (function () {
   const PA = window.PA;
-  const SV = 'search11_verdict';
-  const SS = 'search11_state';
+  // test 24's 126 rules when that test ran, else test 21's 118
+  const t24 = () => (PA.rows('search14_verdict') || []).length > 0;
   const svgOf = (width, h, aria) => d3.create('svg').attr('viewBox', `0 0 ${width} ${h}`).attr('height', h).attr('role', 'img').attr('aria-label', aria);
   const TONE = { aprovado: 'var(--color-ok)', promissor: 'var(--color-warn)', 'não passou': 'var(--cds-chart-muted)' };
   const WORD = { aprovado: '✓ aprovada', promissor: '~ promissora', 'não passou': '✗ não passou' };
   const card = () => ((PA.rows('search8_state') || [])[0] || {}).default_rule;
   dash.draw('rules-map-head', (el) => {
+    const SV = t24() ? 'search14_verdict' : 'search11_verdict';
+    const SS = t24() ? 'search14_state' : 'search11_state';
     const st = (PA.rows(SS) || [])[0];
     const v = PA.rows(SV);
     if (!st || !v) { PA.empty(el, SS); return; }
@@ -951,6 +953,8 @@
   dash.draw('rules-map', {
     mount: () => ({}),
     update: (el) => {
+      const SV = t24() ? 'search14_verdict' : 'search11_verdict';
+      const SS = t24() ? 'search14_state' : 'search11_state';
       const v = PA.rows(SV);
       const st = (PA.rows(SS) || [])[0];
       if (!v || !st) { PA.empty(el, SV); return; }
@@ -1201,5 +1205,51 @@
       PA.node('td', 'pa-num', w(d, 'cagr', PA.spct(d.cagr))),
       PA.node('td', 'pa-num', w(d, 't', PA.num(d.t)), ' (', w(d, 't_needed', PA.num(d.t_needed)), ')'),
       PA.node('td', null, badge(d.status)))));
+  });
+})();
+
+// Test 24: the GA's approved ideas combined with the trailing stop, and the stop's width.
+(function () {
+  const PA = window.PA;
+  const SV = 'search14_verdict';
+  const SS = 'search14_state';
+  const stat = (big, ...label) => PA.node('div', 'pa-stat', PA.node('div', 'pa-stat-num', big), PA.node('div', 'pa-small', ...label));
+  const STATUS = { aprovado: ['ok', '✓', 'Aprovada'], promissor: ['warn', '~', 'Promissora'], 'não passou': ['bad', '✗', 'Não passou'] };
+  const badge = (status) => {
+    const [tone, icon, word] = STATUS[status] || STATUS['não passou'];
+    const b = PA.node('span', 'pa-verdict', PA.node('span', 'pa-badge-icon', icon), word);
+    b.setAttribute('data-tone', tone);
+    return b;
+  };
+  const rest = (label) => String(label || '').split('; ').slice(1).join('; ');
+  dash.draw('s14-stats', (el) => {
+    const st = (PA.rows(SS) || [])[0];
+    const v = PA.rows(SV);
+    if (!st || !v) { PA.empty(el, SS); return; }
+    const sv = (f, t) => PA.v(t, SS, f, { mk: st.mk });
+    const b = v.find((r) => r.rule === st.basis_rule);
+    el.replaceChildren(
+      stat(PA.node('span', null, sv('n_approved_new', PA.int(st.n_approved_new)), ' de ', sv('n_new', PA.int(st.n_new))),
+        'regras novas aprovadas (corte de t ', sv('bar', PA.num(st.bar)), '); ', sv('n_promising_new', PA.int(st.n_promising_new)), ' promissoras'),
+      stat(sv('base_cagr', PA.spct(st.base_cagr)), 'ao ano do stop móvel sozinho (a regra base), Sharpe ', sv('base_sharpe', PA.num(st.base_sharpe))),
+      stat(b ? PA.v(PA.spct(b.cagr), SV, 'cagr', { rule: b.rule }) : '—',
+        b ? ['ao ano da aprovada de maior Sharpe das ', sv('n_rules', PA.int(st.n_rules)), ': ',
+          b.rule === 't21_movel' ? 'o stop móvel sozinho (teste 21), que segue no cartão' : `${rest(b.label) || b.label} (teste ${b.test})`] : 'nenhuma regra aprovada'),
+      stat(sv('pbo', PA.pct(st.pbo)), 'de chance de a melhor regra numa metade do histórico ficar abaixo da mediana na outra (PBO)'));
+  });
+  dash.draw('s14-table', (tb) => {
+    const v = PA.rows(SV);
+    if (!v) { tb.replaceChildren(); return; }
+    const w = (r, f, t) => PA.v(t, SV, f, { rule: r.rule });
+    const rows = v.filter((r) => Number(r.test) === 24 || r.rule === 't21_movel')
+      .sort((a, c) => (a.rule === 't21_movel' ? -1 : c.rule === 't21_movel' ? 1 : (Number(c.t) || -99) - (Number(a.t) || -99)));
+    tb.replaceChildren(...rows.map((r) => PA.node('tr', r.basis === true || r.basis === 'true' ? 'pa-top' : null,
+      PA.node('td', null, r.rule === 't21_movel' ? 'stop móvel sozinho (a regra base, teste 21)' : (rest(r.label) || r.label)),
+      PA.node('td', 'pa-num', w(r, 'cagr', PA.spct(r.cagr)), PA.node('div', 'pa-small', w(r, 'cagr_h1', PA.spct(r.cagr_h1)), ' · ', w(r, 'cagr_h2', PA.spct(r.cagr_h2)))),
+      PA.node('td', 'pa-num', w(r, 'sharpe', PA.num(r.sharpe))),
+      PA.node('td', 'pa-num', w(r, 'maxdd', PA.spct(r.maxdd))),
+      PA.node('td', 'pa-num', r.rule === 't21_movel' ? '—' : [w(r, 'vs_base', PA.spct(r.vs_base)), PA.node('div', 'pa-small', 't ', w(r, 'vs_base_t', PA.num(r.vs_base_t)))]),
+      PA.node('td', 'pa-num', w(r, 't', PA.num(r.t)), PA.node('span', 'pa-muted', ' (', w(r, 't_needed', PA.num(r.t_needed)), ')')),
+      PA.node('td', null, badge(r.status)))));
   });
 })();

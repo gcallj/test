@@ -1654,6 +1654,49 @@ def search11_files(s8_state: list | None = None, s8_hist: list | None = None) ->
     return files
 
 
+def search14_files() -> dict:
+    """Test 24 (strategy_search14.py): the 126 rules for a few stocks of each
+    market (tests 16 to 24), for the map of the rules and the tests tab, and
+    the state with the references and the approved rule with the highest
+    Sharpe ratio of the 126."""
+    from analysis.prob_engine import strategy_returns as SR
+    from analysis.prob_engine import strategy_search14 as T
+    from analysis.prob_engine.data import REPO_ROOT
+
+    out = REPO_ROOT / "output" / "strategy_search14"
+    tabs = {k: pd.read_csv(out / f"{k}.csv") for k in ("verdict", "returns", "pbo")}
+    verdict, state = [], []
+    for name in T.HOME:
+        mk = MK_CODE[name]
+        v = tabs["verdict"][tabs["verdict"].market == name]
+        for _, r in v.iterrows():
+            verdict.append({"mk": mk, "rule": r.rule, "test": int(r.test), "label": r.label, "plan": r.plan,
+                            "alpha": _pct(r.alpha, 1), "t": _num(r.t, 2), "t_needed": _num(r.t_needed, 2),
+                            "alpha_h1": _pct(r.alpha_h1, 1), "alpha_h2": _pct(r.alpha_h2, 1), "cagr": _pct(r.cagr, 1),
+                            "vol": _pct(r.vol, 1), "sharpe": _num(r.sharpe, 2), "maxdd": _pct(r.maxdd, 1),
+                            "cagr_h1": _pct(r.cagr_h1, 1), "cagr_h2": _pct(r.cagr_h2, 1), "hit": _pct(r.hit, 1),
+                            "stop": _pct(r.stop, 1), "vs_base": _pct(r.vs_base, 1), "vs_base_t": _num(r.vs_base_t, 2),
+                            "status": r.status, "basis": bool(r.basis)})
+        ret = tabs["returns"][tabs["returns"].market == name].set_index("rule")
+        new = v[v.test == 24].sort_values("t", ascending=False)
+        ok = v[v.basis.astype(bool)]
+        pb = tabs["pbo"][tabs["pbo"].market == name].iloc[0]
+        ref = lambda k, f: _pct(float(ret.loc[k, f]), 1) if k in ret.index else None
+        base = v[v.rule == T.BASE]
+        state.append({"mk": mk, "test": 24, "n_rules": int(len(v)), "n_new": len(T.NEW_RULES),
+                      "n_approved": int((v.status == "aprovado").sum()),
+                      "n_approved_new": int((new.status == "aprovado").sum()), "n_promising_new": int((new.status == "promissor").sum()),
+                      "bar": _num(float(v.t_needed.max()), 2), "best_rule": new.rule.iloc[0], "best_label": new.label.iloc[0],
+                      "best_t": _num(float(new.t.iloc[0]), 2), "basis_rule": ok.rule.iloc[0] if len(ok) else "",
+                      "basis_test": int(ok.test.iloc[0]) if len(ok) else None, "index_label": SR.INDEX_LABEL[name],
+                      "base_cagr": _pct(float(base.cagr.iloc[0]), 1) if len(base) else None,
+                      "base_sharpe": _num(float(base.sharpe.iloc[0]), 2) if len(base) else None,
+                      "base_status": base.status.iloc[0] if len(base) else None,
+                      **{f"{k}_{f}": ref(k, f) for k in ("indice", "universo", "caixa") for f in ("cagr", "maxdd")},
+                      "pbo": _pct(float(pb.pbo), 1)})
+    return {"search14_verdict": (verdict, []), "search14_state": (state, [])}
+
+
 def search13_files() -> dict:
     """Test 23 (strategy_search13.py): the 21 ways to send the buy order of
     the Swedish card's rule in each market, and per market the approved order
@@ -1758,6 +1801,8 @@ def write_all(out_dir: str = ALL_OUT) -> dict:
         files.update(search11_files((files.get("search8_state") or ([], []))[0], (files.get("search8_history") or ([], []))[0]))
     if (_root / "output" / "strategy_search13" / "entries.csv").exists():
         files.update(search13_files())
+    if (_root / "output" / "strategy_search14" / "verdict.csv").exists():
+        files.update(search14_files())
     write_files(out, files, _common_meta())
     return sizes
 

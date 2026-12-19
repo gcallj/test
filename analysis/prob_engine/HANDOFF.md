@@ -185,6 +185,7 @@ o cartão da B3.
 | Teste 17: nota de compra (o pedido do usuário) | −3,2% a −5,5% (t −0,7 a −1,2) | +0,2% a +2,1% (t 0,1 a 0,6) | não passou; ~20 pontos ao ano abaixo da aprovada na B3 |
 | Teste 17: 16 outros planos de alvo e stop | nenhum (corte 2,87) | nenhum (corte 1,99) | o plano atual fica; mais curtos foram piores |
 | Teste 20: 5 condições de compra × 6 planos de saída, na regra base | nenhuma (corte 2,61) | 14 aprovadas (corte 2,12); a melhor por Sharpe, +16,7%/ano (t 2,79) | substituída no cartão pelo teste 21 |
+| Teste 24: ideias do GA juntas com o stop móvel, e a largura do stop (8 regras) | Suécia: as 8 aprovadas, nenhuma com Sharpe acima do stop móvel sozinho; B3: nenhuma | — | o cartão segue com o stop móvel sozinho |
 | Teste 23: 21 jeitos de mandar a ordem de compra | Suécia 7 aprovados, B3 2; ganho num platô de 0,25 a 1,5 desvio | — | **no cartão**: 1 desvio na Suécia, 0,75 na B3; sem execução, compra no fechamento |
 | Teste 22: a regra da B3 com menos ações (5 regras) | as 5 aprovadas; a melhor por Sharpe, 3 ações, +30,4%/ano (t 3,45) | — | **no cartão da B3**: 3 ações quando o Ibovespa é o melhor |
 | Teste 21: 8 ideias do GA na regra do cartão e 6 jeitos de mandar a ordem | nenhuma (corte 2,61); oferta 1 desvio abaixo aprovada | 5 aprovadas; a melhor por Sharpe, stop móvel, +16,3%/ano (t 2,75); oferta 1 desvio abaixo com compra no fechamento | **no cartão sueco**: stop móvel; a ordem é oferta 1 desvio diário abaixo do fechamento |
@@ -218,9 +219,9 @@ pip install pandas numpy scipy yfinance pytest
 python -m pytest tests/test_prob_engine.py tests/test_momentum_filter.py -q
 ```
 
-Devem passar 99 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
+Devem passar 100 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
 teste 18, 81 antes do teste 19, 85 antes do cartão "O que fazer hoje", 87 antes do teste 20, 93 antes
-do teste 21, 97 antes do teste 22, 98 antes do teste 23). No Mac do usuário o `.venv` usa o Python
+do teste 21, 97 antes do teste 22, 98 antes do teste 23, 99 antes do teste 24). No Mac do usuário o `.venv` usa o Python
 3.9.6 do sistema e funciona. Depois, a primeira rodada completa (baixa ~116 ativos da B3 e ~108
 da Suécia desde 2000, uns 100 MB em CSV):
 
@@ -807,6 +808,34 @@ painéis com os preços do dia).
 - O `report.py` grava `search13_entries` (as 21 por mercado) e `search13_state` (a ordem do
   cartão: `entry_anchor`, `entry_k`, `entry_days`, `entry_fallback`). O `picks.js` e o
   `decide.js` calculam o preço como fechamento × exp(−k × desvio diário) para qualquer k.
+
+## Décimo quarto lote (teste 24): feito em 2026-12-19, as 8 aprovadas na Suécia, nenhuma melhor que o stop móvel
+
+`strategy_search14.py`, pré-registrado no commit seguinte a `7d5e3ce` e aprovado pelo usuário
+antes da rodada. As ideias do GA que passaram uma a uma no teste 21 entram juntas com o stop
+móvel do cartão sueco. São 8 regras, julgadas com as 118 dos testes 16 a 21 (126 por mercado):
+
+- pausa depois de um stop móvel;
+- perto da máxima de 12 meses;
+- sem as mais agitadas;
+- as duas condições, com e sem pausa;
+- metade vendida no alvo e metade com stop móvel;
+- o stop 1,5 vez mais longe ou a 0,75 da distância.
+
+As 118 rodam de novo com os preços do dia. Rodar com
+`python -m analysis.prob_engine.strategy_search14` (uns 10 minutos com os painéis em dia).
+
+- **Suécia** (corte de t 2,12): as 8 aprovadas, mas nenhuma passou o Sharpe do stop móvel
+  sozinho (0,91, +16,3% ao ano), que segue no cartão pela regra fixada antes.
+  - A pausa teve o maior t (2,84) e rendeu +16,7% (Sharpe 0,89; contra a base −0,2 ponto,
+    t −0,11): empate.
+  - O stop 1,5 vez mais longe rendeu mais (+17,2%, Sharpe 0,89), com pior queda maior
+    (−28,4% contra −26,3%) e só 11,7% das compras vendidas no stop (contra 25,6%).
+  - As outras renderam menos.
+  - PBO 20,4%.
+- **B3** (corte 2,61): nenhuma passou; o maior t foi 1,33.
+- O `report.py` grava `search14_verdict` (as 126 por mercado) e `search14_state`. O mapa das
+  regras (`#mapa-regras`) usa as 126 quando elas existem, e a aba Testes tem `#teste-24`.
 
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 
