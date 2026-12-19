@@ -938,3 +938,75 @@ class StrategySearch5Test(unittest.TestCase):
             self.assertTrue(np.allclose(fn(q)[p.period <= 50], got[p.period <= 50], equal_nan=True))
             corr = np.corrcoef(got[p.period >= 37], p.mom[p.period >= 37])[0, 1]
             self.assertGreater(corr, 0.6)
+
+
+class StrategySearch6Test(unittest.TestCase):
+    def test_rules_levels_and_labels(self):
+        from analysis.prob_engine import strategy_search6 as S6
+        self.assertEqual(len(S6.RULES), 26)
+        self.assertEqual(len(set(S6.RULES)), 26)
+        for r in S6.RULES:
+            self.assertTrue(S6.label(r))
+        tgt, stp = S6.levels(0.02)
+        self.assertAlmostEqual(-np.expm1(-stp), 0.0856, places=4)
+        self.assertAlmostEqual(np.expm1(tgt), 0.1959, places=4)
+
+    def test_picks_take_the_top_after_the_filter_and_keep_cash(self):
+        from analysis.prob_engine import strategy_search6 as S6
+        g = pd.DataFrame({"ticker": list("abcdef"), "p_alvo": [0.9, 0.8, 0.7, 0.6, 0.5, 0.4],
+                          "ev": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5], "score": [1, 2, 3, 4, 5, 6],
+                          "above": [False, True, True, True, False, True], "stage": [3, 3, 8, 4, 3, 1],
+                          "ret": [0.10, 0.20, 0.30, 0.40, 0.50, 0.60], "code": [1, 0, -1, 1, 0, -1]})
+        h, n = S6.picks(g, "palvo_todas_3")
+        self.assertEqual((list(h.ticker), n), (["a", "b", "c"], 3))
+        h, n = S6.picks(g, "palvo_mm200_3")
+        self.assertEqual(list(h.ticker), ["b", "c", "d"])
+        h, n = S6.picks(g, "ev_estagio_3")  # above and stage 3 or 4: b and d
+        self.assertEqual(list(h.ticker), ["d", "b"])
+        r, codes = S6.period_return(g, "ev_estagio_3", 0.01)
+        self.assertAlmostEqual(r, (0.40 + 0.20) / 3 + 0.01 / 3)
+        self.assertEqual(codes, [1, 0])
+        h, n = S6.picks(g, "so_mm200")
+        self.assertEqual((sorted(h.ticker), n), (["b", "c", "d", "f"], 4))
+        h, _ = S6.picks(g, "metodo_todas_5")
+        self.assertEqual(list(h.ticker), list("fedcb"))
+
+    def test_trade_enters_at_the_next_close(self):
+        from types import SimpleNamespace
+        from analysis.prob_engine import strategy_search6 as S6
+        from analysis.prob_engine.features import forward_paths
+        n = 100  # forward_paths needs more bars than its horizon
+        c = np.full(n, 100.0)
+        c[12:] = 130.0  # the day after the entry the price jumps 30%
+        px = pd.DataFrame({"High": c, "Low": c, "Close": c})
+        p = forward_paths(px, 60)
+        a = SimpleNamespace(up=p["up"], down=p["down"], ret=p["ret"], sigma=np.full(n, 0.02))
+        code, ret, hold = S6.realized(a, 10)  # signal at row 10, entry at row 11 (100), target +19.6% touched
+        tgt, _ = S6.levels(0.02)
+        self.assertEqual(code, 1)
+        self.assertAlmostEqual(ret, np.expm1(tgt) - S6.COST, places=6)
+        self.assertAlmostEqual(hold, 0.30 - S6.COST, places=6)
+
+    def test_plan_probs_match_the_report_and_rows_look_back(self):
+        from analysis.prob_engine import report as RP
+        from analysis.prob_engine import strategy_search6 as S6
+        from analysis.prob_engine.engine import find_neighbours
+        from analysis.prob_engine.features import first_hit_outcome
+        assets, pool, scale, index, cash = S6.fake_market("Suécia", n_stocks=12)
+        t, a = sorted(assets.items())[3]
+        i = a.n - 400
+        q = find_neighbours(pool, t, a.X[i] / scale, float(a.sigma[i]), int(a.day[i]))
+        tgt, stp = S6.levels(float(a.sigma[i]))
+        want = []
+        for c in RP.components(pool, q, "blend", 20):
+            up, dn, rt = RP.scaled_paths(pool, c, float(a.sigma[i]), 20)
+            want.append(first_hit_outcome(up, dn, rt, tgt, stp, 20)[1])
+        p_alvo, p_stop, _ = S6.plan_probs(pool, q, "blend", float(a.sigma[i]))
+        self.assertAlmostEqual(p_alvo, np.mean([np.mean(w == 1) for w in want]))
+        self.assertAlmostEqual(p_stop, np.mean([np.mean(w == -1) for w in want]))
+        w = S6.prep("Suécia", assets, pool, scale)
+        D = a.px.index[i]
+        rows = S6.rows_for_date(w, D)
+        self.assertTrue(rows and all(r[0] == D for r in rows))
+        mine = [r for r in rows if r[1] == t][0]
+        self.assertAlmostEqual(mine[2], p_alvo)
