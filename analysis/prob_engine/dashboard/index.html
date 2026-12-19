@@ -26,26 +26,26 @@
 <h2 class='pa-title pa-print-only'>Hoje</h2>
 <section class='pa-card' id='ranking-poucas' data-embeddable>
   <h2 class='pa-h2'>O que fazer hoje</h2>
-  <div class='pa-section' data-draw='pk-decision' data-source='search8_state search8_verdict search9_state search9_verdict'>—</div>
+  <div class='pa-section' data-draw='pk-decision' data-source='search8_state search8_verdict search9_state search9_verdict search10_verdict'>—</div>
   <div data-mk='B3' class='pa-section' data-draw='pk-alloc' data-source='search9_state search9_today search9_history'>—</div>
   <div data-mk='SE' hidden class='pa-table-wrap'>
     <table class='pa-table' id='tabela-estrategia'>
-      <thead><tr><th>Ação</th><th class='pa-num'>Quanto do dinheiro</th><th class='pa-num'>Compra</th><th class='pa-num'>Stop: vender se cair a</th><th class='pa-num'>Alvo: vender se subir a</th><th>Por que está na lista</th><th>O método com esta ação, 2016–2026</th></tr></thead>
-      <tbody data-draw='pk-top' data-source='picks_strategy search9_state search8_history'></tbody>
+      <thead><tr><th>Ação</th><th class='pa-num'>Quanto do dinheiro</th><th class='pa-num'>Compra</th><th class='pa-num'>Stop: vender se cair a</th><th class='pa-num'>Alvo ou prazo de venda</th><th>Por que está na lista</th><th>O método com esta ação, 2016–2026</th></tr></thead>
+      <tbody data-draw='pk-top' data-source='picks_strategy search8_state search9_state search8_history'></tbody>
     </table>
   </div>
   <details class='pa-more' id='como-funciona'>
     <summary>Como o método escolhe e o que pesa</summary>
-    <div class='pa-section' data-draw='pk-method' data-source='search8_state search9_state'>—</div>
-    <div class='pa-section' data-draw='pk-why' data-source='search7_plans search8_state search9_state'>—</div>
+    <div class='pa-section' data-draw='pk-method' data-source='search8_state search9_state search10_verdict picks picks_strategy'>—</div>
+    <div class='pa-section' data-draw='pk-why' data-source='search7_plans search8_state search9_state search10_verdict'>—</div>
   </details>
   <details class='pa-more' id='quanto-rendeu'>
     <summary>Quanto rendeu e quão confiável é</summary>
-    <div class='pa-section' data-draw='pk-strategy' data-source='search8_state search8_verdict search9_state search9_verdict'>—</div>
+    <div class='pa-section' data-draw='pk-strategy' data-source='search8_state search8_verdict search9_state search9_verdict search10_verdict'>—</div>
   </details>
   <p class='pa-small' data-draw='pk-foot' data-source='picks_strategy search8_state'>—</p>
   <details class='pa-more' id='ranking-todas'>
-    <summary>Todas as ações, em outras ordens e com filtros</summary>
+    <summary>Todas as ações, na ordem da regra de hoje (e em outras ordens)</summary>
     <div class='pa-controls'>
       <label>Ordenar por
         <select class='dash-select' id='sel-pk-sort' aria-label='Ordem do ranking'>
@@ -54,18 +54,26 @@
       </label>
       <label class='pa-check'><input type='checkbox' id='chk-pk-mm200'> Só acima da média de 200</label>
       <label class='pa-check'><input type='checkbox' id='chk-pk-stage'> Só no estágio de compra</label>
+      <label class='pa-check'><input type='checkbox' id='chk-pk-acao'> Só ações que renderam mais que o caixa em 12 meses</label>
     </div>
-    <p class='pa-small' data-draw='pk-evidence' data-source='search8_verdict search8_state picks_ranked'>—</p>
+    <p class='pa-small' data-draw='pk-evidence' data-source='search8_verdict search8_state search9_state search10_verdict picks_ranked'>—</p>
     <div class='pa-table-wrap'>
       <table class='pa-table' id='tabela-ranking-poucas'>
-        <thead><tr><th class='pa-num'>#</th><th>Ação</th><th class='pa-num'>Nota de compra</th><th>Estágio</th><th class='pa-num'>Contra a média de 200</th><th class='pa-num'>Nota do método</th><th class='pa-num'>Alvo antes do stop</th><th class='pa-num'>Stop antes do alvo</th><th class='pa-num'>Retorno esperado</th><th class='pa-num'>Alvo</th><th class='pa-num'>Stop</th></tr></thead>
-        <tbody data-draw='pk-table' data-source='picks_ranked'></tbody>
+        <thead><tr><th class='pa-num'>#</th><th>Ação</th><th class='pa-num'>Nota (0 a 100)</th><th class='pa-num'>Rendeu em 12 meses</th><th>Estágio</th><th class='pa-num'>Contra a média de 200</th><th class='pa-num'>Chance de alvo</th><th class='pa-num'>Nota do método</th><th class='pa-num'>Stop de hoje</th></tr></thead>
+        <tbody data-draw='pk-table' data-source='picks_ranked search8_state search9_state'></tbody>
       </table>
     </div>
-    <p class='pa-small'>Nota de compra: 0 a 100, a média dos percentis do retorno esperado, da chance de bater o alvo antes do stop e do stop mais curto entre as ações da lista. As outras ordens são as regras dos testes 16 e 17; a frase acima da tabela traz o resultado de cada uma.</p>
+    <p class='pa-small'>Nota: de 0 a 100, a posição da ação na ordem escolhida, entre as ações listadas; na ordem da regra de hoje é a mesma nota do cartão acima (em “Chance + nota do método”, a média das duas posições). Em destaque, as que a regra compraria. Stop de hoje: o do plano da regra do cartão. As outras ordens são as regras dos testes 16 a 18; a frase acima da tabela traz o resultado de cada uma.</p>
   </details>
 </section>
 
+<section class='pa-section' id='mercado'>
+  <div class='pa-kpis' data-draw='mkt-cards' data-source='mercado'></div>
+</section>
+
+<details class='pa-more' id='carteiras-anteriores'>
+  <summary>Carteiras mensais dos testes 14 e 15, e o seu acompanhamento (não são a decisão de hoje)</summary>
+  <p class='pa-small'>Métodos de carteira inteira, refeitos a cada 20 pregões e gravados desde 18/12/2026 para medir o resultado fora do teste. A decisão de hoje é a do cartão “O que fazer hoje”, acima.</p>
 <section class='pa-card' id='carteira' data-embeddable>
   <h2 class='pa-h2'>Carteira do mês</h2>
   <div class='pa-section' data-draw='cart-head' data-source='carteira_info search4_verdict search5_verdict search4_state search5_state search4 search5 search7_state'>—</div>
@@ -73,15 +81,12 @@
   <p class='pa-small' data-draw='cart-foot' data-source='carteira_info'>—</p>
 </section>
 
-<section class='pa-section' id='mercado'>
-  <div class='pa-kpis' data-draw='mkt-cards' data-source='mercado'></div>
-</section>
-
 <section class='pa-card' id='acompanhamento' data-embeddable>
   <h2 class='pa-h2'>Acompanhamento real</h2>
   <p class='pa-small'>A cada 20 pregões cada método forma a sua carteira, que fica gravada como foi formada. É o resultado fora do teste, depois de custos, contra todas as ações em pesos iguais.</p>
   <div data-draw='track-table' data-source='acompanhamento carteira_info'></div>
 </section>
+</details>
 
 <section class='pa-card' id='mapa' data-embeddable>
   <h2 class='pa-h2'>Mapa das ações</h2>
@@ -114,7 +119,7 @@
   <div class='pa-state' data-draw='tk-state'>—</div>
 
   <div class='pa-hero'>
-    <div class='pa-reco' id='recomendacao' data-draw='reco-card' data-source='reco reco_now mom_summary carteira_info'>—</div>
+    <div class='pa-reco' id='recomendacao' data-draw='reco-card' data-source='reco reco_now mom_summary carteira_info picks picks_strategy search9_state search9_today'>—</div>
     <div class='pa-kpis'>
       <div class='pa-kpi pa-kpi-ok' id='kpi-subir'>
         <div class='pa-kpi-label'>Chance de <b>subir</b> <span data-draw='lbl-y'>—</span> ou mais em algum momento dos próximos <span data-draw='lbl-z'>—</span></div>
@@ -287,7 +292,7 @@
 <section class='pa-panel' id='testes' role='tabpanel' aria-labelledby='tab-testes' hidden>
 <h2 class='pa-title pa-print-only'>Testes</h2>
 <nav class='pa-chips' id='grupos' aria-label='Grupos de testes'>
-  <a class='pa-chip' href='#grupo-acoes'>Escolher ações e entrar e sair <span class='pa-muted'><span data-mk='B3'>8, 12, 13, 14, 16, 17, 18 e 19</span><span data-mk='SE' hidden>9, 10, 12, 13, 14, 15, 16, 17 e 18</span></span></a>
+  <a class='pa-chip' href='#grupo-acoes'>Escolher ações e entrar e sair <span class='pa-muted'><span data-mk='B3'>8, 12, 13, 14, 16, 17, 18, 19 e 20</span><span data-mk='SE' hidden>9, 10, 12, 13, 14, 15, 16, 17, 18 e 20</span></span></a>
   <a class='pa-chip' href='#grupo-previsao'>Prever chances e risco <span class='pa-muted'>1–3</span></a>
   <a data-mk='B3' class='pa-chip' href='#grupo-ga'>Regras do GA <span class='pa-muted'>4–7</span></a>
   <a class='pa-chip' href='#grupo-risco'>Stops <span class='pa-muted'>11</span></a>
@@ -316,6 +321,19 @@
       </table>
     </div>
     <p class='pa-small'>Tudo dentro da amostra: os mesmos anos já foram usados nos testes anteriores, e só entram empresas listadas hoje. O teste de verdade é o acompanhamento real, na aba “Hoje”.</p>
+  </details>
+
+  <details class='pa-test-box' id='teste-20' data-embeddable>
+    <summary>20. Quando comprar e onde vender: condições de compra, e stop e alvo pela situação de hoje<span class='pa-small'>décimo lote com critério fixado antes: a regra do cartão sueco com 5 condições de compra e 6 planos de saída</span></summary>
+    <p class='pa-small'>Lista, medida e nota de corte gravadas no repositório antes da rodada (<code>strategy_search10.py</code>) e aprovadas pelo usuário. A regra do cartão sueco (as 5 ações de maior nota, chance do alvo + nota do método, pesos pelo inverso do risco), comprando a cada 20 pregões desde 2016 só entre as ações que cumprem a condição, e vendendo pelo plano: no stop, no alvo ou em 20 pregões. São 29 regras novas, julgadas junto com as 81 dos testes 16 a 18. Aprovada: passa na correção de Romano e Wolf a 5% para as 110 regras do mercado e ganha em 2016–2020 e em 2021–2026.</p>
+    <div class='pa-stats' data-draw='s10-stats' data-source='search10_state'></div>
+    <div class='pa-table-wrap'>
+      <table class='pa-table pa-s10' id='tabela-20'>
+        <thead><tr><th>Condição de compra</th><th>Stop 1 desvio, alvo 2× o stop (o atual)</th><th>Stop 2 desvios, alvo 2× o stop</th><th>Situações parecidas: stop e alvo</th><th>Situações parecidas: só o stop</th><th>Stop abaixo da mínima de 20 pregões, alvo 2×</th><th>Sem stop nem alvo</th><th class='pa-num'>Parte investida</th></tr></thead>
+        <tbody data-draw='s10-table' data-source='search10_verdict search10_state'></tbody>
+      </table>
+    </div>
+    <p class='pa-small'>Em cada célula: quanto a regra rende ao ano em 2016–2026, depois de custos (mediana das 20 grades), o Sharpe, o t e o resultado. Situações parecidas: o stop na queda que só 1 em 5 delas passou em 20 pregões, e o alvo na alta que 1 em 5 alcançou. Parte investida: a média do dinheiro comprado; o resto fica no caixa. Tudo dentro da amostra e só com empresas listadas hoje.</p>
   </details>
 
   <details data-mk='B3' class='pa-test-box' id='teste-b3-19' data-embeddable>

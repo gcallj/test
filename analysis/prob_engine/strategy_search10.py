@@ -365,7 +365,7 @@ def add_analogs(df: pd.DataFrame, stocks: dict, lv: pd.DataFrame) -> pd.DataFram
             res, cd = first_hit_outcome(a.up[i + 1], a.down[i + 1], a.ret[i + 1], df[f"tgt_{p}"].to_numpy(float)[rows],
                                         df[f"stp_{p}"].to_numpy(float)[rows], Z)
             df.loc[rows, f"ret_{p}"] = np.expm1(res) - COST
-            df.loc[rows, f"code_{p}"] = cd
+            df.loc[rows, f"code_{p}"] = cd.astype(np.int8)
     return df
 
 
@@ -548,3 +548,70 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------- for the dashboard, not part of the test
+
+def today(name: str, stocks: dict, pool, scale, index: pd.Series, cash: pd.Series) -> pd.DataFrame:
+    """Every stock S7.today ranks, at the last close, with what this test's
+    rules need: cash's 12-month return and the index's flag, the fall over 5
+    sessions, and each plan's levels in log terms from the close (the next
+    close is not known yet): the analogs' target and stop, and the support
+    stop."""
+    w = S6.prep(name, stocks, pool, scale)
+    f = market_flags(index, cash)
+    cash12, mkt_up = float(f.cash12.iloc[-1]), bool(f.mkt_up.iloc[-1])
+    rows = []
+    for t, a in stocks.items():
+        i = a.n - 1
+        if t not in pool.offsets or not np.isfinite(w["score"][t][i]) or not np.isfinite(a.X[i]).all() or not a.sigma[i] > 0:
+            continue
+        sigma = float(a.sigma[i])
+        q = find_neighbours(pool, t, a.X[i] / scale, sigma, int(a.day[i]))
+        if q is None:
+            continue
+        tgt, stp = analog_levels(pool, q, w["est"], sigma)
+        s = sigma * math.sqrt(Z)
+        c = a.px["Close"].to_numpy(float)
+        low20 = float(np.min(a.px["Low"].to_numpy(float)[i - SUP_LOOK + 1:i + 1]))
+        sup = math.log(c[i]) - math.log(low20 * (1.0 - SUP_PAD))
+        rows.append({"ticker": t, "an_alvo": float(np.clip(tgt, CLAMP_AN[0] * s, CLAMP_AN[1] * s)),
+                     "an_stop": float(np.clip(stp, CLAMP_AN[0] * s, CLAMP_AN[1] * s)),
+                     "sup_stop": float(np.clip(sup, CLAMP_SUP[0] * s, CLAMP_SUP[1] * s)), "dip": bool(c[i] < c[i - DIP]),
+                     "cash12": cash12, "mkt_up": mkt_up})
+    return pd.DataFrame(rows)
+
+
+def panel10(name: str, workers: int = 8, cache: Path | None = Path("output/strategy_search10")) -> pd.DataFrame:
+    """The test's panel of a market with every plan's trade (the analogs'
+    where some rule buys), as run(); kept in `cache` as panel_<market>.pkl."""
+    f = cache / f"panel_{name}.pkl" if cache is not None else None
+    if f is not None and f.exists():
+        return pd.read_pickle(f)
+    stocks, pool, scale, index, cash = S6.load(name)
+    df = S7.attach(S7.get_panel(name, index, workers, False, Path("output/strategy_search6/panel.pkl")), name, stocks, index)
+    df = add_columns(df, stocks, index, cash)
+    df = add_analogs(df, stocks, analogs(df, name, workers, False))
+    if f is not None:
+        df.to_pickle(f)
+    return df
+
+
+def history(df: pd.DataFrame, rule: str) -> pd.DataFrame:
+    """How a rule did with each stock it bought, 2016–2026, as S8.history:
+    every signal day, per stock the share of days it was bought, the mean
+    trade after costs with the rule's plan, the share that gained and that
+    hit the target and the stop."""
+    _, p = parts(rule)
+    rc, cc = COLS[p]
+    rows = []
+    for d, g in df.groupby("date"):
+        h, n, w = picks(g, rule)
+        rows += [(r, float(x), int(c)) for r, x, c in zip(h.ticker, h[rc], h[cc])]
+    t = pd.DataFrame(rows, columns=["ticker", "ret", "code"])
+    out = t.groupby("ticker").agg(n=("ret", "size"), mean=("ret", "mean"),
+                                  win=("ret", lambda s: float((s > 0).mean())),
+                                  hit=("code", lambda s: float((s == 1).mean())),
+                                  stop=("code", lambda s: float((s == -1).mean()))).reset_index()
+    out["share"] = out.n / df.date.nunique()
+    return out

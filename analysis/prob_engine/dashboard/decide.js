@@ -70,7 +70,7 @@
       kpi('Ações acima da própria média de 200 pregões', m0('mercado', 'pct_acima_mm200', PA.pct(r.pct_acima_mm200)),
         PA.node('span', null, m0('mercado', 'acima_mm200', PA.int(r.acima_mm200)), ' de ', m0('mercado', 'n_acoes', PA.int(r.n_acoes)), ' ações')),
       PA.node('div', 'pa-kpi',
-        PA.node('div', 'pa-kpi-label', 'Recomendação de hoje, em ', PA.int(total), ' ações'),
+        PA.node('div', 'pa-kpi-label', 'Sinal do método anterior, em ', PA.int(total), ' ações (não é a regra de hoje)'),
         counts, bar),
       kpi('Volatilidade mediana das ações', m0('mercado', 'vol_mediana', PA.pct(r.vol_mediana)),
         PA.node('span', null, 'ao ano · típica: ', m0('mercado', 'vol_tipica_mediana', PA.pct(r.vol_tipica_mediana))),
@@ -204,11 +204,34 @@
     return box;
   };
 
+  // What the card's rule (tab Hoje) does with a stock today.
+  const todayRule = (t) => {
+    const s9 = (PA.rows('search9_state') || []).find((x) => x.mk === MK.code);
+    if (MK.code === 'B3' && s9 && s9.basis_rule) {
+      if (s9.decision !== 'acoes') return [`fora: a regra da B3 está ${s9.decision === 'eua' ? 'no S&P 500 (IVVB11)' : 'no CDI'} hoje (teste 19).`];
+      const held = (PA.rows('search9_today') || []).some((x) => x.rule === s9.basis_rule && x.kind === 'acao' && x.asset === t);
+      return [held ? 'compra, um décimo do dinheiro (teste 19).' : 'fora das 10 ações que a regra compra hoje (teste 19).'];
+    }
+    const ps = PA.rows('picks_strategy');
+    if (!ps) return null;
+    const p = ps.find((x) => x.ticker === t);
+    const ok = (x) => x !== null && x !== undefined && x !== '';
+    if (p) {
+      return ['compra, ', PA.v(PA.pct(p.weight), 'picks_strategy', 'weight', { ticker: t }), ' do dinheiro',
+        ...(ok(p.stop_price) ? [', stop em ', PA.v(PA.price(p.stop_price), 'picks_strategy', 'stop_price', { ticker: t })] : []), '.'];
+    }
+    const k = (PA.rows('picks') || []).find((x) => x.ticker === t);
+    if (k && k.acima_caixa === false) return [`fora: rendeu menos que o ${MK.cash} em 12 meses.`];
+    return ['fora das ações que a regra compra hoje.'];
+  };
+
   dash.draw('reco-card', (el) => {
     const r = curReco();
     const tk = curTk();
     if (!r || !tk) { PA.empty(el, 'tickers'); return; }
-    const out = [PA.node('div', 'pa-kpi-label', 'Recomendação de hoje'), PA.badge(r.reco, true)];
+    const rule = todayRule(r.ticker);
+    const out = [...(rule ? [PA.node('p', 'pa-reco-why', PA.node('b', null, 'Na regra de hoje: '), ...rule)] : []),
+      PA.node('div', 'pa-kpi-label', 'Sinal do método anterior'), PA.badge(r.reco, true)];
     const nRanked = (PA.rows('reco_now') || []).length;
     const w = { ticker: r.ticker };
     if (r.reco !== 'SEM SINAL' && r.method && r.method !== 'mom') {

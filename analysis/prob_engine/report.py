@@ -1471,6 +1471,126 @@ def search9_files() -> dict:
             "search9_history": (history, [])}
 
 
+
+def search10_files(picks: list | None = None, s8_state: list | None = None, s8_hist: list | None = None) -> dict:
+    """Test 20 (strategy_search10.py): the card's rule under 5 buying
+    conditions and 6 exit plans, 29 rules a market judged with tests 16 to
+    18's 81; the state has the family's verdict on the card's rule, the
+    approved rule with the highest Sharpe ratio of the 110 and each plan's
+    median distances of the stop and the target. With today's ranking
+    (picks) and test 18's card state and history: each stock gets what the
+    test's rules need today, and in Sweden, as fixed before the run, the card
+    takes the approved rule with the highest Sharpe ratio of the 110 when it
+    is one of this test's, with its record per stock."""
+    from analysis.prob_engine import strategy_search10 as T
+    from analysis.prob_engine.data import REPO_ROOT
+
+    out = REPO_ROOT / "output" / "strategy_search10"
+    tabs = {k: pd.read_csv(out / f"{k}.csv") for k in ("verdict", "returns", "pbo")}
+    verdict, state = [], []
+    for name in T.HOME:
+        mk = MK_CODE[name]
+        v = tabs["verdict"][tabs["verdict"].market == name]
+        for _, r in v[(v.test == 20) | (v.rule == T.CARD)].iterrows():
+            c, p = T.parts(r.rule)
+            verdict.append({"mk": mk, "rule": r.rule, "label": r.label, "test": int(r.test), "cond": c, "plan": p,
+                            "alpha": _pct(r.alpha, 1), "t": _num(r.t, 2), "t_needed": _num(r.t_needed, 2),
+                            "alpha_h1": _pct(r.alpha_h1, 1), "alpha_h2": _pct(r.alpha_h2, 1), "vs_card": _pct(r.vs_card, 1),
+                            "vs_card_t": _num(r.vs_card_t, 2), "cagr": _pct(r.cagr, 1), "vol": _pct(r.vol, 1),
+                            "sharpe": _num(r.sharpe, 2), "maxdd": _pct(r.maxdd, 1), "cagr_h1": _pct(r.cagr_h1, 1),
+                            "cagr_h2": _pct(r.cagr_h2, 1), "hit": _pct(r.hit, 1), "stop": _pct(r.stop, 1),
+                            "dist_stop": _pct(r.dist_stop, 1), "dist_alvo": _pct(r.dist_alvo, 1),
+                            "invested": _pct(r.invested, 0), "status": r.status, "basis": bool(r.basis)})
+        new = v[v.test == 20].sort_values("t", ascending=False)
+        best, card = new.iloc[0], v[v.rule == T.CARD].iloc[0]
+        ok = v[v.basis.astype(bool)]
+        ret = tabs["returns"][tabs["returns"].market == name].set_index("rule")
+        pb = tabs["pbo"][tabs["pbo"].market == name].iloc[0]
+        dist = {}
+        for p in T.PLANS:  # over the new rules with the plan
+            x = new[new.plan == p]
+            dist[f"stop_{p}"] = _pct(float(x.dist_stop.median()), 1) if x.dist_stop.notna().any() else None
+            dist[f"alvo_{p}"] = _pct(float(x.dist_alvo.median()), 1) if x.dist_alvo.notna().any() else None
+        state.append({"mk": mk, "n_rules": len(T.RULES), "n_new": len(T.NEW_RULES),
+                      "n_approved": int((v.status == "aprovado").sum()),
+                      "n_approved_new": int((new.status == "aprovado").sum()),
+                      "n_promising_new": int((new.status == "promissor").sum()), "bar": _num(float(v.t_needed.max()), 2),
+                      "best_rule": best.rule, "best_label": best.label, "best_t": _num(float(best.t), 2),
+                      "best_cagr": _pct(float(best.cagr), 1), "best_sharpe": _num(float(best.sharpe), 2),
+                      "best_status": best.status, "card_rule": T.CARD, "card_label": card.label,
+                      "card_status": card.status, "card_t": _num(float(card.t), 2), "card_cagr": _pct(float(card.cagr), 1),
+                      "card_sharpe": _num(float(card.sharpe), 2),
+                      "basis_rule": ok.rule.iloc[0] if len(ok) else "", "basis_label": ok.label.iloc[0] if len(ok) else "",
+                      "basis_test": int(ok.test.iloc[0]) if len(ok) else None,
+                      "universo_cagr": _pct(float(ret.loc["universo", "cagr"]), 1),
+                      "caixa_cagr": _pct(float(ret.loc["caixa", "cagr"]), 1),
+                      "indice_cagr": _pct(float(ret.loc["indice", "cagr"]), 1), "pbo": _pct(float(pb.pbo), 1), **dist})
+    files = {"search10_verdict": (verdict, []), "search10_state": (state, [])}
+    if picks is None:
+        return files
+    files["picks"] = (_picks10(picks), [])
+    if s8_state is not None:
+        card, hist = _card10(tabs["verdict"], s8_state, s8_hist or [])
+        files["search8_state"], files["search8_history"] = (card, []), (hist, [])
+    return files
+
+
+def _picks10(picks: list) -> list:
+    """Today's ranking rows with test 20's fields: the analogs' stop and
+    target (as falls and rises from the close, with prices), the support
+    stop, the fall over 5 sessions, cash's 12-month return, whether the stock
+    rose more than cash, the index's flag and, on the B3, whether the stock
+    is in test 19's list (stocks only)."""
+    from analysis.prob_engine import strategy_search6 as S6
+    from analysis.prob_engine import strategy_search10 as T
+    from analysis.prob_engine.data import default_universe
+    from ticker_metadata import get_ticker_meta
+    b3_list = {_short(t) for t in default_universe() if get_ticker_meta(t).get("asset_class", "") == "equity"}
+    extra = {}
+    for name in T.HOME:
+        stocks, pool, scale, index, cash = S6.load(name)
+        for _, r in T.today(name, stocks, pool, scale, index, cash).iterrows():
+            extra[(MK_CODE[name], _short(r.ticker))] = r
+        del stocks, pool
+    out = []
+    for p in picks:
+        r = extra.get((p["mk"], p["ticker"]))
+        q = dict(p)
+        if r is not None:
+            close = float(p["close"])
+            q.update({"an_stop": _pct(-math.expm1(-r.an_stop), 1), "an_stop_price": _sig(close * math.exp(-r.an_stop), 5),
+                      "an_alvo": _pct(math.expm1(r.an_alvo), 1), "an_alvo_price": _sig(close * math.exp(r.an_alvo), 5),
+                      "sup_stop": _pct(-math.expm1(-r.sup_stop), 1), "dip": bool(r.dip), "cash12": _pct(r.cash12, 1),
+                      "mkt_up": bool(r.mkt_up)})
+            q["acima_caixa"] = p.get("mom12") is not None and q["cash12"] is not None and float(p["mom12"]) > float(q["cash12"])
+        q["lista"] = p["ticker"] in b3_list if p["mk"] == "B3" else True
+        out.append(q)
+    return out
+
+
+def _card10(verdict: pd.DataFrame, s8_state: list, s8_hist: list) -> tuple[list, list]:
+    """Test 18's card state, with Sweden's card moved to test 20's approved
+    rule with the highest Sharpe ratio of the 110 when it is one of this
+    test's rules (the B3's card stays test 19's); and the card's record per
+    stock for that rule."""
+    from analysis.prob_engine import strategy_search10 as T
+    state, hist = [dict(x) for x in s8_state], list(s8_hist)
+    for st in state:
+        name = next(n for n, c in MK_CODE.items() if c == st["mk"])
+        v = verdict[(verdict.market == name) & verdict.basis.astype(bool)]
+        if name != "Suécia" or not len(v) or int(v.test.iloc[0]) != 20:
+            continue
+        r = v.iloc[0]
+        cond, plan = T.parts(r.rule)
+        st.update({"default_rule": r.rule, "basis_rule": r.rule, "test": 20, "default_sort": "combo", "default_cond": cond,
+                   "default_plan": plan, "default_mod": "inv", "default_n": T.N, "default_mm200": False,
+                   "default_stage": False, "default_ind": False})
+        hist = [h for h in hist if h["mk"] != st["mk"]]
+        hist += [{"mk": st["mk"], "rule": r.rule, "ticker": _short(h.ticker), "share": _pct(h.share, 1), "trades": int(h.n),
+                  "mean": _pct(h["mean"], 2), "win": _pct(h.win, 0), "hit": _pct(h.hit, 0), "stop": _pct(h.stop, 0)}
+                 for _, h in T.history(T.panel10(name), r.rule).iterrows()]
+    return state, hist
+
 def write_all(out_dir: str = ALL_OUT) -> dict:
     """The single dashboard's datasets: each market's (its report folder),
     merged by name with the market in every row, and tests 16 and 17's."""
@@ -1502,6 +1622,11 @@ def write_all(out_dir: str = ALL_OUT) -> dict:
         files.update(search8_files(s7["search7_state"][0]))
     if (_root / "output" / "strategy_search9" / "check.csv").exists():
         files.update(search9_files())
+    if (_root / "output" / "strategy_search10" / "verdict.csv").exists():
+        f10 = search10_files(files["picks"][0], (files.get("search8_state") or ([], []))[0],
+                             (files.get("search8_history") or ([], []))[0])
+        f10["picks"] = (f10["picks"][0], files["picks"][1])  # keep the code listing
+        files.update(f10)
     write_files(out, files, _common_meta())
     return sizes
 

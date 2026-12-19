@@ -1317,6 +1317,16 @@ class StrategySearch10Test(unittest.TestCase):
         m = 0.5 * (np.quantile(k[:3], 0.8) + np.quantile(k[2:], 0.8)) * 0.5
         np.testing.assert_allclose([tgt, stp], [m, m])
 
+    def test_history_uses_the_plan(self):
+        from analysis.prob_engine import strategy_search10 as T
+        g = self.g(ret_analogos_stop=[0.05, -0.02, 0.01, 0.03, -0.04, 0.02], code_analogos_stop=[0, -1, 0, 0, -1, 0])
+        df = pd.concat([g.assign(date="2020-01-02"), g.assign(date="2020-01-03")], ignore_index=True)
+        h = T.history(df, "t20_acao_analogos_stop").set_index("ticker")  # only a c e f beat cash over 12 months
+        self.assertEqual(sorted(h.index), list("acef"))
+        np.testing.assert_allclose(h["mean"][["a", "e"]], [0.05, -0.04])
+        np.testing.assert_allclose(h.stop[["a", "e"]], [0.0, 1.0])
+        np.testing.assert_allclose(h.share, 1.0)
+
     def test_market_flags(self):
         from analysis.prob_engine import strategy_search10 as T
         cal = pd.bdate_range("2020-01-01", periods=300)

@@ -85,20 +85,31 @@ o cartão da B3.
   - Hoje: "O que fazer hoje" (`#ranking-poucas`), refeito em 2026-12-19 porque o usuário achou o
     painel confuso. Abre com a decisão numa frase (`pk-decision`), o porquê e a data da próxima
     revisão (`next_date` em `search8_state` e `search9_state`: 20 pregões depois do fechamento).
-    Suécia: a aprovada de maior Sharpe do teste 18 (5 por chance + nota do método, pesos pelo
-    inverso do risco). A tabela (`pk-top`, só na Suécia) dá, por ação, o peso, a compra, o stop e
-    o alvo com preço e distância, por que está na lista (a nota da ordem, `pct_key`, e as duas
+    Suécia: desde o teste 20, a aprovada de maior Sharpe das 110 (`t20_acao_analogos_stop`: só
+    ações que renderam mais que o caixa em 12 meses, as 5 de maior chance + nota do método, pesos
+    pelo inverso do risco, stop das situações parecidas e sem alvo). O `report.py` grava isso no
+    `search8_state` sueco (`test` 20, `default_cond`, `default_plan`) e os números no
+    `search10_verdict`; o `picks.js` lê a linha do cartão com `cardOf`. A tabela (`pk-top`, só na
+    Suécia) dá, por ação, o peso, a compra, o stop e o alvo (ou o prazo, sem alvo) com preço e
+    distância, por que está na lista (a nota da ordem, `pct_key`, e as duas
     posições que a formam, `pct_palvo` e `pct_metodo`) e como a regra foi com essa ação em
-    2016–2026 (`search8_history`: resultado médio por compra depois de custos, ganhos, compras,
-    parte dos pregões, alvo e stop). B3: a aprovada do teste 19 (10 ações de maior momento, ou
+    2016–2026 (`search8_history`, refeito para a regra do teste 20 com o painel
+    `output/strategy_search10/panel_Suécia.pkl`: resultado médio por compra depois de custos,
+    ganhos, compras, parte dos pregões, alvo e stop). B3: a aprovada do teste 19 (10 ações de maior momento, ou
     IVVB11, ou CDI: o melhor em 12 meses), com o rendimento de 12 meses de cada opção
     (`pk-alloc`); quando a escolha são as ações, cada uma vem com o histórico de
     `search9_history`. Depois, recolhidos: "Como o método escolhe e o que pesa"
     (`#como-funciona`: `pk-method` e `pk-why`) e "Quanto rendeu e quão confiável é"
-    (`#quanto-rendeu`: `pk-strategy`, com o aviso dos sobreviventes na B3). O ranking completo,
-    com as outras ordens e os filtros, fica recolhido em `#ranking-todas` (`picks_ranked`).
-    Depois: carteira do mês (comprar, manter, vender), cartões do mercado, acompanhamento real e
-    mapa das ações.
+    (`#quanto-rendeu`: `pk-strategy`, com o aviso dos sobreviventes na B3). O ranking completo
+    fica recolhido em `#ranking-todas` (`picks_ranked`) e segue a regra do cartão (pedido do
+    usuário: "Ranking de ações precisa ser coerente com o hoje. Revise notas"). Na Suécia, a
+    mesma ordem, o mesmo filtro e a mesma nota do cartão; na B3, a parte de ações da regra do
+    teste 19 (alta de 12 meses, só a lista do teste 19, sem ETFs), com o aviso de que hoje a regra
+    está no CDI. A nota é uma só: a posição na ordem escolhida, de 0 a 100. Depois vêm os cartões
+    do mercado; a carteira do mês dos testes 14 e 15 e o acompanhamento real ficam recolhidos em
+    `#carteiras-anteriores`, com o aviso de que não são a decisão de hoje. O sinal por ação desses
+    métodos (COMPRAR, NEUTRO, EVITAR) virou "Sinal do método anterior", e o cartão de cada ativo
+    diz antes o que a regra de hoje faz com ele.
   - Ativos: cartão do ativo, chances, plano, gráficos e ranking.
   - O que funciona: veredictos, placar dos métodos do teste que manda no mercado (`#placar`:
     os 68 do teste 14 na B3, os 102 do teste 15 na Suécia), explorador de um método
@@ -150,6 +161,7 @@ o cartão da B3.
 | Teste 17: as 60 regras de poucas ações (26 do teste 16 + 34 novas) | nenhuma (corte 2,51); a melhor, 3 por momento de 12 meses, +18,3% (t 2,36) | 5 por chance + nota segue aprovada (t 2,04; corte 2,03) | a regra aprovada da B3 no teste 16 deixou de ser |
 | Teste 17: nota de compra (o pedido do usuário) | −3,2% a −5,5% (t −0,7 a −1,2) | +0,2% a +2,1% (t 0,1 a 0,6) | não passou; ~20 pontos ao ano abaixo da aprovada na B3 |
 | Teste 17: 16 outros planos de alvo e stop | nenhum (corte 2,87) | nenhum (corte 1,99) | o plano atual fica; mais curtos foram piores |
+| Teste 20: 5 condições de compra × 6 planos de saída, na regra base | nenhuma (corte 2,61) | 14 aprovadas (corte 2,12); a melhor por Sharpe, +16,7%/ano (t 2,79) | **no cartão sueco**: só ações acima do caixa em 12 meses, stop das situações parecidas, sem alvo |
 
 Os painéis leem esses números dos JSON; a tabela acima é só para orientação. Cada painel mostra
 só o seu mercado. O veredito que vale para escolher ações agora é o do teste 14; os testes
@@ -180,8 +192,8 @@ pip install pandas numpy scipy yfinance pytest
 python -m pytest tests/test_prob_engine.py tests/test_momentum_filter.py -q
 ```
 
-Devem passar 87 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
-teste 18, 81 antes do teste 19, 85 antes do cartão "O que fazer hoje"). No Mac do usuário o `.venv` usa o Python
+Devem passar 93 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
+teste 18, 81 antes do teste 19, 85 antes do cartão "O que fazer hoje", 87 antes do teste 20). No Mac do usuário o `.venv` usa o Python
 3.9.6 do sistema e funciona. Depois, a primeira rodada completa (baixa ~116 ativos da B3 e ~108
 da Suécia desde 2000, uns 100 MB em CSV):
 
@@ -631,7 +643,7 @@ e stop fica para a Suécia. Para atualizar a decisão de hoje sem refazer o test
 `python -c "from analysis.prob_engine import strategy_search9 as S; S.write_today(refresh=True)"`
 e depois o `--merge`.
 
-## Décimo lote (teste 20): pré-registrado em 2026-12-19, ainda não rodado
+## Décimo lote (teste 20): feito em 2026-12-19, 14 regras novas aprovadas na Suécia, nenhuma na B3
 
 Pedido do usuário depois do teste 19: alvo e stop a uns 5% estão perto demais, os níveis devem
 vir da situação do momento, e é preciso avaliar mais métodos e condições mais favoráveis para
@@ -664,6 +676,18 @@ grava os CSVs em `output/strategy_search10/`.
 - **Ensaio:** antes do commit, o código rodou de ponta a ponta em dois mercados inventados de
   30 ações (`--fake --draws 2000`; só o encanamento), com os níveis dos análogos em 24.065 e
   29.413 linhas. Os testes de unidade são os de `StrategySearch10Test`.
+- **Resultado** (pré-registro no commit `2d2be4b`, rodada em cerca de 25 minutos; o t das 81
+  regras antigas repetiu o do teste 18):
+  - Suécia (corte 2,12): 14 das 29 aprovadas e 9 promissoras. A aprovada de maior Sharpe, que
+    foi para o cartão, é `t20_acao_analogos_stop`: +16,7% ao ano em 2016–2026 (a regra base,
+    +11,7%), Sharpe 0,89 (0,71), pior queda −22,3% (−29,5%), t 2,79, stop mediano a 8,8% e
+    nenhum alvo. Alvo longe ou nenhum ajudou: stop de 2 desvios +17,3% (Sharpe 0,88), sem stop
+    nem alvo +16,6%. Comprar na correção e só com o índice em alta pioraram (o índice deixou
+    o dinheiro 31% do tempo no caixa). O stop no suporte foi batido demais (35% a 41%).
+    Nenhuma nova ganhou da regra base com t de 1,5 na diferença (a maior, 1,38).
+  - B3 (corte 2,61): nenhuma aprovada nem promissora; a melhor, t 1,38. O cartão continua o do
+    teste 19.
+  - PBO: B3 12,6%, Suécia 17,4%.
 
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 

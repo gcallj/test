@@ -194,3 +194,9 @@ a.pa-chip { text-decoration: none; }
 
 .pa-decision { font-size: var(--cds-font-size-heading); font-weight: 600; margin: 0; line-height: 1.35; }
 .pa-decision-why { margin: 0; max-width: 80ch; line-height: 1.45; }
+.pa-table.pa-s10 th, .pa-table.pa-s10 td { white-space: normal; vertical-align: top; }
+.pa-table.pa-s10 th { min-width: 8em; }
+.pa-table.pa-s10 td:first-child { min-width: 11em; font-weight: var(--cds-font-weight-medium); }
+.pa-table.pa-s10 tbody tr { cursor: default; }
+.pa-s10 .pa-cell-num { font-variant-numeric: tabular-nums; font-weight: var(--cds-font-weight-medium); }
+.pa-s10 td.pa-cell-top { outline: 2px solid var(--color-ok); outline-offset: -2px; }
