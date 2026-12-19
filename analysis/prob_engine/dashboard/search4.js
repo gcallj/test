@@ -40,16 +40,27 @@
   const evidence = (r) => PA.node('span', null, vv(r, 'alpha', yr(r.alpha)), ` acima do ${MK.cash} e da carteira com todas as ações, ${MK.period}, depois de custos (t `,
     vv(r, 't', PA.num(r.t)), '; corte ', vv(r, 't_needed', PA.num(r.t_needed)), ')');
 
-  // ---------------------------------------------------------- header line
+  // ---------------------------------------------------------- header line: today's decision, as in the card of tab Hoje
   dash.draw('page-lede', (el) => {
-    const s = state(); const info = PA.rows('carteira_info') || [];
-    const b = info.find((r) => yes(r.basis));
-    if (!s || !b) { PA.empty(el, MK.s + '_state'); return; }
-    const vb = vrow(b.rule);
-    el.replaceChildren(PA.node('span', null, 'Fechamento de ', PA.date(s.date), '. ',
-      sv(s, 'n_approved', PA.int(s.n_approved)), ' de ', sv(s, 'n_rules', PA.int(s.n_rules)), ` métodos passaram no teste ${MK.test} ${MK.na}`,
-      Number(s.n_approved) ? PA.node('span', null, '; a carteira do mês segue o de maior t, ', PA.node('b', null, b.label), '.')
-        : PA.node('span', null, '. A carteira do mês segue ', PA.node('b', null, b.label), ', o método que o painel já usava, ', vb ? 'sem aprovação.' : '.')));
+    const code = PA.MK.code;
+    const rule = (PA.rows('today_rule') || []).filter((r) => r.mk === code);
+    const pk = (PA.rows('picks') || []).filter((r) => r.mk === code);
+    const s9 = (PA.rows('search9_state') || []).find((r) => r.mk === code);
+    if (!rule.length && !s9) { PA.empty(el, 'today_rule'); return; }
+    const date = pk.length ? pk.map((r) => r.date).sort().slice(-1)[0] : s9 && s9.date;
+    const buys = rule.filter((r) => yes(r.compra)).sort((a, b) => Number(a.pos) - Number(b.pos)).map((r) => r.ticker);
+    const list = (xs) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' e ' + xs[xs.length - 1]);
+    const head = date ? ['Fechamento de ', PA.date(date), '. '] : [];
+    const s9v = (f) => PA.v(PA.spct(s9[f]), 'search9_state', f, { mk: code });
+    if (code === 'B3' && s9 && s9.decision !== 'acoes') {
+      const where = { cdi: `no ${MK.cash}`, eua: 'no S&P 500 (IVVB11)', ouro: 'no ouro (GOLD11)', brasil: 'no Ibovespa (BOVA11)' }[s9.decision] || s9.decision;
+      el.replaceChildren(PA.node('span', null, ...head, PA.node('b', null, `Hoje a regra da B3 fica ${where}`), ': em 12 meses o Ibovespa rendeu ',
+        s9v('mom_brasil'), ', o S&P 500 ', s9v('mom_eua'), ' e o ', MK.cash, ' ', s9v('mom_cdi'), '. Nenhuma ação para comprar no próximo pregão.'));
+      return;
+    }
+    el.replaceChildren(PA.node('span', null, ...head, ...(buys.length
+      ? [PA.node('b', null, `Hoje a regra compra ${buys.length} ações: ${list(buys)}`), '. O preço da oferta, o stop e a data de saída de cada uma estão no cartão abaixo.']
+      : [PA.node('b', null, 'Hoje a regra não compra nenhuma ação.')])));
   });
 
   // ---------------------------------------------------------- the month's portfolio

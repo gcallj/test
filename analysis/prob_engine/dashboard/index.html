@@ -10,7 +10,7 @@
     <button type='button' class='pa-mk-btn' data-mk-set='B3' aria-pressed='true'>Brasil (B3)</button>
     <button type='button' class='pa-mk-btn' data-mk-set='SE' aria-pressed='false'>Suécia</button>
   </div>
-  <p class='pa-lede' data-draw='page-lede' data-source='search4_state search5_state carteira_info search4_verdict search5_verdict'>—</p>
+  <p class='pa-lede' data-draw='page-lede' data-source='today_rule picks search9_state'>—</p>
   <p class='pa-small'><span data-mk='B3'>Ações, FIIs e cripto negociados na B3.</span><span data-mk='SE' hidden>Ações grandes e médias da bolsa de Estocolmo (Nasdaq Stockholm).</span> Cada número vem de testes que usam só dados conhecidos em cada data; o placar está em “O que funciona”. Não é recomendação de investimento.</p>
 </header>
 
@@ -31,9 +31,13 @@
   <div data-mk='SE' hidden class='pa-table-wrap'>
     <table class='pa-table' id='tabela-estrategia'>
       <thead><tr><th>Ação</th><th class='pa-num'>Quanto do dinheiro</th><th class='pa-num'>Ordem de compra</th><th class='pa-num'>Stop: vender se cair a</th><th class='pa-num'>Alvo ou prazo de venda</th><th>Por que está na lista</th><th>O método com esta ação, 2016–2026</th></tr></thead>
-      <tbody data-draw='pk-top' data-source='picks_strategy search8_state search9_state search8_history search11_state'></tbody>
+      <tbody data-draw='pk-top' data-source='picks_strategy search8_state search9_state search8_history search11_state search13_state'></tbody>
     </table>
   </div>
+  <details class='pa-more' id='melhor-oferta'>
+    <summary>Qual preço pôr na oferta de compra: o resultado de cada distância (teste 23)</summary>
+    <div class='pa-section' data-draw='s13-curve' data-source='search13_entries search13_state'>—</div>
+  </details>
   <details class='pa-more' id='como-funciona'>
     <summary>Como o método escolhe e o que pesa</summary>
     <div class='pa-section' data-draw='pk-method' data-source='search8_state search9_state search10_verdict search11_verdict picks picks_strategy'>—</div>
@@ -81,33 +85,6 @@
   </details>
 </section>
 
-<section class='pa-section' id='mercado'>
-  <div class='pa-kpis' data-draw='mkt-cards' data-source='mercado'></div>
-</section>
-
-<details class='pa-more' id='carteiras-anteriores'>
-  <summary>Carteiras mensais dos testes 14 e 15, e o seu acompanhamento (não são a decisão de hoje)</summary>
-  <p class='pa-small'>Métodos de carteira inteira, refeitos a cada 20 pregões e gravados desde 18/12/2026 para medir o resultado fora do teste. A decisão de hoje é a do cartão “O que fazer hoje”, acima.</p>
-<section class='pa-card' id='carteira' data-embeddable>
-  <h2 class='pa-h2'>Carteira do mês</h2>
-  <div class='pa-section' data-draw='cart-head' data-source='carteira_info search4_verdict search5_verdict search4_state search5_state search4 search5 search7_state'>—</div>
-  <div class='pa-section' data-draw='cart-groups' data-source='carteira carteira_info'></div>
-  <p class='pa-small' data-draw='cart-foot' data-source='carteira_info'>—</p>
-</section>
-
-<section class='pa-card' id='acompanhamento' data-embeddable>
-  <h2 class='pa-h2'>Acompanhamento real</h2>
-  <p class='pa-small'>A cada 20 pregões cada método forma a sua carteira, que fica gravada como foi formada. É o resultado fora do teste, depois de custos, contra todas as ações em pesos iguais.</p>
-  <div data-draw='track-table' data-source='acompanhamento carteira_info'></div>
-</section>
-</details>
-
-<section class='pa-card' id='mapa' data-embeddable>
-  <h2 class='pa-h2'>Mapa das ações</h2>
-  <p class='pa-small' data-draw='map-note' data-source='reco_now'>—</p>
-  <div class='pa-legend' data-draw='map-legend' data-source='reco'></div>
-  <div class='pa-chart' data-draw='map-chart' data-source='reco tickers reco_now'></div>
-</section>
 </section>
 
 <section class='pa-panel' id='ativos' role='tabpanel' aria-labelledby='tab-ativos' hidden>
@@ -134,6 +111,21 @@
 
   <div class='pa-hero'>
     <div class='pa-reco' id='recomendacao' data-draw='reco-card' data-source='reco reco_now mom_summary carteira_info today_rule'>—</div>
+    <div class='pa-section' id='plano'>
+      <h3 class='pa-h3' data-draw='plan-title' data-source='today_rule picks'>—</h3>
+      <div class='pa-kpis' data-draw='plan-cards' data-source='plan tickers today_rule picks search11_state search13_state search8_state search9_state'></div>
+    </div>
+  </div>
+
+  <div id='preco'>
+    <h3 class='pa-h3'>Preço no último ano, médias e faixa provável até o fim do prazo</h3>
+    <div data-draw='price-legend'></div>
+    <div class='pa-chart' data-draw='price-chart' data-source='prices dist plan'></div>
+  </div>
+
+  <details class='pa-more' id='motor'>
+    <summary>Chances do motor de probabilidade, para estudo (não decidem a compra)</summary>
+    <p class='pa-small'>O motor mede, em situações parecidas do passado, a chance de o preço subir ou cair um tanto em um prazo. Nos testes ele serviu para ordenar as ações, não para decidir a compra sozinho: quem decide é a regra de hoje, acima. O prazo e o movimento escolhidos no alto da página valem só para esta parte e para a lista abaixo.</p>
     <div class='pa-kpis'>
       <div class='pa-kpi pa-kpi-ok' id='kpi-subir'>
         <div class='pa-kpi-label'>Chance de <b>subir</b> <span data-draw='lbl-y'>—</span> ou mais em algum momento dos próximos <span data-draw='lbl-z'>—</span></div>
@@ -151,22 +143,10 @@
         <div class='pa-small'>Frequência histórica: nenhum método testado previu a direção melhor que ela.</div>
       </div>
     </div>
-  </div>
 
-  <div class='pa-section' id='plano'>
-    <h3 class='pa-h3' data-draw='plan-title'>—</h3>
-    <div class='pa-kpis' data-draw='plan-cards' data-source='plan tickers'></div>
-    <h3 class='pa-h3'>Se for usar stop: quanto cada largura custou</h3>
+    <h3 class='pa-h3'>Referência: quanto custou cada largura de stop fixo (testes 10 e 11)</h3>
     <div class='pa-chart pa-chart-sm' data-draw='plan-bars' data-source='plan stop_test'></div>
     <p class='pa-small'>Barras: chance de tocar o stop dentro do prazo, pela volatilidade de hoje. À direita: quanto o mesmo stop mudou o retorno anual da carteira de momento (teste 11). Posição = 1% ÷ oscilação típica do prazo.</p>
-  </div>
-
-  <div id='preco'>
-    <h3 class='pa-h3'>Preço no último ano, médias e faixa provável até o fim do prazo</h3>
-    <div data-draw='price-legend'></div>
-    <div class='pa-chart' data-draw='price-chart' data-source='prices dist plan'></div>
-  </div>
-
   <div class='pa-twocol'>
     <div id='escada'>
       <h3 class='pa-h3'>Chance de tocar cada nível dentro do prazo</h3>
@@ -202,6 +182,8 @@
     <p class='pa-small'>Frequências do próprio ativo nos dias em que cada condição era igual à de hoje. Descritivo: estas condições não melhoraram as previsões nos testes.</p>
     <div class='pa-table-wrap' data-draw='factors'>—</div>
   </details>
+  </details>
+
 </section>
 
 <section class='pa-card' id='ranking'>
@@ -235,6 +217,19 @@
     </table>
   </div>
 </section>
+
+<details class='pa-more' id='metodo-anterior'>
+  <summary>Sinais do método anterior e mapa das ações (só referência, não são a regra de hoje)</summary>
+<section class='pa-section' id='mercado'>
+  <div class='pa-kpis' data-draw='mkt-cards' data-source='mercado'></div>
+</section>
+<section class='pa-card' id='mapa' data-embeddable>
+  <h2 class='pa-h2'>Mapa das ações</h2>
+  <p class='pa-small' data-draw='map-note' data-source='reco_now'>—</p>
+  <div class='pa-legend' data-draw='map-legend' data-source='reco'></div>
+  <div class='pa-chart' data-draw='map-chart' data-source='reco tickers reco_now'></div>
+</section>
+</details>
 </section>
 
 <section class='pa-panel' id='evidencias' role='tabpanel' aria-labelledby='tab-evidencias' hidden>
@@ -342,6 +337,19 @@
       </table>
     </div>
     <p class='pa-small'>Tudo dentro da amostra: os mesmos anos já foram usados nos testes anteriores, e só entram empresas listadas hoje. O teste de verdade é o acompanhamento real, na aba “Hoje”.</p>
+  </details>
+
+  <details class='pa-test-box' id='teste-23' data-embeddable>
+    <summary>23. O melhor preço para a oferta de compra<span class='pa-small'>décimo terceiro lote com critério fixado antes: 21 jeitos de mandar a ordem, de 0 a 3 desvios abaixo do fechamento, por até 3 pregões</span></summary>
+    <p class='pa-small'>Lista, medida e nota de corte gravadas no repositório antes da rodada (<code>strategy_search13.py</code>) e aprovadas pelo usuário. A regra do cartão sueco (stop móvel) com 21 jeitos de mandar a ordem de compra, contra comprar no fechamento do pregão seguinte ao sinal; na B3 a mesma regra, só como informação. Aprovado: passa na correção de Romano e Wolf a 5% para os 21 do mercado e ganha em 2016–2020 e em 2021–2026.</p>
+    <div class='pa-section' data-draw='s13-curve-test' data-source='search13_entries search13_state'>—</div>
+    <div class='pa-table-wrap'>
+      <table class='pa-table pa-s4' id='tabela-23'>
+        <thead><tr><th>Como mandar a ordem</th><th class='pa-num'>Executou</th><th class='pa-num'>Ganho na compra, quando executou</th><th class='pa-num'>Ganho médio por compra</th><th class='pa-num'>Rende ao ano</th><th class='pa-num'>t (corte)</th><th>Resultado</th></tr></thead>
+        <tbody data-draw='s13-table' data-source='search13_entries'></tbody>
+      </table>
+    </div>
+    <p class='pa-small'>Desvio diário: a oscilação típica da ação em um pregão, medida no fechamento do sinal. A oferta executa se o pregão abre abaixo dela (no preço de abertura) ou se a mínima passa dela (no preço da oferta); encostar não basta. Ganho médio por compra: o ganho na compra contando as que não executaram e foram compradas no fechamento. Tudo dentro da amostra e só com empresas listadas hoje.</p>
   </details>
 
   <details class='pa-test-box' id='teste-21' data-embeddable>
@@ -619,6 +627,23 @@
     </details>
   </details>
 </section>
+<details class='pa-more' id='carteiras-anteriores'>
+  <summary>Carteiras mensais dos testes 14 e 15, e o seu acompanhamento (não são a decisão de hoje)</summary>
+  <p class='pa-small'>Métodos de carteira inteira, refeitos a cada 20 pregões e gravados desde 18/12/2026 para medir o resultado fora do teste. A decisão de hoje é a do cartão “O que fazer hoje”, acima.</p>
+<section class='pa-card' id='carteira' data-embeddable>
+  <h2 class='pa-h2'>Carteira do mês</h2>
+  <div class='pa-section' data-draw='cart-head' data-source='carteira_info search4_verdict search5_verdict search4_state search5_state search4 search5 search7_state'>—</div>
+  <div class='pa-section' data-draw='cart-groups' data-source='carteira carteira_info'></div>
+  <p class='pa-small' data-draw='cart-foot' data-source='carteira_info'>—</p>
+</section>
+
+<section class='pa-card' id='acompanhamento' data-embeddable>
+  <h2 class='pa-h2'>Acompanhamento real</h2>
+  <p class='pa-small'>A cada 20 pregões cada método forma a sua carteira, que fica gravada como foi formada. É o resultado fora do teste, depois de custos, contra todas as ações em pesos iguais.</p>
+  <div data-draw='track-table' data-source='acompanhamento carteira_info'></div>
+</section>
+</details>
+
 </section>
 
 <section class='pa-panel' id='sobre' role='tabpanel' aria-labelledby='tab-sobre' hidden>

@@ -80,8 +80,11 @@ fs.mkdirSync(SHOTS, { recursive: true });
       console.log(`  card link ${href}: open ${(await visible(p)).join(', ')}, target top ${top}px`);
       if (top < 0 || top > 120) report('card link did not bring its target into view', [href]);
     }
-    await p.click('[role="tab"][aria-controls="hoje"]'); await p.waitForTimeout(300);
-    const dot = await p.$('[data-draw="map-chart"] circle');
+    // the map of the old method sits, collapsed, at the end of Ativos: a dot opens its asset there
+    await p.click('[role="tab"][aria-controls="ativos"]'); await p.waitForTimeout(300);
+    await p.evaluate(() => { const d = document.getElementById('metodo-anterior'); if (d) d.open = true; });
+    await p.waitForTimeout(700);
+    const dot = await p.$('#metodo-anterior [data-draw="map-chart"] circle');
     if (dot) {
       await dot.click({ force: true }); await p.waitForTimeout(900);
       const v = await visible(p);

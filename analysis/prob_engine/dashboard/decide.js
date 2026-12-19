@@ -289,18 +289,73 @@
   const multTxt = (k) => PA.num(k, 1).replace(/,0$/, '');
   const protRow = (ticker, z) => PA.find(PA.rows('plan'), { ticker, z, default: true });
 
+  // Today's rule's plan for a stock (the card in tab Hoje, tests 21 and 22): the order, the stop and the exit.
+  const rulePlan = (t) => {
+    const x = (PA.rows('today_rule') || []).find((r) => r.ticker === t);
+    const pk = (PA.rows('picks') || []).find((r) => r.ticker === t);
+    return x && pk ? { x, pk } : null;
+  };
   dash.draw('plan-title', (el) => {
     const p = PA.params();
     const r = curReco();
     const tk = curTk();
+    const rp = tk && rulePlan(tk.ticker);
+    if (rp) {
+      el.textContent = rp.x.compra ? 'Plano da regra de hoje: comprar' : 'Plano da regra de hoje: não comprar agora';
+      return;
+    }
     const zl = PA.zLabel(p.z, tk && tk.cls);
-    el.textContent = !r ? 'Plano de operação' : r.reco === 'COMPRAR' ? `Plano de compra para ${zl}`
-      : r.reco === 'EVITAR' ? `Se você já tem o ativo: o que esperar em ${zl}` : `Se for comprar: o que esperar em ${zl}`;
+    el.textContent = !r ? 'Plano genérico' : `Plano genérico para ${zl} (fora das regras de ações testadas)`;
   });
 
   dash.draw('plan-cards', (el) => {
     const p = PA.params();
     const tk = curTk();
+    const rp = tk && rulePlan(tk.ticker);
+    if (rp) {  // the rule's plan, the same as the card's
+      const { x, pk } = rp;
+      const v = (f, txt) => PA.v(txt, 'picks', f, { ticker: pk.ticker });
+      const vx = (f, txt) => PA.v(txt, 'today_rule', f, { ticker: x.ticker });
+      const s11 = (PA.rows('search11_state') || []).find((r) => r.mk === MK.code) || {};
+      const s8 = (PA.rows('search8_state') || []).find((r) => r.mk === MK.code) || {};
+      const s9 = (PA.rows('search9_state') || []).find((r) => r.mk === MK.code);
+      const b3 = MK.code === 'B3' && s9 && s9.basis_rule;
+      const next = fmtDay(addSessions(parseDay(pk.date), 1, false));
+      // test 23's approved order with the highest Sharpe ratio (test 21's before it ran): a limit k daily deviations under the close
+      const s13 = (PA.rows('search13_state') || []).find((r) => r.mk === MK.code) || {};
+      const ent = s13.test ? s13 : s11;
+      const k = Number(ent.entry_k);
+      const days = Number(ent.entry_days) || 1;
+      const anchor = ent.entry_anchor || 'lim';
+      const px = anchor === 'low' ? Number(pk.low) : Number(pk.close) * Math.exp(-k * Number(pk.sigma) / 100);
+      const kTxt = String(Math.round(k * 100) / 100).replace('.', ',');
+      const valid = days > 1 ? `válida por ${days} pregões a partir de ${next}` : `válida só no pregão de ${next}`;
+      const order = ent.entry_rule && anchor === 'open'
+        ? kpi('Ordem de compra', 'a mercado, na abertura', `do pregão de ${next}; foi a ordem aprovada no teste ${ent.test || 21}.`)
+        : ent.entry_rule && Number.isFinite(px)
+          ? kpi('Ordem de compra', PA.node('span', null, 'limitada a ', v('close', PA.price(px, tk))),
+            PA.node('span', null, ...(anchor === 'low' ? ['na mínima do pregão de ', PA.date(pk.date)]
+              : [`${kTxt} desvio diário (`, v('sigma', PA.pct(pk.sigma)), ') abaixo do fechamento de ', PA.date(pk.date), ', ', v('close', PA.price(pk.close, tk))]),
+              `; ${valid}.`, ent.entry_fallback ? ` Se não executar, compre no fechamento${days > 1 ? ' do último desses pregões' : ''} (leilão).` : ''),
+            `Foi a ordem aprovada no teste ${ent.test || 21}: rendeu mais que comprar direto no fechamento.`)
+          : kpi(`Ordem de compra para o pregão de ${next}`, 'no fechamento (leilão)', 'Como no teste.');
+      const exit = fmtDay(addSessions(parseDay(pk.date), 20, false));
+      const money = kpi('Quanto do dinheiro', x.compra ? vx('peso', PA.pct(x.peso)) : 'nada hoje',
+        x.pos ? PA.node('span', null, vx('pos', PA.int(x.pos)), 'ª na ordem da regra, nota ', vx('nota', PA.int(x.nota)), ' de 100',
+          x.compra ? '' : `; ${x.motivo}`) : x.motivo);
+      if (!x.compra) {  // no order, stop or exit for a stock the rule does not buy
+        el.replaceChildren(money, kpi('Se ela entrar num próximo sinal', 'o plano aparece aqui',
+          'A regra é refeita a cada fechamento: ordem limitada, stop móvel e saída em 20 pregões, como nas ações do cartão.'));
+        return;
+      }
+      const stop = b3 ? kpi('Stop', 'nenhum', 'A proteção da regra da B3 é a troca: quando o Ibovespa rende menos que o S&P 500 ou o CDI em 12 meses, ela sai das ações.')
+        : s8.default_plan === 'movel' ? kpi('Stop móvel', PA.node('span', null, 'começa em ', v('an_stop_price', PA.price(pk.an_stop_price, tk))),
+          PA.node('span', null, '−', v('an_stop', PA.pct(pk.an_stop)), ' da compra; sobe com o maior fechamento desde a compra, sempre à mesma distância. Venda no fechamento em que a ação fechar abaixo dele.'))
+          : kpi('Stop', v('an_stop_price', PA.price(pk.an_stop_price, tk)), PA.node('span', null, '−', v('an_stop', PA.pct(pk.an_stop))));
+      el.replaceChildren(money, order, stop,
+        kpi('Saída no 20º pregão', `~${exit}`, b3 ? 'Então a regra é refeita: fica se ainda estiver entre as escolhidas.' : 'Ou antes, se fechar abaixo do stop. Sem alvo: a alta fica até o prazo.'));
+      return;
+    }
     const one = tk && planRow(tk.ticker, p.z, 1);
     const prot = tk && protRow(tk.ticker, p.z);
     if (!tk || !one || !prot) { PA.empty(el, 'plan'); return; }

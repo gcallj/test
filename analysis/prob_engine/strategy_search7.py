@@ -625,13 +625,35 @@ def exits_table(egrid: pd.DataFrame, codes: pd.DataFrame) -> pd.DataFrame:
 def get_panel(name: str, index: pd.Series, workers: int, fake: bool, path: Path, progress=print) -> pd.DataFrame:
     """Test 16's panel of a market, computed again if missing or old."""
     last = S6.signal_dates(index)[-1]
+    allp = None
     if not fake and path.exists():
-        p = pd.read_pickle(path)
-        p = p[p.market == name].drop(columns="market")
+        allp = pd.read_pickle(path)
+        p = allp[allp.market == name].drop(columns="market")
         if len(p) and p.date.max() == last:
             return p.reset_index(drop=True)
         progress(f"{name}: o painel do teste 16 é de outros dados ({p.date.max() if len(p) else '—'}); refazendo")
-    return S6.panel(name, workers, fake, progress=progress)[0]
+    df = S6.panel(name, workers, fake, progress=progress)[0]
+    if allp is not None:  # keep the fresh panel, so the next reader of this market does not compute it again
+        pd.concat([allp[allp.market != name], df.assign(market=name)], ignore_index=True)[list(allp.columns)].to_pickle(path)
+    return df
+
+
+def checked_panel(name: str, stocks: dict, index: pd.Series, workers: int, fake: bool, path: Path,
+                  progress=print) -> pd.DataFrame:
+    """attach(get_panel(...)), with the panel computed again (and kept) when
+    the prices of its rows moved since it was made (Yahoo revises its history,
+    as after a dividend), so the outcomes always match today's prices."""
+    try:
+        return attach(get_panel(name, index, workers, fake, path, progress), name, stocks, index)
+    except ValueError as exc:
+        if "moved since the panel" not in str(exc):
+            raise
+        progress(f"{name}: {exc}; refazendo o painel do teste 16")
+    df = S6.panel(name, workers, fake, progress=progress)[0]
+    if not fake and path.exists():
+        allp = pd.read_pickle(path)
+        pd.concat([allp[allp.market != name], df.assign(market=name)], ignore_index=True)[list(allp.columns)].to_pickle(path)
+    return attach(df, name, stocks, index)
 
 
 def run(out: Path, workers: int = 8, fake: bool = False, draws: int = S4.BOOT,

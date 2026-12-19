@@ -448,15 +448,21 @@
     }
     const hist = PA.rows('search8_history') || [];
     const v = (r, f, t) => PA.v(t, 'picks_strategy', f, { ticker: r.ticker });
-    // The buy order for the next session (test 21): the approved limit, else at the close, as tested.
-    const s11 = (PA.rows('search11_state') || [])[0] || {};
+    // The buy order for the next session: test 23's approved order with the highest Sharpe ratio (test 21's before it ran),
+    // else at the close, as tested. A limit k daily deviations under the signal close is close x exp(-k sigma).
+    const s13 = (PA.rows('search13_state') || []).find((x) => x.mk === PA.MK.code) || {};
+    const s11 = (PA.rows('search11_state') || []).find((x) => x.mk === PA.MK.code) || {};
+    const ent = s13.test ? s13 : s11;
     const order = (r) => {
-      const f = { 0: 'close', 0.5: 'lim05_price', 1: 'lim10_price' }[Number(s11.entry_k)];
-      if (!s11.entry_rule || !f || !has(r[f])) {
+      const anchor = ent.entry_anchor || 'lim';
+      const days = Number(ent.entry_days) || 1;
+      const px = anchor === 'low' ? Number(r.low) : Number(r.close) * Math.exp(-Number(ent.entry_k) * Number(r.sigma) / 100);
+      if (!ent.entry_rule || (anchor !== 'open' && !Number.isFinite(px))) {
         return [v(r, 'close', PA.price(r.close)), PA.node('div', 'pa-small', 'no fechamento (leilão)')];
       }
-      return [PA.node('span', null, 'limitada a ', v(r, f, PA.price(r[f]))),
-        PA.node('div', 'pa-small', s11.entry_fallback ? 'sem execução: no fechamento' : 'sem execução: não compre')];
+      if (anchor === 'open') return [PA.node('span', null, 'a mercado'), PA.node('div', 'pa-small', 'na abertura')];
+      return [PA.node('span', null, 'limitada a ', v(r, 'close', PA.price(px))),
+        PA.node('div', 'pa-small', (days > 1 ? `válida ${days} pregões; ` : '') + (ent.entry_fallback ? `sem execução: no fechamento${days > 1 ? ' do último' : ''}` : 'sem execução: não compre'))];
     };
     const se = PA.MK.code === 'SE';
     const st = (PA.rows(SS) || [])[0] || {};
@@ -1076,5 +1082,124 @@
       td(null, badge(r.status));
       return tr;
     }));
+  });
+})();
+
+// Test 23: the price of the buy order, tried finely: the gain over buying at the close, per distance under the signal close.
+(function () {
+  const PA = window.PA;
+  const SE = 'search13_entries';
+  const SS = 'search13_state';
+  const yes = (x) => x === true || x === 'true';
+  const svgOf = (width, h, aria) => d3.create('svg').attr('viewBox', `0 0 ${width} ${h}`).attr('height', h).attr('role', 'img').attr('aria-label', aria);
+  const TONE = { aprovado: 'var(--color-ok)', promissor: 'var(--color-warn)', 'não passou': 'var(--cds-chart-muted)' };
+  const WORD = { aprovado: '✓ aprovada', promissor: '~ promissora', 'não passou': '✗ não passou' };
+  const STATUS = { aprovado: ['ok', '✓', 'Aprovada'], promissor: ['warn', '~', 'Promissora'], 'não passou': ['bad', '✗', 'Não passou'] };
+  const badge = (status) => {
+    const [tone, icon, word] = STATUS[status] || STATUS['não passou'];
+    const b = PA.node('span', 'pa-verdict', PA.node('span', 'pa-badge-icon', icon), word);
+    b.setAttribute('data-tone', tone);
+    return b;
+  };
+  const kTxt = (k) => String(Math.round(Number(k) * 100) / 100).replace('.', ',');
+  const DASH = { 1: null, 2: '6 4', 3: '2 3' };
+  const DAYS = { 1: '1 pregão', 2: '2 pregões', 3: '3 pregões' };
+  // The order shown on the cards: test 23's approved order with the highest Sharpe ratio, as fixed before the run.
+  const head = (el, v, st) => {
+    const sv = (f, t) => PA.v(t, SS, f, { mk: st.mk });
+    const b = v.find((d) => yes(d.basis));
+    const w = (d, f, t) => PA.v(t, SE, f, { entry: d.entry });
+    // the approved one-session limits with the close as fallback: how wide the good region is
+    const ok = v.filter((d) => d.anchor === 'lim' && yes(d.fallback) && Number(d.days) === 1 && d.status === 'aprovado')
+      .sort((a, c) => Number(a.k) - Number(c.k));
+    const lo = ok[0];
+    const hi = ok[ok.length - 1];
+    el.append(PA.node('p', null, sv('n_approved', PA.int(st.n_approved)), ' de ', sv('n_entries', PA.int(st.n_entries)), ' jeitos aprovados (corte de t ',
+      sv('bar', PA.num(st.bar)), '). ',
+      ...(b ? [PA.node('b', null, 'A ordem do cartão: '), b.label, '. Rendeu ', w(b, 'cagr', PA.spct(b.cagr)), ' ao ano, contra ', sv('base_cagr', PA.spct(st.base_cagr)),
+        ' comprando direto no fechamento (', w(b, 'alpha', PA.spct(b.alpha)), ' ao ano descontado o risco), e executou em ', w(b, 'filled', PA.pct(b.filled)), ' das vezes. ']
+        : [PA.node('b', null, 'Nenhum jeito ganhou de comprar no fechamento: '), 'o cartão manda comprar no fechamento (leilão). ']),
+      ...(lo && hi && lo !== hi ? [`Entre ${kTxt(lo.k)} e ${kTxt(hi.k)} desvio o ganho é parecido (de `, w(lo, 'alpha', PA.spct(Math.min(...ok.map((d) => Number(d.alpha))))),
+        ' a ', PA.spct(Math.max(...ok.map((d) => Number(d.alpha)))), ' ao ano): o melhor preço é uma faixa, não um número exato. '] : []),
+      'Ofertas mais longe executam pouco; deixar a oferta valendo 2 ou 3 pregões e não comprar quando ela não executa renderam menos.'));
+  };
+  const curve = (el, v, st) => {
+    const pts = v.filter((d) => d.anchor === 'lim' && yes(d.fallback) && Number.isFinite(Number(d.k)) && Number.isFinite(Number(d.alpha)))
+      .map((d) => ({ ...d, k: Number(d.k), a: Number(d.alpha), days: Number(d.days) }));
+    if (!pts.length) return;
+    const tip = PA.tip(el);
+    const width = Math.max(el.clientWidth, 280);
+    const h = Math.round(Math.max(240, Math.min(360, width * 0.45)));
+    const m = { t: 26, r: 78, b: 42, l: 52 };
+    const x = d3.scaleLinear().domain([0, d3.max(pts, (d) => d.k)]).range([m.l, width - m.r]);
+    const lo = Math.min(0, d3.min(pts, (d) => d.a));
+    const y = d3.scaleLinear().domain([lo, Math.max(0.1, d3.max(pts, (d) => d.a))]).nice().range([h - m.b, m.t]);
+    const svg = svgOf(width, h, 'Ganho ao ano da oferta de compra sobre comprar no fechamento, pela distância da oferta abaixo do fechamento, em desvios diários');
+    svg.append('g').attr('class', 'pa-grid').attr('transform', `translate(${m.l},0)`)
+      .call(d3.axisLeft(y).ticks(5).tickSize(-(width - m.l - m.r)).tickFormat(''))
+      .call((g) => g.select('.domain').remove());
+    svg.append('line').attr('x1', m.l).attr('x2', width - m.r).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-reference)').attr('stroke-width', 1.5);
+    svg.append('g').attr('transform', `translate(0,${h - m.b})`).call(d3.axisBottom(x).ticks(6).tickFormat((d) => kTxt(d)));
+    svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat((d) => (d > 0 ? '+' : '') + PA.num(d, 1) + '%'));
+    svg.append('text').attr('class', 'pa-lbl').attr('x', width - 4).attr('y', h - 6).attr('text-anchor', 'end').text('desvios abaixo →');
+    svg.append('text').attr('class', 'pa-lbl').attr('x', m.l).attr('y', 15).text('↑ ganho ao ano');
+    const line = d3.line().x((d) => x(d.k)).y((d) => y(d.a));
+    [1, 2, 3].forEach((n) => {
+      const s = pts.filter((d) => d.days === n).sort((a, c) => a.k - c.k);
+      if (!s.length) return;
+      svg.append('path').attr('d', line(s)).style('fill', 'none').style('stroke', 'var(--color-fg)').attr('stroke-width', 2)
+        .attr('stroke-dasharray', DASH[n]);
+      const e = s[s.length - 1];
+      svg.append('text').attr('class', 'pa-lbl pa-halo').attr('x', x(e.k) + 8).attr('y', y(e.a) + 4).text(DAYS[n]);
+    });
+    svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (d) => x(d.k)).attr('cy', (d) => y(d.a)).attr('r', 5)
+      .style('fill', (d) => TONE[d.status] || TONE['não passou']).style('stroke', 'var(--color-panel)').attr('stroke-width', 2);
+    const b = pts.find((d) => yes(d.basis));
+    if (b) {
+      svg.append('circle').attr('cx', x(b.k)).attr('cy', y(b.a)).attr('r', 10).style('fill', 'none').style('stroke', 'var(--color-fg)').attr('stroke-width', 2);
+      const right = x(b.k) < width - m.r - 100;  // above and to the right of the point, where the curve falls away
+      svg.append('text').attr('class', 'pa-lbl pa-halo pa-lbl-strong').attr('x', x(b.k) + (right ? 12 : -12)).attr('y', y(b.a) - 14)
+        .attr('text-anchor', right ? 'start' : 'end').text('a do cartão');
+    }
+    svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (d) => x(d.k)).attr('cy', (d) => y(d.a)).attr('r', 11).style('fill', 'transparent')
+      .on('mousemove', (ev, d) => tip.show(ev, [d.label, `${PA.spct(d.alpha)} ao ano sobre comprar no fechamento · executou em ${PA.pct(d.filled)}`,
+        `ganho na compra quando executou ${PA.spct(d.gain_filled)} · rende ${PA.spct(d.cagr)} ao ano`, `t ${PA.num(d.t)} (corte ${PA.num(d.t_needed)}): ${WORD[d.status] || d.status}`]))
+      .on('mouseleave', () => tip.hide());
+    el.append(svg.node());
+    const sw = (tone, ring) => {
+      const s = PA.node('span', 'pa-sw');
+      s.style.background = ring ? 'transparent' : tone;
+      if (ring) s.style.border = `2px solid ${tone}`;
+      return s;
+    };
+    const ln = (dash) => { const s = PA.node('span', dash ? 'pa-sw pa-sw-dash' : 'pa-sw pa-sw-line'); s.style.borderTopColor = 'var(--color-fg)'; return s; };
+    el.append(PA.node('div', 'pa-legend', ...['aprovado', 'promissor', 'não passou'].map((k) => PA.node('span', null, sw(TONE[k]), WORD[k])),
+      PA.node('span', null, sw('var(--color-fg)', true), 'a ordem do cartão'), PA.node('span', null, ln(false), 'oferta válida 1 pregão'),
+      PA.node('span', null, ln(true), 'válida 2 ou 3 pregões')));
+  };
+  const draw = (el) => {
+    const v = PA.rows(SE);
+    const st = (PA.rows(SS) || [])[0];
+    if (!v || !v.length || !st) { PA.empty(el, SE); return; }
+    el.replaceChildren();
+    head(el, v, st);
+    curve(el, v, st);
+    el.append(PA.node('p', 'pa-small', 'Cada ponto é uma oferta limitada a tantos desvios diários abaixo do fechamento do dia do sinal, válida por 1, 2 ou 3 pregões; se não executar no prazo, a compra sai no fechamento (leilão). Ganho ao ano: quanto a oferta rendeu a mais que comprar direto no fechamento, depois de custos, de 2016 a 2026. Dentro da amostra e só com empresas listadas hoje.'));
+  };
+  dash.draw('s13-curve', { mount: () => ({}), update: draw });
+  dash.draw('s13-curve-test', { mount: () => ({}), update: draw });
+  dash.draw('s13-table', (tb) => {
+    const v = PA.rows(SE);
+    if (!v) { tb.replaceChildren(); return; }
+    const rank = (d) => (d.anchor === 'lim' ? (yes(d.fallback) ? Number(d.days) * 10 : 40) : d.anchor === 'low' ? 50 : 60) + (Number(d.k) || 0);
+    const w = (d, f, t) => PA.v(t, SE, f, { entry: d.entry });
+    tb.replaceChildren(...[...v].sort((a, c) => rank(a) - rank(c)).map((d) => PA.node('tr', yes(d.basis) ? 'pa-top' : null,
+      PA.node('td', null, d.label),
+      PA.node('td', 'pa-num', w(d, 'filled', PA.pct(d.filled))),
+      PA.node('td', 'pa-num', w(d, 'gain_filled', PA.spct(d.gain_filled))),
+      PA.node('td', 'pa-num', yes(d.fallback) ? w(d, 'gain_trade', PA.spct(d.gain_trade)) : '—'),
+      PA.node('td', 'pa-num', w(d, 'cagr', PA.spct(d.cagr))),
+      PA.node('td', 'pa-num', w(d, 't', PA.num(d.t)), ' (', w(d, 't_needed', PA.num(d.t_needed)), ')'),
+      PA.node('td', null, badge(d.status)))));
   });
 })();

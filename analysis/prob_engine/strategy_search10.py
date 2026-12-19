@@ -586,10 +586,12 @@ def panel10(name: str, workers: int = 8, cache: Path | None = Path("output/strat
     """The test's panel of a market with every plan's trade (the analogs'
     where some rule buys), as run(); kept in `cache` as panel_<market>.pkl."""
     f = cache / f"panel_{name}.pkl" if cache is not None else None
-    if f is not None and f.exists():
-        return pd.read_pickle(f)
     stocks, pool, scale, index, cash = S6.load(name)
-    df = S7.attach(S7.get_panel(name, index, workers, False, Path("output/strategy_search6/panel.pkl")), name, stocks, index)
+    if f is not None and f.exists():
+        df = pd.read_pickle(f)
+        if df.date.max() == S6.signal_dates(index)[-1]:  # else it is of older prices: computed again
+            return df
+    df = S7.checked_panel(name, stocks, index, workers, False, Path("output/strategy_search6/panel.pkl"))
     df = add_columns(df, stocks, index, cash)
     df = add_analogs(df, stocks, analogs(df, name, workers, False))
     if f is not None:

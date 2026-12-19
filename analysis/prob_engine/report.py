@@ -1391,8 +1391,7 @@ def _history8(name: str, rule: str) -> pd.DataFrame:
     from analysis.prob_engine import strategy_search8 as T
     from analysis.prob_engine.data import REPO_ROOT
     stocks, pool, scale, index, _ = S6.load(name)
-    panel = pd.read_pickle(REPO_ROOT / "output" / "strategy_search6" / "panel.pkl")
-    df = S7.attach(panel[panel.market == name].drop(columns="market").reset_index(drop=True), name, stocks, index)
+    df = S7.checked_panel(name, stocks, index, 8, False, REPO_ROOT / "output" / "strategy_search6" / "panel.pkl")  # today's prices
     return T.history(df, rule)
 
 
@@ -1406,8 +1405,7 @@ def _vt_today(name: str, rule: str) -> float:
     from analysis.prob_engine import strategy_search8 as T
     from analysis.prob_engine.data import REPO_ROOT
     stocks, pool, scale, index, cash = S6.load(name)
-    df = S7.attach(S7.get_panel(name, index, 8, False, REPO_ROOT / "output" / "strategy_search6" / "panel.pkl"),
-                   name, stocks, index)
+    df = S7.checked_panel(name, stocks, index, 8, False, REPO_ROOT / "output" / "strategy_search6" / "panel.pkl")
     by_date = {d: g for d, g in df.groupby("date")}
     cal = index.index
     j = cal.get_loc(max(by_date))
@@ -1436,7 +1434,8 @@ def search9_files() -> dict:
         T12.install()
     v = pd.read_csv(src / "verdict.csv")
     v["label"] = [f"{lab} (teste 22)" if r in T12.NEW_RULES else lab for r, lab in zip(v.rule, v.label)]
-    now = pd.read_csv(src / "today.csv")
+    # today's weights from the current prices (the test's today.csv is the day it ran)
+    now = T.today(*T.load_assets())
     chk = pd.read_csv(out / "check.csv").set_index("rule")
     pb = pd.read_csv(src / "pbo.csv").iloc[0]
     ret = pd.read_csv(src / "returns.csv")
@@ -1655,6 +1654,42 @@ def search11_files(s8_state: list | None = None, s8_hist: list | None = None) ->
     return files
 
 
+def search13_files() -> dict:
+    """Test 23 (strategy_search13.py): the 21 ways to send the buy order of
+    the Swedish card's rule in each market, and per market the approved order
+    with the highest Sharpe ratio, which the cards show (fixed before the run)."""
+    from analysis.prob_engine import strategy_search13 as T
+    from analysis.prob_engine.data import REPO_ROOT
+
+    out = REPO_ROOT / "output" / "strategy_search13"
+    e = pd.read_csv(out / "entries.csv")
+    ret = pd.read_csv(out / "returns.csv")
+    entries, state = [], []
+    for name in T.HOME:
+        mk = MK_CODE[name]
+        v = e[e.market == name]
+        for _, r in v.iterrows():
+            entries.append({"mk": mk, "entry": r.entry, "label": r.label, "anchor": r.anchor,
+                            "k": _num(r.k, 2) if pd.notna(r.k) else None, "days": int(r.days), "fallback": bool(r.fallback),
+                            "alpha": _pct(r.alpha, 2), "t": _num(r.t, 2), "t_needed": _num(r.t_needed, 2),
+                            "alpha_h1": _pct(r.alpha_h1, 2), "alpha_h2": _pct(r.alpha_h2, 2), "cagr": _pct(r.cagr, 1),
+                            "sharpe": _num(r.sharpe, 3), "maxdd": _pct(r.maxdd, 1), "filled": _pct(r.filled, 1),
+                            "gain_filled": _pct(r.gain_filled, 2), "gain_trade": _pct(r.gain_trade, 3),
+                            "missed_trade": _pct(r.missed_trade, 2), "status": r.status, "basis": bool(r.basis)})
+        b = v[v.basis.astype(bool)]
+        rb = ret[(ret.market == name) & (ret.rule == "base")]
+        state.append({"mk": mk, "test": 23, "n_entries": int(len(v)), "n_approved": int((v.status == "aprovado").sum()),
+                      "n_promising": int((v.status == "promissor").sum()), "bar": _num(float(v.t_needed.max()), 2),
+                      "base_cagr": _pct(float(rb.cagr.iloc[0]), 1) if len(rb) else None,
+                      "base_sharpe": _num(float(rb.sharpe.iloc[0]), 3) if len(rb) else None,
+                      "entry_rule": b.entry.iloc[0] if len(b) else "", "entry_label": b.label.iloc[0] if len(b) else "",
+                      "entry_anchor": b.anchor.iloc[0] if len(b) else None,
+                      "entry_k": _num(float(b.k.iloc[0]), 2) if len(b) and pd.notna(b.k.iloc[0]) else None,
+                      "entry_days": int(b.days.iloc[0]) if len(b) else None,
+                      "entry_fallback": bool(b.fallback.iloc[0]) if len(b) else None})
+    return {"search13_entries": (entries, []), "search13_state": (state, [])}
+
+
 def _card11(verdict: pd.DataFrame, s8_state: list, s8_hist: list) -> tuple[list, list]:
     """The card state with Sweden's card moved to test 21's approved rule with
     the highest Sharpe ratio of the 118 when it is one of test 21's rules,
@@ -1721,6 +1756,8 @@ def write_all(out_dir: str = ALL_OUT) -> dict:
         files.update(f10)
     if (_root / "output" / "strategy_search11" / "verdict.csv").exists():
         files.update(search11_files((files.get("search8_state") or ([], []))[0], (files.get("search8_history") or ([], []))[0]))
+    if (_root / "output" / "strategy_search13" / "entries.csv").exists():
+        files.update(search13_files())
     write_files(out, files, _common_meta())
     return sizes
 

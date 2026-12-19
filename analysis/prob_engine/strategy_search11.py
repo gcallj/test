@@ -462,7 +462,7 @@ def entry_verdict(grid2: pd.DataFrame, inf2: dict, fills: pd.DataFrame, ret: pd.
 
 def panel11(name: str, workers: int, fake: bool = False, panel_path: Path = Path("output/strategy_search6/panel.pkl")):
     stocks, pool, scale, index, cash = S6.load(name, fake)
-    df = S7.attach(S7.get_panel(name, index, workers, fake, panel_path), name, stocks, index)
+    df = S7.checked_panel(name, stocks, index, workers, fake, panel_path)
     if not (df[f"code_{S7.BASE}"] == df.code).all():
         raise AssertionError(f"{name}: the trades moved since the panel")
     df = add_columns(S10.add_columns(df, stocks, index, cash), stocks)

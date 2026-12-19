@@ -91,8 +91,10 @@ o cartão da B3.
     com o maior fechamento, conferido no fechamento, sem alvo). O `report.py` grava isso no
     `search8_state` sueco (`test` 21, `default_cond`, `default_plan`) e os números no
     `search11_verdict`; o `picks.js` lê a linha do cartão com `cardOf`. A coluna "Ordem de
-    compra" mostra a oferta aprovada no teste 21 (1 desvio diário abaixo do fechamento,
-    `lim10_price` no `picks`; sem execução, compra no fechamento). "Como ler os números" explica
+    compra" mostra a ordem do teste 23 (`search13_state`; antes dele, a do teste 21): 1 desvio
+    diário abaixo do fechamento na Suécia e 0,75 na B3, a fechamento × exp(−k × desvio); sem
+    execução, compra no fechamento. Logo abaixo, recolhido, "Qual preço pôr na oferta"
+    (`#melhor-oferta`) traz a curva do teste 23. "Como ler os números" explica
     nota, chance, desvio, stop, Sharpe, t e corte. A aba "O que funciona" abre com o mapa das 118
     regras (`#mapa-regras`: rende ao ano contra pior queda, cor pelo resultado). A tabela (`pk-top`, só na
     Suécia) dá, por ação, o peso, a compra, o stop e o alvo (ou o prazo, sem alvo) com preço e
@@ -110,9 +112,13 @@ o cartão da B3.
     usuário: "Ranking de ações precisa ser coerente com o hoje. Revise notas"). Na Suécia, a
     mesma ordem, o mesmo filtro e a mesma nota do cartão; na B3, a parte de ações da regra do
     teste 19 (alta de 12 meses, só a lista do teste 19, sem ETFs), com o aviso de que hoje a regra
-    está no CDI. A nota é uma só: a posição na ordem escolhida, de 0 a 100. Depois vêm os cartões
-    do mercado; a carteira do mês dos testes 14 e 15 e o acompanhamento real ficam recolhidos em
-    `#carteiras-anteriores`, com o aviso de que não são a decisão de hoje. O sinal por ação desses
+    está no CDI. A nota é uma só: a posição na ordem escolhida, de 0 a 100. Desde 2026-12-19 (pedido:
+    "dashboard ainda precisa ser reformulado") a aba Hoje tem só esse cartão. Os cartões do
+    mercado (`#mercado`) e o mapa das ações (`#mapa`) do método anterior foram para o fim da aba
+    Ativos, recolhidos em `#metodo-anterior`. A carteira do mês dos testes 14 e 15 e o
+    acompanhamento real (`#carteiras-anteriores`) foram para o fim da aba Testes. A frase do topo
+    (`page-lede`, em `search4.js`) diz a decisão de hoje: as ações que a regra compra ou, na B3,
+    onde a regra fica e por quê. O sinal por ação desses
     métodos (COMPRAR, NEUTRO, EVITAR) virou "Sinal do método anterior", e o cartão de cada ativo
     diz antes o que a regra de hoje faz com ele.
   - Uma conta só diz o que a regra de hoje faz com cada ação: o cálculo `today_rule` (em
@@ -122,7 +128,12 @@ o cartão da B3.
     cartão de cada ativo leem dele. Motivo: o usuário viu a TELIA em primeiro na lista de ativos,
     que estava na ordem da nota do método antigo, e fora do cartão (ela é a 9ª da regra, nota 79,
     porque a chance de alta é baixa).
-  - Ativos: cartão do ativo, chances, plano, gráficos e ranking.
+  - Ativos: no alto do cartão do ativo, o que a regra de hoje faz com ele (`reco-card`) e o
+    plano da regra (`#plano`, `plan-cards` em `decide.js`): quanto do dinheiro, a ordem de compra
+    (a do teste 23), o stop móvel e a saída. Para uma ação fora da compra, só "nada hoje" (antes
+    o plano genérico mostrava "Entrada (fechamento de …)", o que o usuário estranhou). Depois o
+    gráfico de preço; as chances do motor, a escada, a faixa e a grade ficam recolhidas em
+    `#motor`. No fim, a lista de todos os ativos e o recolhido `#metodo-anterior`.
   - O que funciona: veredictos, placar dos métodos do teste que manda no mercado (`#placar`:
     os 68 do teste 14 na B3, os 102 do teste 15 na Suécia), explorador de um método
     (`#explorar`) e outras ideias.
@@ -174,6 +185,7 @@ o cartão da B3.
 | Teste 17: nota de compra (o pedido do usuário) | −3,2% a −5,5% (t −0,7 a −1,2) | +0,2% a +2,1% (t 0,1 a 0,6) | não passou; ~20 pontos ao ano abaixo da aprovada na B3 |
 | Teste 17: 16 outros planos de alvo e stop | nenhum (corte 2,87) | nenhum (corte 1,99) | o plano atual fica; mais curtos foram piores |
 | Teste 20: 5 condições de compra × 6 planos de saída, na regra base | nenhuma (corte 2,61) | 14 aprovadas (corte 2,12); a melhor por Sharpe, +16,7%/ano (t 2,79) | substituída no cartão pelo teste 21 |
+| Teste 23: 21 jeitos de mandar a ordem de compra | Suécia 7 aprovados, B3 2; ganho num platô de 0,25 a 1,5 desvio | — | **no cartão**: 1 desvio na Suécia, 0,75 na B3; sem execução, compra no fechamento |
 | Teste 22: a regra da B3 com menos ações (5 regras) | as 5 aprovadas; a melhor por Sharpe, 3 ações, +30,4%/ano (t 3,45) | — | **no cartão da B3**: 3 ações quando o Ibovespa é o melhor |
 | Teste 21: 8 ideias do GA na regra do cartão e 6 jeitos de mandar a ordem | nenhuma (corte 2,61); oferta 1 desvio abaixo aprovada | 5 aprovadas; a melhor por Sharpe, stop móvel, +16,3%/ano (t 2,75); oferta 1 desvio abaixo com compra no fechamento | **no cartão sueco**: stop móvel; a ordem é oferta 1 desvio diário abaixo do fechamento |
 
@@ -206,9 +218,9 @@ pip install pandas numpy scipy yfinance pytest
 python -m pytest tests/test_prob_engine.py tests/test_momentum_filter.py -q
 ```
 
-Devem passar 98 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
+Devem passar 99 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
 teste 18, 81 antes do teste 19, 85 antes do cartão "O que fazer hoje", 87 antes do teste 20, 93 antes
-do teste 21, 97 antes do teste 22). No Mac do usuário o `.venv` usa o Python
+do teste 21, 97 antes do teste 22, 98 antes do teste 23). No Mac do usuário o `.venv` usa o Python
 3.9.6 do sistema e funciona. Depois, a primeira rodada completa (baixa ~116 ativos da B3 e ~108
 da Suécia desde 2000, uns 100 MB em CSV):
 
@@ -766,6 +778,36 @@ aprovada no teste 21. Rodar com `python -m analysis.prob_engine.strategy_search1
   sobrevivência (a lista tem só empresas de hoje). O `report.py` lê o teste 22 quando ele existe
   (`search9_*` passam a ter as 20 regras, `test` 22 e `n_stocks` 3).
 
+## Décimo terceiro lote (teste 23): feito em 2026-12-19, o melhor preço da oferta de compra
+
+`strategy_search13.py`, pré-registrado no commit `b507bd9` e aprovado pelo usuário antes da
+rodada, porque ele perguntou o melhor valor para a oferta limitada e se dava para testar mais.
+A regra do cartão sueco (`t21_movel`) com 21 jeitos de mandar a ordem, nos dois mercados (na
+B3, só como informação):
+
+- oferta 0 a 3 desvios diários abaixo do fechamento do sinal, com o fechamento como reserva (10);
+- 0,5, 1 e 1,5 desvio valendo 2 ou 3 pregões (6);
+- as três do teste 21 sem reserva (3);
+- a mínima do pregão do sinal, e compra na abertura (2).
+
+Medida: o alfa contra comprar no fechamento, com Romano–Wolf a 5% numa família de 21 por
+mercado e ganho nas duas metades. O cartão mostra a aprovada de maior Sharpe. Rodar com
+`python -m analysis.prob_engine.strategy_search13` (uns 25 minutos, quase tudo para refazer os
+painéis com os preços do dia).
+
+- **Resultado na Suécia:** 7 de 21 aprovadas (corte de t perto de 1), de 0,25 a 1,5 desvio e a
+  mínima do sinal. O ganho é um platô: de +0,5 a +1,0 ponto ao ano entre 0,25 e 1,5 desvio, com
+  pico em 0,5 (+1,0). A de maior Sharpe é **1 desvio** (17,4% ao ano contra 16,3% comprando no
+  fechamento; executa em 28%), então o cartão não mudou. Ofertas valendo 2 ou 3 pregões, compra
+  na abertura e sem reserva renderam menos: as compras perdidas subiram em média 1,2% a 2,7%.
+- **Resultado na B3:** só 0,75 e 1 desvio aprovadas; a de maior Sharpe é **0,75 desvio**, que o
+  cartão da B3 mostra quando comprar ações.
+- A execução precisou refazer o painel do teste 16 da B3, porque o Yahoo revisou o histórico
+  de ABCB4 (`S7.checked_panel`, abaixo); nada mudou nas ordens nem na medida.
+- O `report.py` grava `search13_entries` (as 21 por mercado) e `search13_state` (a ordem do
+  cartão: `entry_anchor`, `entry_k`, `entry_days`, `entry_fallback`). O `picks.js` e o
+  `decide.js` calculam o preço como fechamento × exp(−k × desvio diário) para qualquer k.
+
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 
 - **Acompanhar a regra do cartão fora da amostra** (o `track.py` ainda grava as carteiras dos
@@ -919,6 +961,18 @@ O primeiro baixa os preços dos dois mercados e monta a B3; o segundo monta a Su
 acrescentam ao acompanhamento as carteiras que venceram. O terceiro junta os dois no formato do
 painel único e refaz o ranking de hoje. Publique no painel único os JSON de
 `output/prob_engine_report_all` que mudaram.
+
+Confira a saída de cada comando: em 2026-12-19 o `--merge` falhou e o painel ficou com a Suécia
+de quinta. O Yahoo revisou o histórico de algumas ações (AAK, ABCB4), e o painel do teste 16
+salvo em disco deixou de bater com os preços. Agora `S7.checked_panel` refaz e grava esse
+painel quando ele é de outros dados ou quando os preços das suas linhas mudaram. O
+`S10.panel10` refaz o painel sueco do teste 20 quando a data não bate. O `--merge` leva uns
+15 minutos quando precisa refazer os painéis. Na B3 a decisão de hoje (`search9_today`) passou a
+ser calculada com os preços do dia, não com o `today.csv` do dia em que o teste rodou.
+
+Para publicar tudo de uma vez: suba os JSON com `upload_asset` (até 25 por chamada) e aponte cada
+`datasets/<id>` para o novo `/_blob/<id>` com `db_write` merge e `ifVersion`. O endereço do blob
+não é o hash do arquivo, então confira pelo `sha256` que o `upload_asset` devolve.
 
 O registro do acompanhamento (`output/prob_engine_track/`) fica fora do git, como todo o
 `output/`. Não apague essa pasta: é o resultado fora da amostra. Os conjuntos `carteira` e
