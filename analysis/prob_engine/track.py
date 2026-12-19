@@ -2,7 +2,8 @@
 
 Every 20 sessions of a market's calendar, counted from the first formation
 in its log, each tracked method forms a portfolio at that close with
-strategy_search4.picks_at, from data up to that close only. The log keeps
+strategy_search4.picks_at (strategy_search5's in Sweden, from test 15 on),
+from data up to that close only. The log keeps
 each formation as formed and is never rewritten: a later run only appends
 the formations that came due. A formation is entered at the next close and
 held to the entry of the next one (or to the last close while it runs),
@@ -66,22 +67,44 @@ def _held(log: pd.DataFrame, rule: str, k: int) -> dict[str, float]:
     return dict(zip(g.ticker, g.weight.astype(float)))
 
 
+def _picks(m, at, prev: dict, k: int):
+    """The market's own picks_at (strategy_search5.Market has one, with test
+    15's rules), else test 14's."""
+    own = getattr(m, "picks_at", None)
+    return own(at, prev=prev, k=k) if callable(own) else S4.picks_at(m, at, prev=prev, k=k)
+
+
+def _rows(k: int, at, rules: list[str], weights: dict) -> pd.DataFrame:
+    rows = []
+    for r in rules:
+        w = weights[r]
+        rows += [{"k": k, "date": at, "rule": r, "ticker": t, "weight": float(x)} for t, x in sorted(w.items())]
+        rest = 1.0 - sum(w.values())
+        if rest > 1e-9:
+            rows.append({"k": k, "date": at, "rule": r, "ticker": CASH, "weight": rest})
+    return pd.DataFrame(rows, columns=COLUMNS)
+
+
 def update(m: S4.Market, rules: list[str], root: Path = TRACK_DIR) -> pd.DataFrame:
     """Append the formations that came due for `rules` (and the yardstick);
-    return the whole log. A rule new to the log starts at the next formation."""
+    return the whole log. A rule new to the log joins the latest formation
+    while that formation is at the last close in the data (its entry close,
+    and so every return it will earn, still unknown); otherwise it starts at
+    the next formation. Rows already in the log are never changed."""
     log = load_log(m.name, root)
     rules = list(dict.fromkeys(["universo"] + list(rules)))
+    if not log.empty:
+        k = int(log.k.max())
+        at = pd.Timestamp(log[log.k == k].date.iloc[0])
+        missing = [r for r in rules if not ((log.k == k) & (log.rule == r)).any()]
+        if missing and int(m.calendar.get_indexer([at])[0]) == len(m.calendar) - 1:
+            prev = {r: _held(log, r, k - 1) for r in missing} if k > 0 else {}
+            _, weights, _ = _picks(m, at, prev, k)
+            log = pd.concat([log, _rows(k, at, missing, weights)], ignore_index=True)
     for k, at in due(m.calendar, log):
         prev = {r: _held(log, r, k - 1) for r in rules} if k > 0 else {}
-        _, weights, _ = S4.picks_at(m, at, prev=prev, k=k)
-        rows = []
-        for r in rules:
-            w = weights[r]
-            rows += [{"k": k, "date": at, "rule": r, "ticker": t, "weight": float(x)} for t, x in sorted(w.items())]
-            rest = 1.0 - sum(w.values())
-            if rest > 1e-9:
-                rows.append({"k": k, "date": at, "rule": r, "ticker": CASH, "weight": rest})
-        new = pd.DataFrame(rows, columns=COLUMNS)
+        _, weights, _ = _picks(m, at, prev, k)
+        new = _rows(k, at, rules, weights)
         log = new if log.empty else pd.concat([log, new], ignore_index=True)
     p = log_path(m.name, root)
     p.parent.mkdir(parents=True, exist_ok=True)

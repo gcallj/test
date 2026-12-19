@@ -693,7 +693,7 @@ def build(out_dir: Path, wf_path: Path | None, signals_path: Path | None, home: 
         files["search2_verdict"] = search2_files()["search2_verdict"]
     write_files(out_dir, files, common)
     write_files(out_dir, search3_files(home), common)
-    write_files(out_dir, {**search4_files(home), **track_files(home)}, common)
+    write_files(out_dir, {**search_files(home), **track_files(home)}, common)
     print("chosen estimators:", chosen)
     print({k: len(v[0]) for k, v in files.items()})
     return chosen
@@ -813,10 +813,11 @@ _MARKETS: dict = {}
 
 
 def _market(home: str):
-    """strategy_search4.Market of `home`, loaded once per run."""
-    from analysis.prob_engine import strategy_search4 as T
+    """The Market of `home`, loaded once per run: Sweden's is test 15's
+    (strategy_search5, whose signals hold test 14's), the B3's test 14's."""
+    from analysis.prob_engine import strategy_search4 as T, strategy_search5 as T5
     if home not in _MARKETS:
-        _MARKETS[home] = T.Market(home)
+        _MARKETS[home] = T5.Market(home) if home == T5.HOME else T.Market(home)
     return _MARKETS[home]
 
 
@@ -829,13 +830,35 @@ def _search4_tabs() -> dict:
     return {k: pd.read_csv(out / f"{k}.csv") for k in ("table", "verdict", "curves", "years", "pbo", "follow")}
 
 
+def _search5_tabs() -> dict:
+    from analysis.prob_engine import strategy_search5 as T
+    from analysis.prob_engine.data import REPO_ROOT
+    out = REPO_ROOT / "output" / "strategy_search5"
+    if not (out / "verdict.csv").exists():
+        return T.run(out)
+    return {k: pd.read_csv(out / f"{k}.csv") for k in ("table", "verdict", "checks", "curves", "years", "pbo", "follow")}
+
+
+def _test(home: str):
+    """(module, verdict rows) of the test that rules `home`'s dashboard:
+    test 15 in Sweden, test 14 on the B3."""
+    from analysis.prob_engine import strategy_search4 as T4, strategy_search5 as T5
+    if home == T5.HOME:
+        return T5, _search5_tabs()["verdict"]
+    v = _search4_tabs()["verdict"]
+    return T4, v[v.market == home]
+
+
 def _plans(home: str) -> tuple[list, list, list, str]:
     """(approved by t, promising by t, tracked, the dashboard's method)."""
-    v = _search4_tabs()["verdict"]
-    v = v[v.market == home].sort_values("t", ascending=False)
+    _, v = _test(home)
+    v = v.sort_values("t", ascending=False)
     approved = v[v.status == "aprovado"].rule.tolist()
     promising = v[v.status == "promissor"].rule.tolist()
-    basis = approved[0] if approved else BASIS_DEFAULT[home]
+    if "basis" in v and v.basis.astype(bool).any():  # test 15 names it
+        basis = v[v.basis.astype(bool)].rule.iloc[0]
+    else:
+        basis = approved[0] if approved else BASIS_DEFAULT[home]
     return approved, promising, list(dict.fromkeys([basis] + approved + promising)), basis
 
 
@@ -904,19 +927,95 @@ def search4_files(home: str) -> dict:
             "search4_state": ([state], [])}
 
 
+def search5_files() -> dict:
+    """Test 15 (strategy_search5.py) for the Swedish dashboard: every rule
+    and neighbour by period, the verdict of the 102, the neighbours beside
+    their rules, the growth of 1 and the year-by-year excess, and what each
+    rule would hold if formed at the last close."""
+    from analysis.prob_engine import strategy_search5 as T, track
+
+    home = T.HOME
+    tabs = _search5_tabs()
+    approved, promising, tracked, basis = _plans(home)
+    rows = [{"market": r.market, "period": r.period, "strategy": r.strategy, "label": T.LABELS.get(r.strategy, r.strategy),
+             "family": T.FAMILY.get(r.strategy, ""), "alpha_med": _pct(r.alpha_med, 1), "alpha_min": _pct(r.alpha_min, 1),
+             "alpha_max": _pct(r.alpha_max, 1), "alpha_t": _num(r.alpha_t_med, 2), "alpha_pos_share": _pct(r.alpha_pos_share, 0),
+             "beta": _num(r.beta, 2), "cagr": _pct(r.cagr, 1), "vol": _pct(r.vol, 1), "sharpe": _num(r.sharpe, 2),
+             "max_dd": _pct(r.max_dd, 1), "cash": _pct(r.cash, 1), "turnover": _pct(r.turnover, 0),
+             "invested": _pct(r.invested, 0), "weight": _pct(r.weight, 0), "n_med": _num(r.n_med, 1),
+             "alpha_2x": _pct(r.alpha_2x_med, 1), "vs_lowcorr": _pct(r.vs_lowcorr_med, 1),
+             "t_vs_lowcorr": _num(r.t_vs_lowcorr_med, 2), "liq": _pct(r.liq, 0), "grids": int(r.grids)}
+            for _, r in tabs["table"].iterrows()]
+    v = tabs["verdict"].sort_values("t", ascending=False)
+    text = lambda x: x if isinstance(x, str) else ""
+    verdict = [{"candidate": r.candidate, "rule": r.rule, "label": r.label, "family": r.family, "detail": r.detail,
+                "market": r.market, "period": r.period, "order": i + 1, "alpha": _pct(r.alpha, 1),
+                "alpha_min": _pct(r.alpha_min, 1), "alpha_max": _pct(r.alpha_max, 1), "t": _num(r.t, 3),
+                "p_boot": _num(r.p_boot, 4), "p_rw": _num(r.p_rw, 4), "t_needed": _num(r.t_needed, 3),
+                "q_bh": _num(r.q_bh, 4), "alpha_p1": _pct(r.alpha_p1, 1), "alpha_p2": _pct(r.alpha_p2, 1),
+                "alpha_p3": _pct(r.alpha_p3, 1), "sub": r["sub"], "alpha_2x": _pct(r.alpha_2x, 1),
+                "p_rw_block3": _num(r.p_rw_block3, 4), "p_rw_block12": _num(r.p_rw_block12, 4),
+                "vs_lowcorr": _pct(r.vs_lowcorr, 1), "t_vs_lowcorr": _num(r.t_vs_lowcorr, 2), "liq": _pct(r.liq, 0),
+                "beta": _num(r.beta, 2), "max_dd": _pct(r.max_dd, 1), "sharpe": _num(r.sharpe, 2), "cagr": _pct(r.cagr, 1),
+                "turnover": _pct(r.turnover, 0), "n_med": _num(r.n_med, 1), "status": r.status, "reason": text(r.reason),
+                "new": bool(r.new), "seen": text(r.seen), "test14": text(r.test14), "t14": _num(r.t14, 2),
+                "basis": bool(r.rule == basis), "tracked": bool(r.rule in tracked)}
+               for i, (_, r) in enumerate(v.iterrows())]
+    checks = [{"of": r["of"], "strategy": r.strategy, "label": r.label, "alpha": _pct(r.alpha, 1), "t": _num(r.t, 2),
+               "alpha_2x": _pct(r.alpha_2x, 1), "turnover": _pct(r.turnover, 0), "n_med": _num(r.n_med, 1),
+               "liq": _pct(r.liq, 0), "is_check": bool(r.is_check)} for _, r in tabs["checks"].iterrows()]
+    curves = [{"strategy": r.strategy, "date": str(pd.Timestamp(r.date).date()), "value": _sig(r.value, 4)}
+              for _, r in tabs["curves"].iterrows()]
+    years = [{"strategy": r.strategy, "year": int(r.year), "excess": _pct(r.excess, 1)} for _, r in tabs["years"].iterrows()]
+    m = _market(home)
+    log = track.load_log(home)
+    prev = {}
+    if not log.empty:
+        k = int(log.k.max())
+        prev = {r: track._held(log, r, k) for r in log.rule.unique()}
+    now, weights, state = T.picks_at(m, m.calendar[-1], prev=prev, k=int(log.k.max()) + 1 if not log.empty else 0)
+    hold = [{"rule": r, "ticker": _short(t), "weight": _pct(w, 1)} for r, ws in weights.items() for t, w in sorted(ws.items())
+            if w > 0 and r in T.RULES + T.CHECKS]
+    pb = tabs["pbo"].iloc[0]
+    fol = tabs["follow"]
+    top = lambda rule: fol[fol.rule == rule].followed.iloc[0] if (fol.rule == rule).any() else ""
+    ok = v[v.status == "aprovado"]
+    state = {"market": home, "test": 15, "date": state["date"], "n": state["n"],
+             "index_vs_ma200": _pct(state["index_vs_ma200"], 1), "ma200": bool(state["ma200"]),
+             "best_past_follows": state["best_past_follows"], "best5_past_follows": state["best5_past_follows"],
+             "approved": ",".join(approved), "promising": ",".join(promising), "basis": basis,
+             "basis_before": T.BASIS_NOW, "n_rules": len(T.RULES), "n_new": len(T.NEW), "n_old": len(T.RULES) - len(T.NEW),
+             "n_approved": len(approved), "n_approved_new": int(ok.new.astype(bool).sum()),
+             "n_promising": len(promising), "bar": _num(float(v.t_needed.iloc[0]), 3),
+             "pbo": _pct(pb.pbo, 1), "pbo_best_in": _pct(pb.best_in_alpha, 1), "pbo_best_out": _pct(pb.best_out_alpha, 1),
+             "pbo_median_out": _pct(pb.median_out_alpha, 1), "periods": int(pb.periods), "draws": int(pb.draws),
+             "block": int(pb.block), "best_past_top": top("best_past"), "best5_past_top": top("best5_past")}
+    here = Path(__file__).parent
+    code = [{"label": f, "value": (here / f).read_text(), "type": "code", "lang": "python"}
+            for f in ("strategy_search5.py", "strategy_search4.py", "rates.py", "dividends.py")]
+    return {"search5": (rows, code), "search5_verdict": (verdict, []), "search5_checks": (checks, []),
+            "search5_curves": (curves, []), "search5_years": (years, []), "search5_now": (hold, []),
+            "search5_state": ([state], [])}
+
+
+def search_files(home: str) -> dict:
+    """The datasets of the test that rules `home`'s dashboard."""
+    return search5_files() if home == "Suécia" else search4_files(home)
+
+
 def track_files(home: str) -> dict:
     """The month's portfolio of every tracked method (comprar / manter /
     vender against the formation before), its record since the first
     formation (track.py), and each stock's recommendation by the market's
     method."""
-    from analysis.prob_engine import strategy_search4 as T, track
+    from analysis.prob_engine import track
 
     approved, promising, tracked, basis = _plans(home)
     m = _market(home)
     log = track.update(m, tracked)
     perf = track.performance(m, log)
-    v = _search4_tabs()["verdict"]
-    v = v[v.market == home].set_index("rule")
+    T, v = _test(home)
+    v = v.set_index("rule")
     sig = m.sig
     carteira, info = [], []
     for r in tracked:
@@ -977,14 +1076,28 @@ def _reco_rows(home: str, m, log: pd.DataFrame, basis: str) -> list[dict]:
     held = set(pf[pf.action != "vender"].ticker) if k is not None else set()
     at = pd.Timestamp(log[log.k == k].date.iloc[0]) if k is not None else m.calendar[-1]
     q = m.sig[(m.sig.date == at) & (m.sig.age >= T.HIST) & np.isfinite(m.sig.beta) & np.isfinite(m.sig.mom)].copy()
-    col = {"lowcorr": "corr", "lowbeta": "beta", "lowbeta_fp": "beta_fp", "lowbeta_top10": "beta", "lowbeta_hold60": "beta",
-           "lowbeta_ma200": "beta", "lowvol": "vol", "lowdbeta": "dbeta"}.get(basis, "beta")
-    q["pct"] = q[col].rank(pct=True, ascending=False)  # 100 = the best by the method (the lowest)
-    q["rank"] = q[col].rank(method="first").astype(int)
+    col, low = score_col(basis)
+    q["pct"] = q[col].rank(pct=True, ascending=not low)  # 100 = the best by the method
+    q["rank"] = q[col].rank(method="first", ascending=low).astype(int)
     return [{"ticker": _short(x.ticker), "reco": "COMPRAR" if x.ticker in held else "NEUTRO",
              "group": "carteira" if x.ticker in held else "fora", "score": _num(x[col], 3),
              "pct": int(np.floor(x.pct * 100 + 0.5)), "rank": int(x["rank"]), "method": basis}
-            for _, x in q.sort_values(col).iterrows()]
+            for _, x in q.sort_values(col, ascending=low).iterrows()]
+
+
+SCORE_COL = {"lowcorr": "corr", "lowbeta": "beta", "lowbeta_fp": "beta_fp", "lowbeta_top10": "beta", "lowbeta_hold60": "beta",
+             "lowbeta_ma200": "beta", "lowvol": "vol", "lowdbeta": "dbeta", "lowcorr_3d": "corr3d",
+             "lowbeta_dimson": "beta_dimson", "lowdcorr": "dcorr", "lowsemivol": "semivol", "lowes": "es",
+             "lowvol_cn": "vol", "invvol": "vol"}
+
+
+def score_col(rule: str) -> tuple[str, bool]:
+    """The score that ranks stocks for a Swedish method's map and list, and
+    whether lower is better. Rules built on the low-correlation third, the
+    covariance portfolios and the blends use the correlation."""
+    col = SCORE_COL.get(rule, "corr" if rule.startswith(("lowcorr", "minvar", "maxdiv", "erc", "hrp", "blend", "def"))
+                        else "beta")
+    return col, col != "es"
 
 
 SE_EARLIER = ("se_test", "se_search_verdict", "search2_verdict")  # earlier Swedish tests the Swedish page sums up
@@ -1013,13 +1126,17 @@ def main():
     ap.add_argument("--only-search3", action="store_true",
                     help="write only test 13 (search3*.json) for both dashboards, from the last run's tables")
     ap.add_argument("--only-search4", action="store_true",
-                    help="write only test 14, the month's portfolios and the tracking, for both dashboards")
+                    help="write only the ruling test (14 on the B3, 15 in Sweden), the month's portfolios and the "
+                         "tracking, for both dashboards")
+    ap.add_argument("--only-search5", action="store_true",
+                    help="the same for the Swedish dashboard only")
     ap.add_argument("--market", default="b3", choices=("b3", "se"), help="b3 (default) or se (Sweden)")
     args = ap.parse_args()
     home = "B3" if args.market == "b3" else "Suécia"
-    if args.only_search4:
+    if args.only_search4 or args.only_search5:
         for h, out in SEARCH3_OUT.items():
-            write_files(Path(out), {**search4_files(h), **track_files(h)}, _common_meta())
+            if args.only_search4 or h == "Suécia":
+                write_files(Path(out), {**search_files(h), **track_files(h)}, _common_meta())
         return
     if args.only_search2:
         write_files(Path(args.out), search2_files(), _common_meta())

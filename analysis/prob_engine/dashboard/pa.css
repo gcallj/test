@@ -165,7 +165,9 @@ a.pa-chip { text-decoration: none; }
 .pa-now p { margin: 0; max-width: 80ch; line-height: 1.45; }
 .pa code { overflow-wrap: anywhere; }
 /* Test 14: the month's portfolio, the real record, the board and the explorer */
-.pa-cart-pick { display: flex; flex-direction: column; gap: var(--cds-gap-xs); max-width: 420px; }
+.pa-cart-pick { display: flex; flex-direction: column; gap: var(--cds-gap-xs); max-width: min(420px, 100%); }
+.pa-cart-pick .dash-select, .pa-controls .dash-select { max-width: 100%; min-width: 0; }
+.pa-controls label { max-width: 100%; min-width: 0; }
 .pa-cart-name { margin: 0; font-size: var(--cds-font-size-heading); }
 .pa-cart-why { margin: 0; line-height: 1.45; max-width: 80ch; }
 .pa-cart-group { display: flex; flex-direction: column; gap: var(--cds-gap-xs); }

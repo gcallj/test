@@ -710,6 +710,27 @@ class TrackTest(unittest.TestCase):
             cash_rows = log[(log.rule == "r1") & (log.ticker == track.CASH)]
             self.assertTrue(np.allclose(cash_rows.weight, 0.5))
 
+    def test_a_new_rule_joins_only_a_formation_whose_entry_is_unknown(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from analysis.prob_engine import track
+        m = self._market()
+        full = m.calendar
+        picks = {"universo": {"A.ST": 0.5, "B.ST": 0.5}, "r1": {"A.ST": 1.0}, "r2": {"B.ST": 1.0}}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(track.S4, "picks_at", return_value=(None, picks, {})):
+            m.calendar = full[:15]
+            track.update(m, ["r1"], Path(d))
+            log = track.update(m, ["r1", "r2"], Path(d))  # same last close: r2 joins formation 0
+            self.assertEqual(sorted(log[log.k == 0].rule.unique()), ["r1", "r2", "universo"])
+            m.calendar = full[:16]
+            picks["r3"] = {"A.ST": 1.0}
+            log = track.update(m, ["r1", "r2", "r3"], Path(d))  # formation 0's entry is in the data now
+            self.assertNotIn("r3", set(log.rule))
+            m.calendar = full[:35]
+            log = track.update(m, ["r1", "r2", "r3"], Path(d))
+            self.assertEqual(sorted(log[log.k == 1].rule.unique()), ["r1", "r2", "r3", "universo"])
+
     def test_record_buys_at_the_next_close_and_pays_costs(self):
         from analysis.prob_engine import track
         m = self._market()

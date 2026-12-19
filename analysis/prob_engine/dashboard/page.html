@@ -6,7 +6,7 @@
 
 <header id="topo">
   <h1 class="pa-title">{{title}}</h1>
-  <p class="pa-lede" data-draw="page-lede" data-source="search4_state carteira_info search4_verdict">—</p>
+  <p class="pa-lede" data-draw="page-lede" data-source="{{s}}_state carteira_info {{s}}_verdict">—</p>
   <p class="pa-small">{{scope}} Cada número vem de testes que usam só dados conhecidos em cada data; o placar está em “O que funciona”. <a href="{{other_url}}">{{other_name}}</a>. Não é recomendação de investimento.</p>
 </header>
 
@@ -22,7 +22,7 @@
 <h2 class="pa-title pa-print-only">Hoje</h2>
 <section class="pa-card" id="carteira" data-embeddable>
   <h2 class="pa-h2">Carteira do mês</h2>
-  <div class="pa-section" data-draw="cart-head" data-source="carteira_info search4_verdict search4_state">—</div>
+  <div class="pa-section" data-draw="cart-head" data-source="carteira_info {{s}}_verdict {{s}}_state">—</div>
   <div class="pa-section" data-draw="cart-groups" data-source="carteira carteira_info"></div>
   <p class="pa-small" data-draw="cart-foot" data-source="carteira_info">—</p>
 </section>
@@ -183,41 +183,41 @@
 </section>
 
 <section class="pa-card" id="placar" data-embeddable>
-  <h2 class="pa-h2">Placar dos 68 métodos de escolher ações e de entrar e sair (teste 14)</h2>
-  <p class="pa-small">Alfa = ganho ao ano acima do {{cash}} e da carteira com todas as ações em pesos iguais, {{period}}, depois de custos. Aprovado = t acima do corte da correção pelos 68 métodos testados e ganho em cada subperíodo. Clique num método para explorá-lo.</p>
-  <div data-draw="placar4" data-source="search4_verdict search4_state"></div>
+  <h2 class="pa-h2">Placar dos {{n_rules}} métodos de escolher ações e de entrar e sair (teste {{test_no}})</h2>
+  <p class="pa-small">Alfa = ganho ao ano acima do {{cash}} e da carteira com todas as ações em pesos iguais, {{period}}, depois de custos. Aprovado = t acima do corte da correção pelos {{n_rules}} métodos testados e ganho em cada subperíodo.{{placar_extra}} Clique num método para explorá-lo.</p>
+  <div data-draw="placar4" data-source="{{s}}_verdict {{s}}_state"></div>
 </section>
 
 <section class="pa-card" id="explorar" data-embeddable>
   <h2 class="pa-h2">Explorar um método</h2>
   <div class="pa-controls">
     <label>Método
-      <select class="dash-select" data-draw="explore-select" data-source="search4_verdict" aria-label="Método"></select>
+      <select class="dash-select" data-draw="explore-select" data-source="{{s}}_verdict" aria-label="Método"></select>
     </label>
   </div>
-  <div class="pa-section" data-draw="explore-head" data-source="search4_verdict search4">—</div>
+  <div class="pa-section" data-draw="explore-head" data-source="{{s}}_verdict {{s}}">—</div>
   <div class="pa-grid2">
     <div>
       <h3 class="pa-h3">Quanto rendeu 1 investido, depois de custos</h3>
-      <div data-draw="explore-legend" data-source="search4_verdict"></div>
-      <div class="pa-chart" data-draw="explore-curve" data-source="search4_curves search4_verdict"></div>
+      <div data-draw="explore-legend" data-source="{{s}}_verdict"></div>
+      <div class="pa-chart" data-draw="explore-curve" data-source="{{s}}_curves {{s}}_verdict"></div>
     </div>
     <div>
       <h3 class="pa-h3">Queda a partir do topo</h3>
-      <div class="pa-chart" data-draw="explore-dd" data-source="search4_curves search4_verdict"></div>
+      <div class="pa-chart" data-draw="explore-dd" data-source="{{s}}_curves {{s}}_verdict"></div>
     </div>
   </div>
   <h3 class="pa-h3">Ano a ano, acima de todas as ações</h3>
-  <div class="pa-chart pa-chart-sm" data-draw="explore-years" data-source="search4_years search4_verdict"></div>
+  <div class="pa-chart pa-chart-sm" data-draw="explore-years" data-source="{{s}}_years {{s}}_verdict"></div>
   <h3 class="pa-h3">Em cada período</h3>
   <div class="pa-table-wrap">
     <table class="pa-table" id="tabela-explorar">
       <thead><tr><th>Período</th><th class="pa-num">Alfa ao ano</th><th class="pa-num">t</th><th class="pa-num">Retorno ao ano</th><th class="pa-num">Volatilidade</th><th class="pa-num">Queda máxima</th><th class="pa-num">Beta</th><th class="pa-num">Investido</th><th class="pa-num">Ações</th></tr></thead>
-      <tbody data-draw="explore-table" data-source="search4 search4_verdict"></tbody>
+      <tbody data-draw="explore-table" data-source="{{s}} {{s}}_verdict"></tbody>
     </table>
   </div>
   <h3 class="pa-h3">As ações que teria hoje</h3>
-  <div data-draw="explore-now" data-source="search4_now search4_verdict search4_state"></div>
+  <div data-draw="explore-now" data-source="{{s}}_now {{s}}_verdict {{s}}_state"></div>
   <p class="pa-small">Curva em escala logarítmica, mediana das 20 grades de datas. Só entram empresas listadas hoje, o que favorece quem vinha subindo.</p>
 </section>
 
@@ -256,16 +256,32 @@
 <section class="pa-card" id="grupo-acoes">
   <h2 class="pa-h2">Escolher ações e entrar e sair {{na}}</h2>
 
-  <details class="pa-test-box" id="teste-busca4" data-embeddable open>
+  <details class="pa-test-box" id="teste-{{test_short}}" data-embeddable open>
+<!--b3-->
     <summary>14. 68 métodos, com a correção pelo número de métodos testados<span class="pa-small">quarto lote com critério fixado antes, só {{market}}; o mais recente e o que vale</span></summary>
     <p class="pa-small">Lista, medida e nota de corte gravadas no repositório antes da rodada (<code>strategy_search4.py</code>): os 23 métodos do teste 13 e 45 novos, cada um com um ajuste só. Alfa acima do {{cash}} e da carteira com todas as ações, {{period}}, depois de 0,55% de custo por ida e volta, mediana de 20 grades de datas. Aprovado: passa na correção de Romano e Wolf a 5% para os 68 (bootstrap de 20 mil sorteios que mantém a dependência entre os métodos e no tempo) e tem alfa positivo em {{subs_text}}. Promissor: passa a 10% de falsas descobertas, sem a correção completa.</p>
-    <div class="pa-stats" data-draw="s4-stats" data-source="search4_state search4_verdict"></div>
+<!--/b3-->
+<!--se-->
+    <summary>15. 102 métodos: os 68 do teste 14 e 34 novos, com a correção pelos 102<span class="pa-small">quinto lote com critério fixado antes, só {{market}}; o mais recente e o que vale</span></summary>
+    <p class="pa-small">Lista, medida e nota de corte gravadas no repositório antes da rodada (<code>strategy_search5.py</code>). Os 34 novos tentam tirar mais do baixo risco: carteiras otimizadas pela covariância (mínima variância, máxima diversificação, paridade de risco), a correlação baixa com outros pesos, prazos e filtros, medidas novas de risco, combinações, três métodos que aprendem só com o passado e duas misturas. Os 68 do teste 14 rodam com o mesmo código; os números diferem um pouco dos de lá (até 0,19 no t) porque os preços suecos foram baixados de novo depois daquela rodada. Alfa acima do {{cash}} e da carteira com todas as ações, {{period}}, depois de 0,55% de custo por ida e volta, mediana de 20 grades de datas. Aprovado: passa na correção de Romano e Wolf a 5% para os 102 (os mesmos 20 mil sorteios do teste 14) e tem alfa positivo em {{subs_text}}. Promissor: passa a 10% de falsas descobertas, sem a correção completa. Os novos foram escolhidos sabendo que o baixo risco tinha passado: um novo aprovado é tão forte quanto os antigos, não uma descoberta.</p>
+<!--/se-->
+    <div class="pa-stats" data-draw="s4-stats" data-source="{{s}}_state {{s}}_verdict"></div>
     <div class="pa-table-wrap pa-tall">
-      <table class="pa-table pa-s4" id="tabela-busca4">
+      <table class="pa-table pa-s4" id="tabela-{{test_short}}">
         <thead><tr><th>Método</th><th class="pa-num">Alfa ao ano</th><th class="pa-num">t</th><th class="pa-num">p corrigido</th><th class="pa-num">q</th><th>Cada subperíodo</th><th class="pa-num">Custo dobrado</th><th class="pa-num">p, blocos de 3 · 12</th><th>Resultado</th></tr></thead>
-        <tbody data-draw="s4-table" data-source="search4_verdict"></tbody>
+        <tbody data-draw="s4-table" data-source="{{s}}_verdict"></tbody>
       </table>
     </div>
+<!--se-->
+    <h3 class="pa-h3">Vizinhos: outras janelas e cortes, só como checagem</h3>
+    <p class="pa-small">Pela regra do pré-registro, janelas e cortes vizinhos de um método conferem a solidez dele e não entram na escolha.</p>
+    <div class="pa-table-wrap">
+      <table class="pa-table" id="tabela-vizinhos">
+        <thead><tr><th>Método</th><th class="pa-num">Alfa ao ano</th><th class="pa-num">t</th><th class="pa-num">Custo dobrado</th><th class="pa-num">Ações</th><th class="pa-num">Troca por mês</th></tr></thead>
+        <tbody data-draw="s5-checks" data-source="search5_checks"></tbody>
+      </table>
+    </div>
+<!--/se-->
     <p class="pa-small">Tudo dentro da amostra: os mesmos anos já foram usados nos testes anteriores, e só entram empresas listadas hoje. O teste de verdade é o acompanhamento real, na aba “Hoje”.</p>
   </details>
 
@@ -452,9 +468,9 @@
   <h2 class="pa-h2">Como os números foram calculados e limitações</h2>
   <ul class="pa-list">
     <li><b>Dados:</b> {{data_text}}</li>
-    <li><b>Carteira do mês:</b> o método aprovado com o maior t no teste 14; sem aprovado, o método que o painel já usava. Pesos iguais, refeita a cada 20 pregões, compra no pregão seguinte ao sinal, 0,55% de custo por ida e volta.</li>
+    <li><b>Carteira do mês:</b> o método aprovado com o maior t no teste {{test_no}}; sem aprovado, o método que o painel já usava. {{weights_text}}, refeita a cada 20 pregões, compra no pregão seguinte ao sinal, 0,55% de custo por ida e volta.</li>
     <li><b>Acompanhamento real:</b> desde a primeira carteira gravada, cada método aprovado ou promissor forma a sua no mesmo dia; o arquivo só cresce. É a única medida fora da amostra.</li>
-    <li><b>Teste 14:</b> correção de Romano e Wolf: o t de cada método é comparado com o maior t que os 68 métodos atingiriam por acaso, medido por bootstrap estacionário (blocos de 6 períodos em média, 20 mil sorteios). Alfa de Jensen acima do {{cash}}.</li>
+    <li><b>Teste {{test_no}}:</b> correção de Romano e Wolf: o t de cada método é comparado com o maior t que os {{n_rules}} métodos atingiriam por acaso, medido por bootstrap estacionário (blocos de 6 períodos em média, 20 mil sorteios). Alfa de Jensen acima do {{cash}}.</li>
     <li><b>Chances de subir e cair:</b> a frequência histórica do próprio ativo, reescalada pela volatilidade prevista hoje{{fii_text}}. Validação mensal desde 2016, com <span class="pa-v" data-draw="n-forecasts" data-source="validation_summary" data-field="value" data-where="metric=forecasts">—</span> previsões: a volatilidade atual foi o único fator que melhorou o acerto.</li>
     <li><b>Viés de sobrevivência:</b> todas as listas são de empresas que existem hoje; as que quebraram ou foram compradas no caminho não aparecem. Isso infla todos os retornos e favorece quem vinha subindo.</li>
     <li><b>Fora da análise:</b> <span data-draw="skipped" data-source="skipped">—</span></li>
@@ -466,7 +482,7 @@
   <h2 class="pa-h2">O que testar a seguir</h2>
   <ol class="pa-list">
     <li><b>Acompanhar sem mexer:</b> o registro real já começou; depois de um ano dá para ver se os aprovados se mantêm.</li>
-    <li><b>Dados sem viés de sobrevivência</b> ({{better_data}}): repetir o teste 14 com as empresas que saíram da bolsa.</li>
+    <li><b>Dados sem viés de sobrevivência</b> ({{better_data}}): repetir o teste {{test_no}} com as empresas que saíram da bolsa.</li>
     <li><b>Custos e impostos reais</b> ({{costs_text}}), por tamanho de carteira.</li>
 {{next_extra}}
   </ol>

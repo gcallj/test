@@ -1,21 +1,23 @@
-// Test 14 on both dashboards: the month's portfolio of the market's method,
-// the real record since the first formation, the board of the 68 methods,
-// and a method explorer. The datasets hold this dashboard's market only.
+// The ruling test on both dashboards (14 on the B3, 15 in Sweden: MK.s names
+// its datasets): the month's portfolio of the market's method, the real
+// record since the first formation, the board of every method, and a method
+// explorer. The datasets hold this dashboard's market only.
 (function () {
   const PA = window.PA;
   const MK = PA.MK;
+  const S = MK.s;
   const yes = (x) => x === true || x === 'true';
   const color = (c) => dash.colors[c] || 'var(--color-fg-muted)';
   const svgOf = (width, h, aria) => d3.create('svg').attr('viewBox', `0 0 ${width} ${h}`).attr('height', h).attr('role', 'img').attr('aria-label', aria);
   const stat = (big, ...label) => PA.node('div', 'pa-stat', PA.node('div', 'pa-stat-num', big), PA.node('div', 'pa-small', ...label));
 
-  const state = () => (PA.rows('search4_state') || [])[0];
-  const verdict = () => PA.rows('search4_verdict') || [];
-  const vrow = (rule) => PA.find(PA.rows('search4_verdict'), { rule });
-  const vv = (r, f, t) => PA.v(t, 'search4_verdict', f, { candidate: r.candidate });
-  const sv = (s, f, t) => PA.v(t, 'search4_state', f, { market: s.market });
-  const tab = (period, strategy) => PA.find(PA.rows('search4'), { period, strategy });
-  const tv = (r, f, t) => PA.v(t, 'search4', f, { period: r.period, strategy: r.strategy });
+  const state = () => (PA.rows(S + '_state') || [])[0];
+  const verdict = () => PA.rows(S + '_verdict') || [];
+  const vrow = (rule) => PA.find(PA.rows(S + '_verdict'), { rule });
+  const vv = (r, f, t) => PA.v(t, S + '_verdict', f, { candidate: r.candidate });
+  const sv = (s, f, t) => PA.v(t, S + '_state', f, { market: s.market });
+  const tab = (period, strategy) => PA.find(PA.rows(S), { period, strategy });
+  const tv = (r, f, t) => PA.v(t, S, f, { period: r.period, strategy: r.strategy });
   const yr = (v) => PA.spct(v) + ' ao ano';
 
   const STATUS = {
@@ -43,10 +45,10 @@
   dash.draw('page-lede', (el) => {
     const s = state(); const info = PA.rows('carteira_info') || [];
     const b = info.find((r) => yes(r.basis));
-    if (!s || !b) { PA.empty(el, 'search4_state'); return; }
+    if (!s || !b) { PA.empty(el, S + '_state'); return; }
     const vb = vrow(b.rule);
     el.replaceChildren(PA.node('span', null, 'Fechamento de ', PA.date(s.date), '. ',
-      sv(s, 'n_approved', PA.int(s.n_approved)), ' de ', sv(s, 'n_rules', PA.int(s.n_rules)), ` métodos passaram no teste 14 ${MK.na}`,
+      sv(s, 'n_approved', PA.int(s.n_approved)), ' de ', sv(s, 'n_rules', PA.int(s.n_rules)), ` métodos passaram no teste ${MK.test} ${MK.na}`,
       Number(s.n_approved) ? PA.node('span', null, '; a carteira do mês segue o de maior t, ', PA.node('b', null, b.label), '.')
         : PA.node('span', null, '. A carteira do mês segue ', PA.node('b', null, b.label), ', o método que o painel já usava, ', vb ? 'sem aprovação.' : '.')));
   });
@@ -79,8 +81,8 @@
     if (r) out.push(PA.node('p', 'pa-cart-why', evidence(r), '.'));
     if (c.status !== 'aprovado') {
       out.push(PA.node('p', 'pa-small pa-warn', c.status === 'promissor'
-        ? 'Promissor: passou a 10% de falsas descobertas, mas não na correção pelos 68 métodos testados. Pode ser sorte.'
-        : `Nenhum dos 68 métodos passou no teste 14 ${MK.na}. Este é o método que o painel já usava (o mesmo corte do GA): é o melhor candidato, não um aprovado.`));
+        ? `Promissor: passou a 10% de falsas descobertas, mas não na correção pelos ${MK.nRules} métodos testados. Pode ser sorte.`
+        : `Nenhum dos ${MK.nRules} métodos passou no teste ${MK.test} ${MK.na}. Este é o método que o painel já usava (o mesmo corte do GA): é o melhor candidato, não um aprovado.`));
     }
     out.push(PA.node('p', 'pa-small', MK.series, ' ', sv(s, 'index_vs_ma200', PA.spct(s.index_vs_ma200)), ' ',
       Number(s.index_vs_ma200) >= 0 ? 'acima' : 'abaixo', ' da sua média de 200 pregões', c.rule.includes('ma200')
@@ -111,8 +113,10 @@
   dash.draw('cart-foot', (el) => {
     const c = PA.rows('carteira_info') ? chosen() : null;
     if (!c) { el.textContent = '—'; return; }
+    const mine = (PA.rows('carteira') || []).filter((x) => x.rule === c.rule && x.action !== 'vender');
+    const equal = mine.every((x) => Number(x.weight) === Number(mine[0].weight));
     el.replaceChildren('Formada no fechamento de ', PA.date(c.date), ', só com dados até esse dia; compra no pregão seguinte',
-      c.entry ? ` (${PA.date(c.entry)})` : '', ', em pesos iguais. Próxima troca por volta de ', PA.date(c.next),
+      c.entry ? ` (${PA.date(c.entry)})` : '', equal ? ', em pesos iguais' : ', com os pesos do método', '. Próxima troca por volta de ', PA.date(c.next),
       '. Só entram ações com 3 anos de pregão, como no teste.');
   });
 
@@ -128,27 +132,37 @@
       ? PA.node('span', null, 'Desde ', PA.date(first), ', com custos; a última carteira de cada método ainda corre.')
       : PA.node('span', null, 'Começou em ', PA.date(first), ': as carteiras entram no pregão seguinte e o primeiro resultado aparece na próxima atualização.'));
     const w = (r, f, t) => PA.v(t, 'acompanhamento', f, { rule: r.rule, k: r.k });
-    const table = PA.node('table', 'pa-table pa-track');
-    table.append(PA.node('thead', null, PA.node('tr', null, ...['Método', 'Situação', 'Carteiras', 'Rendeu', 'Todas as ações', 'Diferença'].map((h, j) => {
-      const th = PA.node('th', j > 1 ? 'pa-num' : null, h); return th;
-    }))));
-    const body = PA.node('tbody');
-    rows.forEach(({ i, r }) => {
-      const tr = PA.node('tr');
-      const td = (cls, ...c) => tr.append(PA.node('td', cls, ...c));
-      td(null, i.label, yes(i.basis) ? PA.node('span', 'pa-muted', ' · o do painel') : '');
-      td(null, badge(i.status));
-      td('pa-num', w(r, 'n_portfolios', PA.int(r.n_portfolios)));
-      td('pa-num', r.entry ? w(r, 'total', PA.spct(r.total)) : '—');
-      td('pa-num', r.entry ? w(r, 'total_yardstick', PA.spct(r.total_yardstick)) : '—');
-      td('pa-num', r.entry ? w(r, 'excess_total', PA.spct(r.excess_total)) : '—');
-      body.append(tr);
-    });
-    table.append(body);
-    el.replaceChildren(head, PA.node('div', 'pa-table-wrap', table));
+    const tableOf = (list) => {
+      const table = PA.node('table', 'pa-table pa-track');
+      table.append(PA.node('thead', null, PA.node('tr', null, ...['Método', 'Situação', 'Carteiras', 'Rendeu', 'Todas as ações', 'Diferença'].map((h, j) => {
+        const th = PA.node('th', j > 1 ? 'pa-num' : null, h); return th;
+      }))));
+      const body = PA.node('tbody');
+      list.forEach(({ i, r }) => {
+        const tr = PA.node('tr');
+        const td = (cls, ...c) => tr.append(PA.node('td', cls, ...c));
+        td(null, i.label, yes(i.basis) ? PA.node('span', 'pa-muted', ' · o do painel') : '');
+        td(null, badge(i.status));
+        td('pa-num', w(r, 'n_portfolios', PA.int(r.n_portfolios)));
+        td('pa-num', r.entry ? w(r, 'total', PA.spct(r.total)) : '—');
+        td('pa-num', r.entry ? w(r, 'total_yardstick', PA.spct(r.total_yardstick)) : '—');
+        td('pa-num', r.entry ? w(r, 'excess_total', PA.spct(r.excess_total)) : '—');
+        body.append(tr);
+      });
+      table.append(body);
+      return PA.node('div', 'pa-table-wrap', table);
+    };
+    const SHOW = 6;  // the dashboard's method and the strongest; the rest folded
+    const out = [head, tableOf(rows.slice(0, SHOW))];
+    if (rows.length > SHOW) {
+      const more = PA.node('details', 'pa-more');
+      more.append(PA.node('summary', null, `Os outros ${rows.length - SHOW} métodos acompanhados`), tableOf(rows.slice(SHOW)));
+      out.push(more);
+    }
+    el.replaceChildren(...out);
   });
 
-  // ---------------------------------------------------------- the board of 68
+  // ---------------------------------------------------------- the board of every method
   const toExplorer = (rule) => { dash.setParams({ metodo: rule }); if (PA.openTab) PA.openTab('explorar'); };
   const subText = (r) => MK.subs.map((p, j) => {
     const f = 'alpha_p' + (j + 1);
@@ -165,7 +179,7 @@
       tr.addEventListener('click', () => toExplorer(r.rule));
       tr.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') toExplorer(r.rule); });
       const td = (cls, ...c) => tr.append(PA.node('td', cls, ...c));
-      td(null, r.status === 'aprovado' ? PA.node('b', null, r.label) : r.label, PA.node('div', 'pa-small', r.family + (yes(r.basis) ? ' · o do painel' : '')));
+      td(null, r.status === 'aprovado' ? PA.node('b', null, r.label) : r.label, PA.node('div', 'pa-small', r.family + (yes(r.new) ? ' · novo' : '') + (yes(r.basis) ? ' · o do painel' : '')));
       td('pa-num', vv(r, 'alpha', PA.spct(r.alpha)));
       const d = PA.num(r.t) === PA.num(r.t_needed) ? 3 : 2;  // a near miss shows the third decimal
       td('pa-num', vv(r, 't', PA.num(r.t, d)), PA.node('span', 'pa-muted', ' (', vv(r, 't_needed', PA.num(r.t_needed, d)), ')'));
@@ -178,14 +192,21 @@
   };
   dash.draw('placar4', (el) => {
     const v = verdict(); const s = state();
-    if (!v.length || !s) { PA.empty(el, 'search4_verdict'); return; }
+    if (!v.length || !s) { PA.empty(el, S + '_verdict'); return; }
     const by = (st) => v.filter((r) => r.status === st).sort((a, b) => b.t - a.t);
     const ok = by('aprovado'); const pr = by('promissor'); const no = by('não passou');
     const out = [];
-    if (ok.length) out.push(PA.node('h3', 'pa-h3', `Aprovados (${ok.length})`), boardTable(ok));
-    else {
+    const TOP = 10;  // the strongest approved open, the rest folded
+    if (ok.length) {
+      out.push(PA.node('h3', 'pa-h3', `Aprovados (${ok.length})`), boardTable(ok.slice(0, TOP)));
+      if (ok.length > TOP) {
+        const fold = PA.node('details', 'pa-more');
+        fold.append(PA.node('summary', null, `Os outros ${ok.length - TOP} aprovados, do maior t para o menor`), boardTable(ok.slice(TOP)));
+        out.push(fold);
+      }
+    } else {
       out.push(PA.node('p', null, PA.node('b', null, `Nenhum método aprovado ${MK.na}.`), ' O mais forte tem t ',
-        vv(no[0], 't', PA.num(no[0].t)), ', abaixo do corte de ', vv(no[0], 't_needed', PA.num(no[0].t_needed)), ': com 68 tentativas, ganhos assim aparecem por sorte.'));
+        vv(no[0], 't', PA.num(no[0].t)), ', abaixo do corte de ', vv(no[0], 't_needed', PA.num(no[0].t_needed)), `: com ${MK.nRules} tentativas, ganhos assim aparecem por sorte.`));
       out.push(PA.node('h3', 'pa-h3', 'Os cinco mais fortes'), boardTable(no.slice(0, 5)));
     }
     if (pr.length) out.push(PA.node('h3', 'pa-h3', `Promissores (${pr.length}): passaram a 10% de falsas descobertas, não na correção`), boardTable(pr));
@@ -219,7 +240,7 @@
   });
   dash.draw('explore-head', (el) => {
     const r = verdict().length ? picked() : null;
-    if (!r) { PA.empty(el, 'search4_verdict'); return; }
+    if (!r) { PA.empty(el, S + '_verdict'); return; }
     const full = tab(MK.period, r.rule);
     const out = [PA.node('div', 'pa-verdict-head', PA.node('h3', 'pa-h3', r.label), badge(r.status)), PA.node('p', 'pa-small', r.detail)];
     out.push(PA.node('p', null, evidence(r), r.reason ? PA.node('span', null, ': ', r.reason) : '', '.'));
@@ -230,12 +251,19 @@
       stat(vv(r, 'turnover', PA.pct(r.turnover)), 'da carteira trocado a cada 20 pregões'),
     ];
     if (full) facts.push(stat(tv(full, 'cagr', PA.pct(full.cagr)), 'ao ano, retorno total (todas as ações: ', (() => { const u = tab(MK.period, 'universo'); return u ? tv(u, 'cagr', PA.pct(u.cagr)) : '—'; })(), ')'));
-    facts.push(stat(vv(r, 't_other', PA.num(r.t_other)), `t no outro mercado (${MK.code === 'B3' ? 'Suécia' : 'B3'})`));
+    const has = (f) => r[f] !== undefined && r[f] !== null;
+    if (has('t_other')) facts.push(stat(vv(r, 't_other', PA.num(r.t_other)), `t no outro mercado (${MK.code === 'B3' ? 'Suécia' : 'B3'})`));
+    if (has('vs_lowcorr') && r.rule !== 'lowcorr') {
+      facts.push(stat(vv(r, 'vs_lowcorr', PA.spct(r.vs_lowcorr)), 'ao ano contra a correlação baixa (t ', vv(r, 't_vs_lowcorr', PA.num(r.t_vs_lowcorr)), ')'));
+    }
+    if (has('liq')) facts.push(stat(vv(r, 'liq', PA.int(r.liq)), 'liquidez das ações que ele compra (percentil; 50 = a típica)'));
     out.push(PA.node('div', 'pa-stats', ...facts));
     if (r.test13) out.push(PA.node('p', 'pa-small', 'No teste 13: ', r.test13, '.'));
+    if (r.test14) out.push(PA.node('p', 'pa-small', 'No teste 14: ', r.test14, ' (t ', vv(r, 't14', PA.num(r.t14)), ').'));
+    else if (yes(r.new)) out.push(PA.node('p', 'pa-small', `Novo no teste ${MK.test}: ${r.seen || 'escolhido depois do teste 14'}, sabendo que o baixo risco tinha passado.`));
     el.replaceChildren(...out);
   });
-  const curveOf = (rule) => (PA.rows('search4_curves') || []).filter((d) => d.strategy === rule).map((d) => ({ d: new Date(d.date), v: Number(d.value) })).filter((p) => p.v > 0);
+  const curveOf = (rule) => (PA.rows(S + '_curves') || []).filter((d) => d.strategy === rule).map((d) => ({ d: new Date(d.date), v: Number(d.value) })).filter((p) => p.v > 0);
   dash.draw('explore-legend', (el) => {
     const r = verdict().length ? picked() : null;
     if (!r) { el.replaceChildren(); return; }
@@ -291,20 +319,20 @@
   };
   dash.draw('explore-curve', (el) => {
     const r = verdict().length ? picked() : null;
-    if (!r || !PA.rows('search4_curves')) { PA.empty(el, 'search4_curves'); return; }
+    if (!r || !PA.rows(S + '_curves')) { PA.empty(el, S + '_curves'); return; }
     lineChart(el, [{ name: 'Todas as ações', c: null, pts: curveOf('universo') }, { name: r.label, c: 0, pts: curveOf(r.rule) }],
       { log: true, aria: `Valor de 1 investido em ${r.label} e em todas as ações, ${MK.na}, depois de custos, escala logarítmica` });
   });
   const drawdown = (pts) => { let top = 0; return pts.map((p) => { top = Math.max(top, p.v); return { d: p.d, v: p.v / top - 1 }; }); };
   dash.draw('explore-dd', (el) => {
     const r = verdict().length ? picked() : null;
-    if (!r || !PA.rows('search4_curves')) { PA.empty(el, 'search4_curves'); return; }
+    if (!r || !PA.rows(S + '_curves')) { PA.empty(el, S + '_curves'); return; }
     lineChart(el, [{ name: 'Todas as ações', c: null, pts: drawdown(curveOf('universo')) }, { name: r.label, c: 0, pts: drawdown(curveOf(r.rule)) }],
       { log: false, aria: `Queda a partir do topo de ${r.label} e de todas as ações, ${MK.na}` });
   });
   dash.draw('explore-years', (el) => {
-    const r = verdict().length ? picked() : null; const ys = PA.rows('search4_years');
-    if (!r || !ys) { PA.empty(el, 'search4_years'); return; }
+    const r = verdict().length ? picked() : null; const ys = PA.rows(S + '_years');
+    if (!r || !ys) { PA.empty(el, S + '_years'); return; }
     const rows = ys.filter((y) => y.strategy === r.rule).sort((a, b) => a.year - b.year);
     el.replaceChildren();
     if (!rows.length) return;
@@ -333,8 +361,8 @@
     el.append(svg.node());
   });
   dash.draw('explore-table', (el) => {
-    const r = verdict().length ? picked() : null; const rows = PA.rows('search4');
-    if (!r || !rows) { PA.empty(el, 'search4'); return; }
+    const r = verdict().length ? picked() : null; const rows = PA.rows(S);
+    if (!r || !rows) { PA.empty(el, S); return; }
     const mine = [MK.period, ...MK.subs].map((p) => tab(p, r.rule)).filter(Boolean);
     el.replaceChildren(...mine.map((x) => {
       const tr = PA.node('tr');
@@ -352,8 +380,8 @@
     }));
   });
   dash.draw('explore-now', (el) => {
-    const r = verdict().length ? picked() : null; const now = PA.rows('search4_now');
-    if (!r || !now) { PA.empty(el, 'search4_now'); return; }
+    const r = verdict().length ? picked() : null; const now = PA.rows(S + '_now');
+    if (!r || !now) { PA.empty(el, S + '_now'); return; }
     const mine = now.filter((x) => x.rule === r.rule).sort((a, b) => d3.ascending(a.ticker, b.ticker));
     const s = state();
     if (!mine.length) { el.replaceChildren(PA.node('p', null, 'Hoje este método ficaria todo em caixa.')); return; }
@@ -361,13 +389,13 @@
     const equal = mine.every((x) => Number(x.weight) === Number(mine[0].weight));
     el.replaceChildren(PA.node('p', 'pa-small', PA.int(mine.length), ' ações se a carteira fosse formada no fechamento de ', s ? PA.date(s.date) : '—',
       equal ? `, ${PA.pct(mine[0].weight)} cada` : '', total < 99.5 ? `; ${PA.pct(100 - total)} em caixa` : '', '.'),
-    PA.node('div', 'pa-chips', ...mine.map((x) => tickerChip(x.ticker, equal ? '' : PA.v(PA.pct(x.weight), 'search4_now', 'weight', { rule: x.rule, ticker: x.ticker })))));
+    PA.node('div', 'pa-chips', ...mine.map((x) => tickerChip(x.ticker, equal ? '' : PA.v(PA.pct(x.weight), S + '_now', 'weight', { rule: x.rule, ticker: x.ticker })))));
   });
 
-  // ---------------------------------------------------------- test 14 in the tests tab
+  // ---------------------------------------------------------- the ruling test in the tests tab
   dash.draw('s4-stats', (el) => {
     const s = state(); const v = verdict();
-    if (!s || !v.length) { PA.empty(el, 'search4_state'); return; }
+    if (!s || !v.length) { PA.empty(el, S + '_state'); return; }
     const best = [...v].sort((a, b) => b.t - a.t)[0];
     el.replaceChildren(
       stat(PA.node('span', null, sv(s, 'n_approved', PA.int(s.n_approved)), ' de ', sv(s, 'n_rules', PA.int(s.n_rules))), 'métodos aprovados; ', sv(s, 'n_promising', PA.int(s.n_promising)), ' promissores'),
@@ -375,9 +403,25 @@
       stat(sv(s, 'pbo', PA.pct(s.pbo)), 'chance de o melhor numa metade do histórico ficar abaixo da mediana na outra (PBO)'),
       stat(PA.node('span', null, sv(s, 'pbo_best_in', PA.spct(s.pbo_best_in)), ' → ', sv(s, 'pbo_best_out', PA.spct(s.pbo_best_out))), 'alfa ao ano do melhor numa metade, e o que ele fez na outra'));
   });
+  dash.draw('s5-checks', (el) => {
+    const rows = PA.rows(S + '_checks');
+    if (!rows || !rows.length) { PA.empty(el, S + '_checks'); return; }
+    const cv = (r, f, t) => PA.v(t, S + '_checks', f, { strategy: r.strategy });
+    el.replaceChildren(...rows.map((r) => {
+      const tr = PA.node('tr');
+      const td = (cls, ...c) => tr.append(PA.node('td', cls, ...c));
+      td(null, yes(r.is_check) ? r.label : PA.node('b', null, r.label), PA.node('div', 'pa-small', yes(r.is_check) ? 'vizinho, só checagem' : 'o método do teste'));
+      td('pa-num', cv(r, 'alpha', PA.spct(r.alpha)));
+      td('pa-num', cv(r, 't', PA.num(r.t)));
+      td('pa-num', cv(r, 'alpha_2x', PA.spct(r.alpha_2x)));
+      td('pa-num', cv(r, 'n_med', PA.int(r.n_med)));
+      td('pa-num', cv(r, 'turnover', PA.pct(r.turnover)));
+      return tr;
+    }));
+  });
   dash.draw('s4-table', (el) => {
     const v = verdict();
-    if (!v.length) { PA.empty(el, 'search4_verdict'); return; }
+    if (!v.length) { PA.empty(el, S + '_verdict'); return; }
     el.replaceChildren(...[...v].sort((a, b) => b.t - a.t).map((r) => {
       const tr = PA.node('tr');
       const td = (cls, ...c) => tr.append(PA.node('td', cls, ...c));

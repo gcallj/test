@@ -14,10 +14,10 @@
   const MARKETS = {
     B3: { code: 'B3', name: 'B3', na: 'na B3', idx: '^BVSP', idxName: 'Ibovespa', idxShort: 'IBOV', series: 'Ibovespa', cash: 'CDI',
       period: '2011–2026', subs: ['2011–2018', '2019–2026'], defTicker: 'PETR4', cur: (b) => 'R$ ' + b,
-      momTest: 8, classes: ['Ação', 'FII', 'Cripto'] },
+      momTest: 8, classes: ['Ação', 'FII', 'Cripto'], s: 'search4', test: 14, nRules: 68 },
     SE: { code: 'SE', name: 'Suécia', na: 'na Suécia', idx: '^OMX', idxName: 'OMXS30', idxShort: 'OMXS30', series: 'A média das ações da lista', cash: 'juro do Riksbank',
       period: '2003–2026', subs: ['2003–2010', '2011–2018', '2019–2026'], defTicker: 'VOLV-B', cur: (b) => b + ' kr',
-      momTest: 9, classes: ['Ação'] },
+      momTest: 9, classes: ['Ação'], s: 'search5', test: 15, nRules: 102 },
   };
   const root = document.querySelector('.pa[data-market]');
   PA.MK = MARKETS[(root && root.getAttribute('data-market')) || 'B3'] || MARKETS.B3;

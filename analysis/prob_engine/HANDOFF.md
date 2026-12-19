@@ -29,6 +29,13 @@ métodos de baixo risco passaram na Suécia e nenhum na B3 (seção "Quarto lote
 passaram a sair de um só modelo e ganharam a carteira do mês, o acompanhamento real, o placar
 dos 68 métodos e um explorador de métodos.
 
+Ainda em 2026-12-19 o usuário pediu: "Inclua mais métodos para buscar resultados melhores na
+Suécia". O quinto lote (teste 15, `strategy_search5.py`, só Suécia) foi pré-registrado em
+`1382f53`, aprovado e rodado: 34 métodos novos julgados junto com os 68 do teste 14, 102 ao
+todo. Passaram 33 (27 novos); nenhum rende comprovadamente mais que a correlação baixa, mas a
+mistura dos 6 aprovados do teste 14 tem o mesmo ganho com menos risco e virou o método do
+painel sueco (seção "Quinto lote"). A B3 continua no teste 14.
+
 ## Onde parou
 
 - **Painel da B3:** artefato do tipo Data, https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn
@@ -39,14 +46,19 @@ dos 68 métodos e um explorador de métodos.
   - Hoje: carteira do mês (comprar, manter, vender), cartões do mercado, acompanhamento real e
     mapa das ações.
   - Ativos: cartão do ativo, chances, plano, gráficos e ranking.
-  - O que funciona: veredictos, placar dos 68 métodos do teste 14 (`#placar`), explorador de
-    um método (`#explorar`) e outras ideias.
-  - Testes: o teste 14 aberto (`#teste-busca4`), depois os anteriores.
+  - O que funciona: veredictos, placar dos métodos do teste que manda no mercado (`#placar`:
+    os 68 do teste 14 na B3, os 102 do teste 15 na Suécia), explorador de um método
+    (`#explorar`) e outras ideias.
+  - Testes: esse teste aberto (`#teste-busca4` na B3, `#teste-busca5` na Suécia, com a tabela
+    de vizinhos), depois os anteriores.
   - Método.
 
   As duas páginas saem de `dashboard/page.html` com `python dashboard/pages.py`, que escreve
   `index.html` (B3) e `se.html` (Suécia): edite só `page.html`. Os scripts são os mesmos; o
-  mercado vem de `data-market` na raiz da página (`PA.MK` em `pa.js`).
+  mercado vem de `data-market` na raiz da página (`PA.MK` em `pa.js`). `PA.MK.s` diz de onde
+  vêm os dados do teste (`search4` na B3, `search5` na Suécia), `PA.MK.test` e `PA.MK.nRules`
+  o número do teste e de métodos; no modelo, `{{s}}`, `{{test_no}}`, `{{n_rules}}` e
+  `{{test_short}}` fazem o mesmo.
 - **Testes já feitos** (números 2011–2026 salvo indicação, depois de custos):
 
 | Ideia | B3 | Suécia | Situação |
@@ -72,10 +84,12 @@ dos 68 métodos e um explorador de métodos.
 | Teste 14: correlação baixa com o mercado | +1,9% (t 0,98) | +5,7% (t 4,06; corte 2,95) | **aprovado na Suécia**; é o método do painel sueco |
 | Teste 14: outros 5 de baixo risco | — | +4,4% a +7,7% (t 3,54 a 3,88) | **aprovados na Suécia** |
 | Teste 14: melhor da B3, momento 12 meses com o último | +5,4% (t 2,41; corte 3,03) | +0,9% | nenhum dos 68 passou na B3 |
+| Teste 15: mistura dos 6 aprovados do teste 14 | — | +6,0% (t 4,80; corte 3,00) | **aprovado na Suécia**; é o método do painel sueco |
+| Teste 15: outros 26 novos aprovados | — | +1,4% a +8,5% (t 2,95 a 4,67) | **aprovados**; nenhum bate a correlação baixa com t ≥ 1,5 na diferença |
 
 Os painéis leem esses números dos JSON; a tabela acima é só para orientação. Cada painel mostra
 só o seu mercado. O veredito que vale para escolher ações agora é o do teste 14; os testes
-anteriores ficam na aba Testes.
+anteriores ficam na aba Testes. Na Suécia vale o teste 15, que contém os 68 do teste 14.
 
 ## Configurar o Mac
 
@@ -102,7 +116,7 @@ pip install pandas numpy scipy yfinance pytest
 python -m pytest tests/test_prob_engine.py tests/test_momentum_filter.py -q
 ```
 
-Devem passar 46 testes (42 antes do teste 13). No Mac do usuário o `.venv` usa o Python
+Devem passar 69 testes (46 antes do teste 14, 56 antes do teste 15). No Mac do usuário o `.venv` usa o Python
 3.9.6 do sistema e funciona. Depois, a primeira rodada completa (baixa ~116 ativos da B3 e ~108
 da Suécia desde 2000, uns 100 MB em CSV):
 
@@ -152,14 +166,24 @@ Tudo em `analysis/prob_engine/`. O `README.md` da pasta tem o detalhe.
   `python -m analysis.prob_engine.strategy_search4` (CSVs em `output/strategy_search4/`). A
   classe `Market` e `picks_at` dão a carteira de cada um dos 68 métodos numa data, só com dados
   até ela (usados pelo painel e pelo acompanhamento, não pelo teste).
+- `strategy_search5.py`: o quinto lote (teste 15), só Suécia, 102 métodos (os 68 do teste 14
+  e 34 novos: carteiras pela covariância, a correlação baixa de outras formas, medidas novas
+  de risco, combinações, aprendidos do passado e duas misturas) e 13 vizinhos só de
+  checagem. Roda em cerca de 10 minutos: `python -m analysis.prob_engine.strategy_search5`
+  (CSVs em `output/strategy_search5/`). Sua `Market` e `picks_at` dão a carteira dos 102 numa
+  data; os otimizadores (`lw_cov`, `min_var`, `max_div`, `erc`, `hrp`) são numpy e scipy.
 - `track.py`: o acompanhamento real. A cada 20 pregões grava a carteira de cada método
   acompanhado (o do painel, os aprovados e os promissores) em
-  `output/prob_engine_track/b3.csv` e `se.csv`; o arquivo só cresce e nunca é reescrito.
-  Se uma atualização atrasar, as formações vencidas entram com as suas datas.
+  `output/prob_engine_track/b3.csv` e `se.csv`; as linhas gravadas nunca mudam.
+  Se uma atualização atrasar, as formações vencidas entram com as suas datas. Um método novo
+  na lista entra na última formação só se ela está no último fechamento dos dados (a compra,
+  e todo retorno dela, ainda desconhecidos); senão, na próxima. Na Suécia usa o `picks_at` do
+  teste 15 (o mercado tem o seu), na B3 o do teste 14.
 - `report.py`: roda tudo e grava um JSON `{rows, meta}` por conjunto de dados. `--market se`
   monta o relatório sueco completo (o mesmo motor, validação, momento e stops; sem GA, FIIs e
-  cripto) em `output/prob_engine_report_se`; `--only-search4` refaz só o teste 14, as carteiras
-  do mês e o acompanhamento dos dois mercados.
+  cripto) em `output/prob_engine_report_se`; `--only-search4` refaz só o teste que manda em
+  cada mercado (14 na B3, 15 na Suécia), as carteiras do mês e o acompanhamento dos dois;
+  `--only-search5` faz o mesmo só para a Suécia. `_test(home)` diz qual teste manda.
 - `universe.py`: `load_universe_se()` monta o universo sueco (ações da lista e o OMXS30).
 - `dashboard/`: os dois painéis e `dashboard/harness/`, o verificador local.
   - `page.html` é o modelo e `pages.py` escreve `index.html` (B3) e `se.html` (Suécia). Blocos
@@ -183,7 +207,9 @@ Tudo em `analysis/prob_engine/`. O `README.md` da pasta tem o detalhe.
 3. **Nota de corte:** até o teste 13, correção de Holm pelo número de regras do lote a 5%,
    alfa positivo em cada subperíodo e repetição em outro mercado. Desde o teste 14, sem outros
    países: correção de Romano e Wolf a 5% sobre todas as regras do lote, no próprio mercado
-   (`strategy_search4.romano_wolf`), mais alfa positivo em cada subperíodo.
+   (`strategy_search4.romano_wolf`), mais alfa positivo em cada subperíodo. No teste 15 a
+   família somou as regras já tentadas na Suécia (68 + 34): um lote novo é julgado junto com
+   os anteriores.
 4. Janelas e cortes vizinhos servem de **checagem**, não de escolha.
 5. Contar tudo: uma regra que não passou entra no placar como "não passou". Não some.
 
@@ -311,13 +337,57 @@ Carteiras do mês (aba Hoje de cada painel):
 O acompanhamento real começou com essas carteiras. A próxima formação é por volta de
 14/01/2027 na Suécia e 15/01/2027 na B3.
 
+## Quinto lote (teste 15): feito em 2026-12-19, 33 métodos passaram na Suécia
+
+Pré-registrado em `1382f53` e aprovado pelo usuário antes da rodada. Preços suecos até
+17/12/2026. Mesma régua e mesmos 20 mil sorteios do teste 14; a família é a de 102 (68 + 34),
+e o corte de t ficou entre 2,91 e 3,00.
+
+| Método | Alfa ao ano (t) | Subperíodos | Contra a correlação baixa | Resultado |
+|---|---|---|---|---|
+| Mistura dos 6 aprovados do teste 14 | +6,0% (4,80) | +8,0 / +4,8 / +4,8 | +0,1% (t 0,14) | aprovado; o método do painel |
+| Correlação baixa com folga para ficar | +5,4% (4,67) | +7,0 / +5,1 / +4,0 | −0,3% | aprovado; troca 7% por mês, metade da original |
+| Correlação baixa, peso pelo inverso do risco | +6,1% (4,66) | +7,9 / +4,8 / +5,7 | +0,3% | aprovado |
+| Correlação em cada faixa de volatilidade | +6,0% (4,46) | +7,8 / +5,8 / +4,3 | +0,3% | aprovado |
+| Mínima variância com média de 200 | +8,2% (4,45) | +17,8 / +4,6 / +2,0 | +2,5% (t 1,24) | aprovado; ganho concentrado em 2003–2010 |
+| Máxima diversificação | +6,7% (4,22) | +6,6 / +5,3 / +7,5 | +0,9% | aprovado |
+| Correlação baixa (a de antes) | +5,7% (4,08) | +7,7 / +4,5 / +5,3 | — | aprovado |
+| 10 de menor correlação | +8,5% (3,30) | +9,0 / +6,3 / +9,6 | +2,8% (t 1,43) | aprovado; o maior alfa |
+| Rotação com média de 200 | +8,6% (2,89) | +17,4 / +5,3 / +1,7 | | promissor de novo |
+
+- **Leitura:** o baixo risco passou de muitas formas (27 dos 34 novos), mas nenhum método
+  rende comprovadamente mais que a correlação baixa: o maior t da diferença é 1,43. A mistura
+  ganha no t porque tem menos risco (beta 0,69 contra 0,85, queda máxima −37% contra −42%,
+  Sharpe 1,24 contra 1,16), não porque rende mais.
+- **Liquidez:** a correlação baixa entre os dois terços mais negociados rende só +1,0% (t 0,62).
+  O ganho vem das ações menos negociadas da lista (até 36 milhões de coroas por dia hoje). Para
+  um investidor pessoa física elas são negociáveis, mas é onde o viés de sobrevivência pesa mais.
+- **Os 68 do teste 14** dão os mesmos números com o mesmo código e os mesmos preços (diferença
+  de 1e-16, conferida). Os publicados no teste 14 diferem até 0,19 no t (ml_ridge) porque os
+  preços suecos foram baixados de novo às 00:23 de 19/12, depois daquela rodada (00:13). Dois
+  métodos antigos viraram promissores (cinco notas juntas, rotação por momento/volatilidade) só
+  porque o Benjamini-Hochberg fica mais frouxo com muitos aprovados na família.
+- **Checagens:** PBO 5,3% (melhor numa metade +10,4%, na outra +5,1%). Os vizinhos da correlação
+  baixa (janelas de 6 meses a 3 anos, quinto, metade, 20 ações) ficam entre +4,1% e +7,1%
+  (t 3,56 a 4,28): o resultado não depende da janela.
+- **Ressalvas:** os 34 foram escolhidos sabendo que o baixo risco tinha passado; as duas
+  misturas usam os vencedores do teste 14. Tudo é dentro da amostra.
+
+Carteira do mês sueca (17/12/2026): a mistura tem 53 ações, de 0,5% a 4,0%; inclui as 35 da
+correlação baixa. O acompanhamento passou a seguir 42 métodos na Suécia (o do painel, os
+aprovados e os promissores); os novos entraram na formação de 17/12, cuja compra ainda não
+estava nos dados.
+
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 
 - **Acompanhar sem mexer** (já começou: `track.py`): é a única medida fora da amostra. Antes de
   trocar o método do painel, esperar o registro de ao menos um ano.
 - **Mais métodos nos mesmos dados rendem pouco:** cada lote novo nos mesmos anos aumenta a
-  família de testes, e o teste 14 já pede t perto de 3. O usuário não quer outros países, então
-  o próximo ganho real vem de dados novos, não de regras novas.
+  família de testes (o teste 15 pediu t perto de 3 com 102 métodos). O teste 15 achou formas
+  de ter o mesmo ganho com menos risco, não um ganho maior. O usuário não quer outros países,
+  então o próximo ganho real vem de dados novos, não de regras novas.
+- **Carteira com menos ações:** a mistura tem 53 ações, muitas com 0,5%. Se o usuário achar
+  demais para o tamanho da conta, um lote pode testar a mistura sem as posições pequenas.
 - **Dados melhores**, que precisam de acesso do usuário:
   - Börsdata para a Suécia, com fundamentos e empresas deslistadas;
   - Economatica ou ComDinheiro para a B3.
@@ -387,6 +457,10 @@ commite e deixe a publicação para uma sessão que tenha (por exemplo, na nuvem
 - **Conjuntos do teste 14 e das carteiras**, em cada painel com o seu mercado: `search4`,
   `search4_verdict`, `search4_curves`, `search4_years`, `search4_now`, `search4_state`,
   `carteira`, `carteira_info`, `acompanhamento` e `reco_now`.
+- **Conjuntos do teste 15**, só no painel sueco, que lê estes no lugar dos `search4*`:
+  `search5`, `search5_verdict`, `search5_checks` (os vizinhos), `search5_curves`,
+  `search5_years`, `search5_now` e `search5_state`. Os `search4*` suecos ficaram guardados,
+  sem uso.
 - **O que cada página pede:** a B3 lê 41 conjuntos e a Suécia 32. Os painéis ainda guardam
   conjuntos antigos que não leem mais (`se_*`, `mom_now` e `search3_curves` na B3; `se_test`,
   `search3_curves` e `search3_now` na Suécia).
@@ -406,7 +480,7 @@ python ../pages.py && python build_page.py && node check.js && node check.js --c
 Para o painel sueco:
 
 ```bash
-python build_page.py --page se.html --report ../../../../output/prob_engine_report_se && node check.js && node check.js --caption 13.5 --widths 360,800
+python build_page.py --page se.html --report ../../../../output/prob_engine_report_se && node check.js --hash teste-busca5 && node check.js --hash teste-busca5 --caption 13.5 --widths 360,800
 ```
 
 `check.js` abre cada aba em várias larguras e aponta erros de script, elementos que passam da

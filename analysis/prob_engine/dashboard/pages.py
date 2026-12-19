@@ -33,6 +33,8 @@ WORDS = {
         "better_data": "Economatica ou ComDinheiro",
         "costs_text": "corretagem, emolumentos e imposto de renda",
         "next_extra": "    <li><b>Decidir o papel do GA:</b> a regra de COMPRA do GA ficou abaixo da carteira com todas as ações desde 2019 (teste 5); comparar com o melhor método do teste 14 na mesma régua.</li>",
+        "s": "search4", "test_no": "14", "n_rules": "68", "test_short": "busca4", "weights_text": "Pesos iguais",
+        "placar_extra": "",
     },
     "se": {
         "code": "SE", "market": "Suécia", "na": "na Suécia",
@@ -40,14 +42,17 @@ WORDS = {
         "scope": "Ações grandes e médias da bolsa de Estocolmo (Nasdaq Stockholm).",
         "other_url": B3_URL, "other_name": "Painel da B3",
         "cash": "juro do Riksbank", "period": "2003–2026", "subs_text": "2003–2010, 2011–2018 e 2019–2026",
-        "mom_test": "9", "tests_picking": "9, 10, 12, 13 e 14", "pool_name": "Noruega + Dinamarca + Finlândia",
-        "verdict_sources": "search4_verdict validation_overview validation_summary mom_summary stop_test",
+        "mom_test": "9", "tests_picking": "9, 10, 12, 13, 14 e 15", "pool_name": "Noruega + Dinamarca + Finlândia",
+        "verdict_sources": "search5_verdict validation_overview validation_summary mom_summary stop_test",
         "score_sort": "Melhor nota do método", "score_col": "Nota do método (percentil)",
         "data_text": "barras diárias do Yahoo Finance (sufixo .ST) ajustadas por proventos e desdobramentos, desde 2000 nos testes de métodos e desde 2010 nas chances; o OMXS30 (^OMX) como índice. Nos testes de métodos o índice é a média das ações da lista, que começa antes. Empresas que pagam dividendo em outra moeda (ABB, AstraZeneca, Evolution, Nordea) têm o retorno total subestimado pelo Yahoo. Caixa: taxa do Riksbank.",
         "fii_text": "",
         "better_data": "Börsdata",
         "costs_text": "conta ISK e corretora, como a Avanza",
         "next_extra": "",
+        "s": "search5", "test_no": "15", "n_rules": "102", "test_short": "busca5",
+        "weights_text": "Pesos iguais, salvo nas carteiras otimizadas e nas misturas, que usam os pesos do método",
+        "placar_extra": " “Novo” marca os 34 métodos que entraram no teste 15.",
     },
 }
 OUT = {"b3": "index.html", "se": "se.html"}

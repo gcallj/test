@@ -88,7 +88,9 @@
     lowvol: ['volatilidade de 1 ano', 'volatilidade', (v) => PA.num(v, 3), (v) => PA.num(v, 3)],
     lowdbeta: ['beta nos dias de queda, 1 ano', 'beta de queda', (v) => PA.num(v, 1), (v) => PA.num(v)],
   };
-  const scoreOf = (method) => SCORE[method] || ['beta de 1 ano', 'beta', (v) => PA.num(v, 1), (v) => PA.num(v)];
+  // as report.score_col: the low-correlation rules, the covariance portfolios and the blends rank by correlation
+  const scoreOf = (method) => SCORE[method] || (/^(lowcorr|minvar|maxdiv|erc|hrp|blend|def)/.test(method || '') ? SCORE.lowcorr
+    : ['beta de 1 ano', 'beta', (v) => PA.num(v, 1), (v) => PA.num(v)]);
   const methodOf = () => ((PA.rows('reco_now') || [])[0] || {}).method;
   dash.draw('map-legend', (el) => {
     const kinds = new Set((PA.rows('reco') || []).map((r) => r.reco));
@@ -213,7 +215,7 @@
       const info = PA.find(PA.rows('carteira_info'), { rule: r.method });
       const [, short, , fmt] = scoreOf(r.method);
       out.push(PA.node('p', 'pa-reco-why', r.reco === 'COMPRAR' ? 'Está' : 'Não está', ' na carteira do mês de ', PA.node('b', null, info ? info.label.toLowerCase() : r.method),
-        info && info.status === 'aprovado' ? ', aprovado no teste 14' : '', '.'));
+        info && info.status === 'aprovado' ? `, aprovado no teste ${MK.test}` : '', '.'));
       out.push(PA.node('p', 'pa-reco-why', short[0].toUpperCase() + short.slice(1), ': ', PA.v(fmt(r.score), 'reco_now', 'score', w),
         ' · ', PA.v(PA.int(r.rank), 'reco_now', 'rank', w), 'ª menor entre ', PA.int(nRanked), ' ações'));
       if (info) out.push(PA.node('div', 'pa-small', 'O método rendeu ', PA.v(PA.spct(info.alpha), 'carteira_info', 'alpha', { rule: info.rule }),
@@ -634,19 +636,20 @@
     if (st) out.push(card('ev-stop', 'Stop por volatilidade na carteira de momento', Number(st.vs_top_med) < 0 ? 'bad' : 'warn',
       sv(st, 'vs_top_med', yr(st.vs_top_med)),
       'com stop de 1 desvio, contra segurar até o fim do prazo. O plano não usa stop fixo.', '#teste-stop'));
-    // test 14: 68 methods, this market only
-    const v4 = PA.rows('search4_verdict');
+    // the ruling test (14 on the B3, 15 in Sweden), this market only
+    const v4 = PA.rows(MK.s + '_verdict');
     if (v4 && v4.length) {
       const ok = v4.filter((r) => r.status === 'aprovado').sort((x, y) => y.t - x.t);
       const best = [...v4].sort((x, y) => y.t - x.t)[0];
-      const w = (r, f, t) => PA.v(t, 'search4_verdict', f, { candidate: r.candidate });
-      out.unshift(card('ev-s4', `68 métodos testados ${MK.na} (teste 14)`, ok.length ? 'ok' : 'bad',
+      const w = (r, f, t) => PA.v(t, MK.s + '_verdict', f, { candidate: r.candidate });
+      const LOW = new Set(['Baixo risco', 'Carteira otimizada', 'Correlação baixa, outras formas']);
+      out.unshift(card('ev-s4', `${MK.nRules} métodos testados ${MK.na} (teste ${MK.test})`, ok.length ? 'ok' : 'bad',
         PA.node('span', null, PA.int(ok.length), ' de ', PA.int(v4.length)),
         ok.length
-          ? PA.node('span', null, 'aprovados, todos de baixo risco' + (ok.every((r) => r.family === 'Baixo risco') ? '' : ' e outros') + '. O mais forte, ', best.label.toLowerCase(), ', deu ',
+          ? PA.node('span', null, 'aprovados' + (ok.every((r) => LOW.has(r.family)) ? ', todos de baixo risco' : '') + '. O mais forte, ', best.label.toLowerCase(), ', deu ',
             w(best, 'alpha', PA.spct(best.alpha)), ` ao ano acima do ${MK.cash} e de todas as ações (t `, w(best, 't', PA.num(best.t)), ').')
           : PA.node('span', null, 'aprovados. O mais forte, ', best.label.toLowerCase(), ', ficou em t ', w(best, 't', PA.num(best.t)),
-            ' para um corte de ', w(best, 't_needed', PA.num(best.t_needed)), ': com 68 tentativas, pode ser sorte.'),
+            ' para um corte de ', w(best, 't_needed', PA.num(best.t_needed)), `: com ${MK.nRules} tentativas, pode ser sorte.`),
         '#placar', ok.length ? 'Baixo risco passou' : 'Nenhum passou'));
     }
     if (!out.length) { PA.empty(el, 'mom_summary'); return; }
