@@ -556,3 +556,25 @@ def write_today(out: Path = Path("output/strategy_search9"), refresh: bool = Fal
     tab = today(cal, idx, cdi, stocks)
     tab.to_csv(out / "today.csv", index=False)
     return tab
+
+
+def history(cal, idx, cdi, stocks, rule: str = "mom10_gem") -> pd.DataFrame:
+    """How the rule's stock part did with each stock, 2006–2026: every
+    signal of the 20 grids where it held stocks, per stock the share of
+    signals it was held, the mean 20-session return before costs and the
+    share that gained."""
+    rows, n = [], 0
+    for off in range(Z):
+        for j in signal_index(cal, off):
+            n += 1
+            w = weights(rule, signals(cal, idx, cdi, stocks, j))
+            held = [k[2:] for k in w if k.startswith("s:")]
+            if not held:
+                continue
+            fwd = forward(cal, idx, cdi, stocks, j)
+            rows += [(t, fwd.get(f"s:{t}", np.nan)) for t in held]
+    t = pd.DataFrame(rows, columns=["ticker", "ret"]).dropna()
+    out = t.groupby("ticker").agg(n=("ret", "size"), mean=("ret", "mean"),
+                                  win=("ret", lambda s: float((s > 0).mean()))).reset_index()
+    out["share"] = out.n / n
+    return out

@@ -82,15 +82,23 @@ o cartão da B3.
   `9d963afe-9aca-4b57-a51f-3b3a15cfd249`) ficou parado no teste 15 e não é mais atualizado;
   só se apaga se o usuário pedir.
 - **O formato:** cinco abas, as mesmas nos dois mercados.
-  - Hoje: "Estratégia para comprar poucas ações" (`#ranking-poucas`), que abre com quanto a
-    regra rende ao ano ao lado do índice e do caixa. Suécia: a aprovada de maior Sharpe do teste
-    18 (5 por chance + nota do método, pesos pelo inverso do risco), com os passos (compra, stop
-    e alvo, venda, nova rodada), as ações de hoje com peso, compra, stop, alvo e chances
-    (`picks_strategy`) e por que o stop é mais provável que o alvo. B3: a aprovada do teste 19
-    (10 ações de maior momento, ou IVVB11, ou CDI: o melhor em 12 meses), com a decisão de hoje
-    (`#pk-alloc`) e o aviso dos sobreviventes. O ranking completo, com as outras ordens e os filtros,
-    fica recolhido em `#ranking-todas` (`picks_ranked`). Depois: carteira do mês (comprar,
-    manter, vender), cartões do mercado, acompanhamento real e mapa das ações.
+  - Hoje: "O que fazer hoje" (`#ranking-poucas`), refeito em 2026-12-19 porque o usuário achou o
+    painel confuso. Abre com a decisão numa frase (`pk-decision`), o porquê e a data da próxima
+    revisão (`next_date` em `search8_state` e `search9_state`: 20 pregões depois do fechamento).
+    Suécia: a aprovada de maior Sharpe do teste 18 (5 por chance + nota do método, pesos pelo
+    inverso do risco). A tabela (`pk-top`, só na Suécia) dá, por ação, o peso, a compra, o stop e
+    o alvo com preço e distância, por que está na lista (a nota da ordem, `pct_key`, e as duas
+    posições que a formam, `pct_palvo` e `pct_metodo`) e como a regra foi com essa ação em
+    2016–2026 (`search8_history`: resultado médio por compra depois de custos, ganhos, compras,
+    parte dos pregões, alvo e stop). B3: a aprovada do teste 19 (10 ações de maior momento, ou
+    IVVB11, ou CDI: o melhor em 12 meses), com o rendimento de 12 meses de cada opção
+    (`pk-alloc`); quando a escolha são as ações, cada uma vem com o histórico de
+    `search9_history`. Depois, recolhidos: "Como o método escolhe e o que pesa"
+    (`#como-funciona`: `pk-method` e `pk-why`) e "Quanto rendeu e quão confiável é"
+    (`#quanto-rendeu`: `pk-strategy`, com o aviso dos sobreviventes na B3). O ranking completo,
+    com as outras ordens e os filtros, fica recolhido em `#ranking-todas` (`picks_ranked`).
+    Depois: carteira do mês (comprar, manter, vender), cartões do mercado, acompanhamento real e
+    mapa das ações.
   - Ativos: cartão do ativo, chances, plano, gráficos e ranking.
   - O que funciona: veredictos, placar dos métodos do teste que manda no mercado (`#placar`:
     os 68 do teste 14 na B3, os 102 do teste 15 na Suécia), explorador de um método
@@ -172,8 +180,8 @@ pip install pandas numpy scipy yfinance pytest
 python -m pytest tests/test_prob_engine.py tests/test_momentum_filter.py -q
 ```
 
-Devem passar 85 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
-teste 18, 81 antes do teste 19). No Mac do usuário o `.venv` usa o Python
+Devem passar 87 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
+teste 18, 81 antes do teste 19, 85 antes do cartão "O que fazer hoje"). No Mac do usuário o `.venv` usa o Python
 3.9.6 do sistema e funciona. Depois, a primeira rodada completa (baixa ~116 ativos da B3 e ~108
 da Suécia desde 2000, uns 100 MB em CSV):
 
@@ -703,9 +711,11 @@ commite e deixe a publicação para uma sessão que tenha (por exemplo, na nuvem
   `carteira`, `carteira_info`, `acompanhamento` e `reco_now`.
 - **Painel único:** os conjuntos acima ficaram num artefato só (o da B3), cada um com as linhas
   dos dois mercados e a coluna `mk`; os novos são `picks`, `search6_verdict`, `search6_state` e
-  `search6_calibration`, e os do teste 15 (`search5*`). Os arquivos da página são os de antes
-  mais `se.js` e `picks.js`. Para atualizar: rode os relatórios dos dois mercados, depois
-  `python -m analysis.prob_engine.report --merge`, e publique os JSON de
+  `search6_calibration`, e os do teste 15 (`search5*`). Os do cartão "O que fazer hoje" vêm dos
+  testes 17 a 19 (`search7_*`, `search8_*`, `search9_*`); `search8_history` (Suécia) e
+  `search9_history` (B3) dão como a regra do cartão foi com cada ação. Os arquivos da página
+  são os de antes mais `se.js` e `picks.js`. Para atualizar: rode os relatórios dos dois
+  mercados, depois `python -m analysis.prob_engine.report --merge`, e publique os JSON de
   `output/prob_engine_report_all` que mudaram.
 - **Conjuntos do teste 15**, só no painel sueco, que lê estes no lugar dos `search4*`:
   `search5`, `search5_verdict`, `search5_checks` (os vizinhos), `search5_curves`,
@@ -740,6 +750,13 @@ desde o teste 17 rodam certas.
 borda, desenhos vazios e rótulos cortados. Também testa os links entre abas, a impressão e o
 `#hash`. As capturas ficam em `harness/shots/`. O `--caption 13.5` simula uma fonte mais
 larga, como a real.
+
+Duas coisas que o `check.js` não vê, e que pedem uma captura de `#ranking-poucas` nos dois
+mercados: colunas de tabela que passam da borda (o que está dentro de `.pa-table-wrap` rola e
+não conta) e blocos do outro mercado. Até 2026-12-19 o `theme.css` do harness não tinha a regra
+do tipo que faz `hidden` esconder sempre (`[hidden]{display:none!important}`, no `app.css` do
+tipo); sem ela, um elemento `hidden` com classe que define `display` (`.pa-section`, `.pa-card`,
+`.pa-test-box`) aparecia no harness, mas não no painel.
 
 ## Atualização dos dados
 

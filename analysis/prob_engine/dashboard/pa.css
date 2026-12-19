@@ -191,3 +191,6 @@ a.pa-chip { text-decoration: none; }
 .pa-mk-btn:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .pa-check { display: flex; flex-direction: row !important; align-items: center; gap: 6px; }
 .pa-table tr.pa-top td { font-weight: 600; }
+
+.pa-decision { font-size: var(--cds-font-size-heading); font-weight: 600; margin: 0; line-height: 1.35; }
+.pa-decision-why { margin: 0; max-width: 80ch; line-height: 1.45; }

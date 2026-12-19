@@ -70,9 +70,10 @@
       nota, notam: (r) => (3 * nota(r) + ps(SCORE.metodo(r))) / 4,
       combo: (r) => (pa(SCORE.palvo(r)) + ps(SCORE.metodo(r))) / 2,
     }[rk] || SCORE[rk] || nota;
-    return rows.map((r) => ({ r, k: key(r), n: Math.round(100 * nota(r)) }))
+    return rows.map((r) => ({ r, k: key(r), n: Math.round(100 * nota(r)), pp: Math.round(100 * pa(SCORE.palvo(r))), pm: Math.round(100 * ps(SCORE.metodo(r))),
+      pk: Math.round(100 * ({ combo: (pa(SCORE.palvo(r)) + ps(SCORE.metodo(r))) / 2, notam: (3 * nota(r) + ps(SCORE.metodo(r))) / 4 }[rk] ?? nota(r))) }))
       .sort((a, b) => b.k - a.k || (a.r.ticker < b.r.ticker ? -1 : 1))
-      .map(({ r, n: nt }, i) => ({
+      .map(({ r, n: nt, pp, pm, pk }, i) => ({ pct_palvo: pp, pct_metodo: pm, pct_key: pk, score: r.score,
         mk, rank: i + 1, top: i < n, nota: nt, ticker: r.ticker, close: r.close, stage: r.stage, stage_label: r.stage_label,
         buy_stage: r.buy_stage, above: r.above, dist200: r.dist200, score_pct: r.score_pct, p_alvo: r.p_alvo, p_stop: r.p_stop,
         p_prazo: r.p_prazo, ev: r.ev, alvo: r.alvo, stop: r.stop, alvo_price: r.alvo_price, stop_price: r.stop_price, date: r.date,
@@ -141,6 +142,8 @@
     return b;
   };
   const WORD = { aprovado: 'aprovada', promissor: 'promissora, não aprovada', 'não passou': 'não passou' };
+  const SCORE_LABEL_PT = { metodo: 'a nota do método do mercado', palvo: 'a chance de bater o alvo antes do stop', ev: 'o retorno esperado',
+    mom12: 'o momento de 12 meses', beta: 'o menor beta', evr: 'o retorno esperado por unidade de stop', risco: 'o menor risco' };
   const PART = { 3: 'um terço', 4: 'um quarto', 5: 'um quinto', 8: 'um oitavo', 10: 'um décimo' };
 
   const stat = (big, ...label) => PA.node('div', 'pa-stat', PA.node('div', 'pa-stat-num', big), PA.node('div', 'pa-small', ...label));
@@ -171,15 +174,80 @@
         sv('ew_cagr', PA.spct(s9.ew_cagr)), ' ao ano, contra ', w(br, 'cagr', PA.spct(br.cagr)), ' do Ibovespa, e o momento acrescentou pouco (', sv('mom10_cagr', PA.spct(s9.mom10_cagr)),
         '). O que se sustenta é a troca: a mesma média com a troca para EUA ou CDI rendeu ', sv('ew_gem_cagr', PA.spct(s9.ew_gem_cagr)), ' com pior queda de ',
         sv('ew_gem_maxdd', PA.spct(s9.ew_gem_maxdd)), ', contra ', sv('ew_maxdd', PA.spct(s9.ew_maxdd)), ' sem ela (checagem fora do teste).'),
-      PA.node('ol', 'pa-list',
-        PA.node('li', null, PA.node('b', null, 'A cada 20 pregões, compare quanto renderam em 12 meses: '), 'o Ibovespa (BOVA11), o S&P 500 em reais (IVVB11) e o CDI.'),
-        PA.node('li', null, PA.node('b', null, 'Ibovespa o melhor e acima do CDI: '), 'compre as 10 ações da lista que mais subiram em 12 meses, um décimo do dinheiro em cada.'),
-        PA.node('li', null, PA.node('b', null, 'S&P 500 o melhor e acima do CDI: '), 'tudo em IVVB11.'),
-        PA.node('li', null, PA.node('b', null, 'Nenhum acima do CDI: '), 'tudo no CDI (Tesouro Selic ou um CDB de liquidez diária).'),
-        PA.node('li', null, PA.node('b', null, 'Sem alvo nem stop: '), 'a proteção é a troca; refaça a conta a cada 20 pregões.')),
       PA.node('p', 'pa-small', PA.node('b', null, 'No teste 19 '), '(2006–2026, 15 regras): ', w(r, 'alpha', PA.spct(r.alpha)),
         ' ao ano acima do Ibovespa descontado o risco (t ', w(r, 't', PA.num(r.t)), '; corte ', w(r, 't_needed', PA.num(r.t_needed)), ': aprovada).'));
   };
+
+  // Today's decision, in one sentence, with the rule and when to look again.
+  dash.draw('pk-decision', (el) => {
+    const s9 = alloc();
+    const day = (iso) => (iso ? PA.date(iso) : '—');
+    if (s9) {
+      const r = (PA.rows(S9V) || []).find((x) => x.rule === s9.basis_rule) || {};
+      const sv = (f, t) => PA.v(t, S9S, f, { mk: s9.mk });
+      const head = { cdi: 'Fique no CDI (Tesouro Selic ou um CDB de liquidez diária).', eua: 'Ponha o dinheiro em IVVB11 (o S&P 500 em reais).',
+        acoes: 'Compre as 10 ações listadas abaixo, um décimo do dinheiro em cada.' }[s9.decision] || 'Siga os pesos abaixo.';
+      const why = { cdi: 'nenhum investimento de risco rendeu mais que o CDI', eua: 'o S&P 500 em reais rendeu mais que o Ibovespa e que o CDI',
+        acoes: 'o Ibovespa rendeu mais que o S&P 500 e que o CDI' }[s9.decision] || '';
+      el.replaceChildren(
+        PA.node('p', 'pa-decision', head),
+        PA.node('p', 'pa-decision-why', 'Por quê: nos últimos 12 meses ', why, ' (Ibovespa ', sv('mom_brasil', PA.spct(s9.mom_brasil)), ', S&P 500 em reais ',
+          sv('mom_eua', PA.spct(s9.mom_eua)), ', CDI ', sv('mom_cdi', PA.spct(s9.mom_cdi)), '). Reveja em 20 pregões, por volta de ', day(s9.next_date), '.'),
+        PA.node('p', 'pa-small', badge(true, 'Aprovada no teste 19'), ' ', r.label || '', ': rendeu ', PA.v(PA.spct(r.cagr), S9V, 'cagr', { rule: r.rule }),
+          ' ao ano em 2006–2026, contra ', PA.v(PA.spct(((PA.rows(S9V) || []).find((x) => x.rule === 'brasil') || {}).cagr), S9V, 'cagr', { rule: 'brasil' }), ' do Ibovespa. Veja a ressalva em "Quanto rendeu".'));
+      return;
+    }
+    const st = (PA.rows(SS) || [])[0];
+    const ver = PA.rows(SV);
+    if (!st || !ver) { PA.empty(el, SS); return; }
+    const r = ver.find((x) => x.rule === st.default_rule);
+    if (!r) { el.textContent = '—'; return; }
+    const n = Number(st.default_n) || 3;
+    const ok = r.status === 'aprovado';
+    const w = (x, f, t) => PA.v(t, SV, f, { rule: x.rule });
+    const sv = (f, t) => PA.v(t, SS, f, { mk: st.mk });
+    const how = st.default_mod === 'inv' ? ', com o peso indicado em cada uma' : `, ${PART[n] || '1/' + n} do dinheiro em cada`;
+    el.replaceChildren(
+      PA.node('p', 'pa-decision', ok ? `Compre as ${n} ações da tabela${how}.` : `Não há estratégia aprovada ${PA.MK.na}: a lista abaixo é só uma referência.`),
+      PA.node('p', 'pa-decision-why', 'Venda cada uma no stop, no alvo ou em 20 pregões, por volta de ', day(st.next_date), ', o que vier primeiro. Depois, refaça a lista.'),
+      PA.node('p', 'pa-small', badge(ok, ok ? `Aprovada no teste ${st.test || 17}` : `Sem aprovação no teste ${st.test || 17}`), ' ', r.label, ': rendeu ',
+        w(r, 'cagr', PA.spct(r.cagr)), ' ao ano em 2016–2026, contra ', sv('indice_cagr', PA.spct(st.indice_cagr)), ` do ${st.index_label} e `,
+        sv('caixa_cagr', PA.spct(st.caixa_cagr)), ` do ${PA.MK.cash}.`));
+  });
+
+  // How the rule picks, and what weighs.
+  dash.draw('pk-method', (el) => {
+    const s9 = alloc();
+    const li = (b, ...t) => PA.node('li', null, PA.node('b', null, b), ...t);
+    if (s9) {
+      el.replaceChildren(PA.node('ol', 'pa-list',
+        li('A cada 20 pregões, compare quanto renderam nos últimos 12 meses: ', 'o Ibovespa (BOVA11), o S&P 500 em reais (IVVB11) e o CDI.'),
+        li('Ibovespa o melhor e acima do CDI: ', 'compre as 10 ações da lista que mais subiram em 12 meses, um décimo do dinheiro em cada.'),
+        li('S&P 500 o melhor e acima do CDI: ', 'tudo em IVVB11.'),
+        li('Nenhum acima do CDI: ', 'tudo no CDI.'),
+        li('O que pesa: ', 'só quanto cada um rendeu em 12 meses. A ideia é ficar no que está subindo e sair do que está caindo; não há stop nem alvo, a troca é a proteção.')));
+      return;
+    }
+    const st = (PA.rows(SS) || [])[0];
+    if (!st) { PA.empty(el, SS); return; }
+    const n = Number(st.default_n) || 3;
+    const se = PA.MK.code === 'SE';
+    const metodo = se ? ['Correlação com o mercado: ', 'o quanto a ação acompanhou a média das ações suecas no último ano. Quanto menor, maior a nota: ações que andam por conta própria seguraram melhor as quedas (o método aprovado nos testes 14 e 15).']
+      : ['Momento: ', 'quanto a ação subiu de 12 meses atrás até 1 mês atrás. Quanto mais, maior a nota.'];
+    const order = st.default_sort;
+    const steps = order === 'combo' ? [
+      li('Duas notas para cada ação, de 0 a 100: ', 'a posição dela entre todas as ações da lista em duas coisas, cada uma pesando metade.'),
+      li('Chance de bater o alvo antes do stop: ', 'o motor procura situações parecidas no passado (o mesmo jeito de subir, cair e oscilar) e conta em quantas o preço chegou ao alvo antes de cair até o stop.'),
+      li(...metodo),
+      li(`Entram as ${n} de maior nota. `, st.default_mod === 'inv' ? 'O dinheiro é dividido pelo inverso da oscilação: quem oscila menos recebe mais, para que todas percam o mesmo se baterem o stop.' : 'Pesos iguais.')]
+      : order === 'nota' ? [
+        li('Nota de compra, de 0 a 100: ', 'a média de três posições entre as ações da lista: o retorno esperado, a chance de bater o alvo antes do stop e o stop mais curto (menor risco), cada uma pesando um terço.'),
+        li(`Entram as ${n} de maior nota `, 'entre as ações acima da média de 200 pregões.')]
+        : [li('Ordem: ', SCORE_LABEL_PT[order] || order)];
+    el.replaceChildren(PA.node('ol', 'pa-list', ...steps,
+      li('Stop e alvo: ', 'o stop fica a 1 desvio de 20 pregões abaixo da compra, e o alvo a 2 desvios acima. O desvio é a oscilação típica da ação em um mês, medida hoje: numa ação calma o stop fica perto (uns 5%), numa agitada fica longe (10% ou mais).'),
+      li('Venda: ', 'no stop, no alvo ou depois de 20 pregões, o que vier primeiro.')));
+  });
 
   // The rule, its status, the steps and what to expect.
   dash.draw('pk-strategy', (el) => {
@@ -219,16 +287,6 @@
         '). Oscilação de ', w(r, 'vol', PA.pct(r.vol)), ' ao ano. Retorno por risco (índice de Sharpe, acima do ', PA.MK.cash, '): ', w(r, 'sharpe', PA.num(r.sharpe)),
         ', contra ', sv('universo_sharpe', PA.num(st.universo_sharpe)), ' de qualquer ação e ', sv('indice_sharpe', PA.num(st.indice_sharpe)), ` do ${st.index_label}.`));
     }
-    const cash = yes(st.default_ind) && !yes(st.index_up);
-    out.push(PA.node('ol', 'pa-list',
-      PA.node('li', null, PA.node('b', null, 'Compra: '), cash ? 'hoje nenhuma; o índice está abaixo da média de 200 e a regra manda ficar em caixa.'
-        : st.default_mod === 'inv' ? `as ${n} ações da tabela, no próximo fechamento, com o peso da tabela em cada: mais dinheiro nas que oscilam menos, para que todas percam o mesmo se baterem o stop.`
-        : st.default_mod === 'vt' ? [`as ${n} ações da tabela, no próximo fechamento, em partes iguais, com `, sv('vt_exposure', PA.pct(st.vt_exposure)),
-          ` do dinheiro no total; o resto fica no ${PA.MK.cash}. A parte investida é refeita a cada rodada para a carteira oscilar perto de 15% ao ano.`]
-        : `as ${n} ações da tabela, no próximo fechamento, com ${PART[n] || '1/' + n} do dinheiro em cada.`),
-      PA.node('li', null, PA.node('b', null, 'Stop e alvo: '), 'os preços da tabela. O stop fica a 1 desvio de 20 pregões abaixo da compra (o quanto a ação costuma oscilar em um mês); o alvo, a 2 desvios acima.'),
-      PA.node('li', null, PA.node('b', null, 'Venda: '), 'no alvo, no stop ou no fechamento do 20º pregão, o que vier primeiro. O dinheiro de uma venda antes do prazo espera a próxima rodada.'),
-      PA.node('li', null, PA.node('b', null, 'Nova rodada: '), 'depois de 20 pregões, refaça o ranking e repita.')));
     const time = has(r.hit) && has(r.stop) ? 100 - Number(r.hit) - Number(r.stop) : null;
     out.push(PA.node('p', 'pa-small', PA.node('b', null, `No teste ${T} `), '(2016–2026): ', w(r, 'alpha', PA.spct(r.alpha)),
       ' ao ano acima de comprar qualquer ação com o mesmo plano, descontado o risco de mercado (t ', w(r, 't', PA.num(r.t)), '; corte ',
@@ -249,39 +307,55 @@
       PA.node('th', 'pa-num', 'Rendeu em 12 meses'), PA.node('th', null, 'Escolha'))),
     PA.node('tbody', null, row('Ações: as 10 de maior momento (Ibovespa, BOVA11)', 'mom_brasil', dec === 'acoes'),
       row('S&P 500 em reais (IVVB11)', 'mom_eua', dec === 'eua'), row('CDI (Tesouro Selic)', 'mom_cdi', dec === 'cdi')));
-    const say = dec === 'cdi' ? 'tudo no CDI: nem o Ibovespa nem o S&P 500 renderam mais que ele em 12 meses.'
-      : dec === 'eua' ? 'tudo em IVVB11: o S&P 500 em reais rendeu mais que o Ibovespa e que o CDI em 12 meses.'
-        : dec === 'acoes' ? 'as 10 ações abaixo, um décimo do dinheiro em cada: o Ibovespa rendeu mais que o S&P 500 e que o CDI em 12 meses.' : 'veja os pesos.';
-    const out = [PA.node('p', null, PA.node('b', null, 'Hoje (fechamento de ', PA.date(s9.date), '): '), say), PA.node('div', 'pa-table-wrap', table)];
+    const out = [PA.node('p', 'pa-small', 'Quanto cada um rendeu em 12 meses, no fechamento de ', PA.date(s9.date), ':'), PA.node('div', 'pa-table-wrap', table)];
     if (dec === 'acoes') {
       const held = (PA.rows(S9T) || []).filter((x) => x.rule === s9.basis_rule && x.kind === 'acao');
-      out.push(PA.node('div', 'pa-chips', ...held.map((x) => chip(x.asset))));
+      const hist = PA.rows('search9_history') || [];
+      const hv = (x, f, t) => PA.v(t, 'search9_history', f, { rule: s9.basis_rule, ticker: x });
+      const body = held.map((x) => {
+        const h = hist.find((y) => y.ticker === x.asset && y.rule === s9.basis_rule);
+        return PA.node('tr', null, PA.node('td', null, chip(x.asset)),
+          PA.node('td', 'pa-num', PA.node('b', null, PA.v(PA.pct(x.weight), S9T, 'weight', { rule: x.rule, asset: x.asset }))),
+          PA.node('td', 'pa-wrap', ...(h ? [PA.node('b', null, hv(x.asset, 'mean', PA.spct(h.mean, 2))), ' a cada 20 pregões',
+            PA.node('div', 'pa-small', 'ganhou em ', hv(x.asset, 'win', PA.pct(h.win)), ' das ', hv(x.asset, 'trades', PA.int(h.trades)),
+              ' vezes em que a regra a teve (', hv(x.asset, 'share', PA.pct(h.share)), ' dos pregões de sinal), antes de custos')] : ['sem histórico na regra'])));
+      });
+      out.push(PA.node('div', 'pa-table-wrap', PA.node('table', 'pa-table', PA.node('thead', null, PA.node('tr', null, PA.node('th', null, 'Ação'),
+        PA.node('th', 'pa-num', 'Quanto do dinheiro'), PA.node('th', null, 'A regra com esta ação, 2006–2026'))), PA.node('tbody', null, ...body))));
     }
     el.replaceChildren(...out);
   });
 
-  // Today's stocks of the strategy, with the trade.
+  // Today's stocks of the strategy: how much, where to sell, why, and how the method did with each.
   dash.draw('pk-top', (tb) => {
     const rows = PA.rows('picks_strategy');
     if (!rows) { tb.replaceChildren(); return; }
     if (!rows.length) {
-      const td = PA.node('td', null, alloc() ? 'A estratégia da B3 não usa alvo e stop: o que comprar hoje está acima.' : 'Hoje a regra não compra nenhuma ação.');
-      td.colSpan = 10;
+      const td = PA.node('td', null, alloc() ? 'A estratégia da B3 não usa stop nem alvo: o que fazer hoje está acima.' : 'Hoje a regra não compra nenhuma ação.');
+      td.colSpan = 7;
       tb.replaceChildren(PA.node('tr', null, td));
       return;
     }
+    const hist = PA.rows('search8_history') || [];
     const v = (r, f, t) => PA.v(t, 'picks_strategy', f, { ticker: r.ticker });
-    tb.replaceChildren(...rows.map((r) => PA.node('tr', null,
-      PA.node('td', 'pa-num', v(r, 'rank', PA.int(r.rank))),
-      PA.node('td', null, chip(r.ticker)),
-      PA.node('td', 'pa-num', v(r, 'weight', PA.pct(r.weight))),
-      PA.node('td', 'pa-num', v(r, 'close', PA.price(r.close))),
-      PA.node('td', 'pa-num', v(r, 'stop_price', PA.price(r.stop_price)), PA.node('div', 'pa-small', '−', v(r, 'stop', PA.pct(r.stop)))),
-      PA.node('td', 'pa-num', v(r, 'alvo_price', PA.price(r.alvo_price)), PA.node('div', 'pa-small', '+', v(r, 'alvo', PA.pct(r.alvo)))),
-      PA.node('td', 'pa-num', v(r, 'p_alvo', PA.pct(r.p_alvo)), ' · ', v(r, 'p_stop', PA.pct(r.p_stop)), ' · ', v(r, 'p_prazo', PA.pct(r.p_prazo))),
-      PA.node('td', 'pa-num', v(r, 'ev', PA.spct(r.ev, 2))),
-      PA.node('td', null, stageBadge(r)),
-      PA.node('td', 'pa-num', v(r, 'dist200', PA.spct(r.dist200))))));
+    const se = PA.MK.code === 'SE';
+    tb.replaceChildren(...rows.map((r) => {
+      const h = hist.find((x) => x.ticker === r.ticker);
+      const hv = (f, t) => PA.v(t, 'search8_history', f, { ticker: r.ticker });
+      const metodo = se ? ['correlação com o mercado ', PA.num(-Number(r.score)), ' (mais baixa que ', v(r, 'pct_metodo', PA.int(r.pct_metodo)), '% das ações)']
+        : ['momento ', PA.spct(100 * Number(r.score)), ' (maior que ', v(r, 'pct_metodo', PA.int(r.pct_metodo)), '% das ações)'];
+      return PA.node('tr', null,
+        PA.node('td', null, chip(r.ticker), PA.node('div', 'pa-small', String(r.stage_label || '').replace('Stage 2 Alta - ', 'Alta, ').replace('Stage ', 'Estágio '))),
+        PA.node('td', 'pa-num', PA.node('b', null, v(r, 'weight', PA.pct(r.weight)))),
+        PA.node('td', 'pa-num', v(r, 'close', PA.price(r.close))),
+        PA.node('td', 'pa-num', v(r, 'stop_price', PA.price(r.stop_price)), PA.node('div', 'pa-small', '−', v(r, 'stop', PA.pct(r.stop)))),
+        PA.node('td', 'pa-num', v(r, 'alvo_price', PA.price(r.alvo_price)), PA.node('div', 'pa-small', '+', v(r, 'alvo', PA.pct(r.alvo)))),
+        PA.node('td', 'pa-wrap', 'nota ', PA.node('b', null, v(r, 'pct_key', PA.int(r.pct_key))), ' de 100',
+          PA.node('div', 'pa-small', 'chance de alvo ', v(r, 'p_alvo', PA.pct(r.p_alvo)), ' (melhor que ', v(r, 'pct_palvo', PA.int(r.pct_palvo)), '% das ações); ', ...metodo)),
+        PA.node('td', 'pa-wrap', ...(h ? [PA.node('b', null, hv('mean', PA.spct(h.mean, 2))), ' por compra',
+          PA.node('div', 'pa-small', 'ganhou em ', hv('win', PA.pct(h.win)), ' das ', hv('trades', PA.int(h.trades)), ' compras (escolhida em ', hv('share', PA.pct(h.share)),
+            ' dos pregões); bateu o alvo em ', hv('hit', PA.pct(h.hit)), ' e o stop em ', hv('stop', PA.pct(h.stop)))] : ['—'])));
+    }));
   });
 
   // Why buy when the stop is more likely than the target.
@@ -319,6 +393,7 @@
   });
 
   dash.draw('pk-foot', (el) => {
+    if (alloc()) { el.textContent = 'Rendimentos do passado, depois de custos; não garantem os do futuro. Não é recomendação de investimento.'; return; }
     const rows = PA.rows('picks_strategy');
     const st = (PA.rows(SS) || [])[0];
     if (!rows || !st) { el.textContent = '—'; return; }

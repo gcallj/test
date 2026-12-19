@@ -1335,7 +1335,7 @@ def search8_files(s7_state: list) -> dict:
 
     out = REPO_ROOT / "output" / "strategy_search8"
     tabs = {k: pd.read_csv(out / f"{k}.csv") for k in ("verdict", "returns", "pbo")}
-    verdict, state = [], []
+    verdict, state, hist = [], [], []
     for name in T.HOME:
         mk = MK_CODE[name]
         v = tabs["verdict"][tabs["verdict"].market == name].sort_values("t", ascending=False)
@@ -1368,8 +1368,32 @@ def search8_files(s7_state: list) -> dict:
               "best_sharpe": _num(float(best_sharpe.sharpe), 2), "pbo": _pct(float(pb.pbo), 1)}
         if mod == "vt":  # today's share invested: the rule's last 12 periods, from the longest grid
             st["vt_exposure"] = _pct(_vt_today(name, rule), 1)
+        st["next_date"] = _next_session(st.get("date", ""), 20)
         state.append(st)
-    return {"search8_verdict": (verdict, []), "search8_state": (state, [])}
+        if name == "Suécia" and len(ok):  # how the card's rule did with each stock
+            hist += [{"mk": mk, "rule": rule, "ticker": _short(r.ticker), "share": _pct(r.share, 1), "trades": int(r.n),
+                      "mean": _pct(r["mean"], 2), "win": _pct(r.win, 0), "hit": _pct(r.hit, 0), "stop": _pct(r.stop, 0)}
+                     for _, r in _history8(name, rule).iterrows()]
+    return {"search8_verdict": (verdict, []), "search8_state": (state, []), "search8_history": (hist, [])}
+
+
+def _next_session(date: str, n: int) -> str:
+    """About n sessions after a date (business days; holidays not counted)."""
+    if not date:
+        return ""
+    return str(pd.bdate_range(pd.Timestamp(date) + pd.Timedelta(days=1), periods=n)[-1].date())
+
+
+def _history8(name: str, rule: str) -> pd.DataFrame:
+    """strategy_search8.history for the market's panel."""
+    from analysis.prob_engine import strategy_search6 as S6
+    from analysis.prob_engine import strategy_search7 as S7
+    from analysis.prob_engine import strategy_search8 as T
+    from analysis.prob_engine.data import REPO_ROOT
+    stocks, pool, scale, index, _ = S6.load(name)
+    panel = pd.read_pickle(REPO_ROOT / "output" / "strategy_search6" / "panel.pkl")
+    df = S7.attach(panel[panel.market == name].drop(columns="market").reset_index(drop=True), name, stocks, index)
+    return T.history(df, rule)
 
 
 def _vt_today(name: str, rule: str) -> float:
@@ -1434,13 +1458,17 @@ def search9_files() -> dict:
               **({f"mom_{k}": _pct(float(m[f"mom_{k}"]), 1) for k in ("brasil", "eua", "ouro", "cdi")} if m is not None else {}),
               **{f"{k}_{x}": (_pct(float(chk.loc[k, x]), 1) if x != "sharpe" else _num(float(chk.loc[k, x]), 2))
                  for k in chk.index for x in ("cagr", "cagr_h1", "cagr_h2", "sharpe", "maxdd")},
-              "pbo": _pct(float(pb.pbo), 1)}]
+              "pbo": _pct(float(pb.pbo), 1), "next_date": _next_session(str(m.date) if m is not None else "", 20)}]
+    hb = T.history(*T.load_assets(), rule=rule) if rule else pd.DataFrame(columns=["ticker", "n", "mean", "win", "share"])
+    history = [{"mk": "B3", "rule": rule, "ticker": _short(r.ticker), "share": _pct(r.share, 1), "trades": int(r.n),
+                "mean": _pct(r["mean"], 2), "win": _pct(r.win, 0)} for _, r in hb.iterrows()]
     today = [{"mk": "B3", "rule": r.rule, "asset": r.asset.replace(".SA", ""), "kind": r.kind, "weight": _pct(r.weight, 1)}
              for _, r in now.iterrows()]
     here = Path(__file__).parent
     code = [{"label": "strategy_search9.py", "value": (here / "strategy_search9.py").read_text(), "type": "code",
              "lang": "python"}]
-    return {"search9_verdict": (rows, code), "search9_state": (state, []), "search9_today": (today, [])}
+    return {"search9_verdict": (rows, code), "search9_state": (state, []), "search9_today": (today, []),
+            "search9_history": (history, [])}
 
 
 def write_all(out_dir: str = ALL_OUT) -> dict:

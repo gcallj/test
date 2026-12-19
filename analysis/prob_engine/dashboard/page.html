@@ -25,18 +25,28 @@
 <section class="pa-panel" id="hoje" role="tabpanel" aria-labelledby="tab-hoje">
 <h2 class="pa-title pa-print-only">Hoje</h2>
 <section class="pa-card" id="ranking-poucas" data-embeddable>
-  <h2 class="pa-h2">Estratégia para comprar poucas ações</h2>
-  <div class="pa-section" data-draw="pk-strategy" data-source="search8_state search8_verdict search9_state search9_verdict">—</div>
+  <h2 class="pa-h2">O que fazer hoje</h2>
+  <div class="pa-section" data-draw="pk-decision" data-source="search8_state search8_verdict search9_state search9_verdict">—</div>
 <!--b3-->
-  <div class="pa-section" data-draw="pk-alloc" data-source="search9_state search9_today">—</div>
+  <div class="pa-section" data-draw="pk-alloc" data-source="search9_state search9_today search9_history">—</div>
 <!--/b3-->
+<!--se-->
   <div class="pa-table-wrap">
     <table class="pa-table" id="tabela-estrategia">
-      <thead><tr><th class="pa-num">#</th><th>Ação</th><th class="pa-num">Peso</th><th class="pa-num">Compra</th><th class="pa-num">Stop</th><th class="pa-num">Alvo</th><th class="pa-num">Chances: alvo · stop · prazo</th><th class="pa-num">Retorno esperado</th><th>Estágio</th><th class="pa-num">Contra a média de 200</th></tr></thead>
-      <tbody data-draw="pk-top" data-source="picks_strategy search9_state"></tbody>
+      <thead><tr><th>Ação</th><th class="pa-num">Quanto do dinheiro</th><th class="pa-num">Compra</th><th class="pa-num">Stop: vender se cair a</th><th class="pa-num">Alvo: vender se subir a</th><th>Por que está na lista</th><th>O método com esta ação, 2016–2026</th></tr></thead>
+      <tbody data-draw="pk-top" data-source="picks_strategy search9_state search8_history"></tbody>
     </table>
   </div>
-  <div class="pa-section" data-draw="pk-why" data-source="search7_plans search8_state search9_state">—</div>
+<!--/se-->
+  <details class="pa-more" id="como-funciona">
+    <summary>Como o método escolhe e o que pesa</summary>
+    <div class="pa-section" data-draw="pk-method" data-source="search8_state search9_state">—</div>
+    <div class="pa-section" data-draw="pk-why" data-source="search7_plans search8_state search9_state">—</div>
+  </details>
+  <details class="pa-more" id="quanto-rendeu">
+    <summary>Quanto rendeu e quão confiável é</summary>
+    <div class="pa-section" data-draw="pk-strategy" data-source="search8_state search8_verdict search9_state search9_verdict">—</div>
+  </details>
   <p class="pa-small" data-draw="pk-foot" data-source="picks_strategy search8_state">—</p>
   <details class="pa-more" id="ranking-todas">
     <summary>Todas as ações, em outras ordens e com filtros</summary>

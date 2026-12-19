@@ -1143,6 +1143,24 @@ class StrategySearch8Test(unittest.TestCase):
         self.assertAlmostEqual(e[-1], 0.15 / (np.std(wild[-12:], ddof=1) * np.sqrt(R.PERIODS_PER_YEAR)))
         self.assertTrue(np.all(np.diff(e[21:33]) <= 1e-12))  # falls as the wild periods fill the window
 
+    def test_history_per_stock(self):
+        from analysis.prob_engine import strategy_search8 as S8
+        g = pd.DataFrame({"ticker": list("abcdef"), "p_alvo": 0.5, "ev": 0.0, "score": 1.0, "sigma": 0.02,
+                          "mom12": [0.6, 0.5, 0.4, 0.3, 0.2, 0.1], "beta": 0.0, "outro": 0.0, "idx_up": True,
+                          "above": True, "stage": 3, "ret": [0.10, 0.20, 0.30, 0.40, 0.50, 0.60],
+                          "code": [1, 0, -1, 1, 0, -1]})
+        day2 = g.assign(mom12=g.mom12[::-1].values, ret=-g.ret)  # buys f e d c b, all losing
+        df = pd.concat([g.assign(date="2020-01-02"), day2.assign(date="2020-01-03")], ignore_index=True)
+        h = S8.history(df, "mom12_todas_5").set_index("ticker")
+        self.assertEqual(sorted(h.index), list("abcdef"))
+        self.assertEqual((int(h.n["a"]), int(h.n["c"]), int(h.n["f"])), (1, 2, 1))
+        np.testing.assert_allclose(h.share[["a", "c", "f"]], [0.5, 1.0, 0.5])
+        self.assertAlmostEqual(float(h["mean"]["a"]), 0.10)
+        self.assertAlmostEqual(float(h["mean"]["c"]), 0.0)
+        np.testing.assert_allclose(h.win[["a", "c", "f"]], [1.0, 0.5, 0.0])
+        np.testing.assert_allclose(h.hit[["a", "c", "d"]], [1.0, 0.0, 1.0])
+        np.testing.assert_allclose(h.stop[["a", "c", "f"]], [0.0, 1.0, 1.0])
+
 
 class StrategySearch9Test(unittest.TestCase):
     def sg(self, **kw):
@@ -1212,6 +1230,22 @@ class StrategySearch9Test(unittest.TestCase):
         js = S9.signal_index(cal, 0)
         self.assertTrue((np.diff(js) == S9.Z).all())
         self.assertGreaterEqual(cal[js[0]], pd.Timestamp(S9.START))
+
+    def test_history_counts_the_stock_part(self):
+        from analysis.prob_engine import strategy_search9 as S9
+        cal, idx, cdi, stocks = S9.fake_assets()
+        end = "2009-12-31"
+        cal = cal[cal <= end]
+        args = (cal, idx.loc[:end], cdi.loc[:end], stocks.loc[:end])
+        n_sig = sum(len(S9.signal_index(cal, off)) for off in range(S9.Z))
+        always = S9.history(*args, rule="mom10")
+        switch = S9.history(*args, rule="mom10_gem")
+        for h in (always, switch):
+            self.assertTrue(set(h.ticker) <= set(stocks.columns))
+            np.testing.assert_allclose(h.share, h.n / n_sig)
+            self.assertTrue(h.win.between(0, 1).all())
+        self.assertLessEqual(int(always.n.sum()), 10 * n_sig)
+        self.assertLess(int(switch.n.sum()), int(always.n.sum()))  # the switch is out of stocks some of the time
 
 
 class SinglePageTest(unittest.TestCase):

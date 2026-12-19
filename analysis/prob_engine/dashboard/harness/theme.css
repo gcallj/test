@@ -1,3 +1,5 @@
 /* Stand-ins for the Data type's theme tokens, so the page renders outside the type. */
 :root{--color-bg:#fff;--color-fg:#111;--color-fg-muted:#666;--color-panel:#fff;--color-border-line:#ddd;--cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:12px;--cds-gap-lg:20px;--cds-pad-lg:16px;--cds-pad-md:12px;--cds-pad-sm:8px;--cds-radius:8px;--cds-font-size-title:28px;--cds-font-size-heading:20px;--cds-font-size-body:15px;--cds-font-size-caption:12px;--cds-text-secondary:#666;--cds-chart-axis:#bbb;--cds-chart-reference:#999;--color-warn:#e0a000;--cds-surface-popover:#fff;--cds-border:#ccc;--color-ok:#2f8a4c;--color-bad:#c4453a;--cds-chart-muted:#a3a7ad;--cds-chart-grid:#eee;--cds-shadow-popover:0 2px 8px rgba(0,0,0,.15);}
 body{font-family:sans-serif;margin:16px;}
+/* As in the type's own stylesheet: hidden always hides, even where a class sets display. */
+[hidden]:where(:not([hidden=until-found])){display:none!important}

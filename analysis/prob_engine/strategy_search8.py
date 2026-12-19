@@ -323,3 +323,25 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------- for the dashboard, not part of the test
+
+def history(df: pd.DataFrame, rule: str) -> pd.DataFrame:
+    """How a rule did with each stock it bought, 2016–2026: every signal day
+    of the panel (a day's trade is the 20-session trade bought at the next
+    close, with the rule's plan), per stock the share of days it was bought,
+    the mean trade after costs, the share that gained and that hit the target
+    and the stop."""
+    rows = []
+    for d, g in df.groupby("date"):
+        h, n, w = picks(g, rule)
+        rows += [(r.ticker, float(r.ret), int(r.code)) for r in h.itertuples()]
+    t = pd.DataFrame(rows, columns=["ticker", "ret", "code"])
+    days = df.date.nunique()
+    out = t.groupby("ticker").agg(n=("ret", "size"), mean=("ret", "mean"),
+                                  win=("ret", lambda s: float((s > 0).mean())),
+                                  hit=("code", lambda s: float((s == 1).mean())),
+                                  stop=("code", lambda s: float((s == -1).mean()))).reset_index()
+    out["share"] = out.n / days
+    return out
