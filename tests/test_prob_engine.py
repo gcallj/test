@@ -1012,6 +1012,93 @@ class StrategySearch6Test(unittest.TestCase):
         self.assertAlmostEqual(mine[2], p_alvo)
 
 
+class StrategySearch7Test(unittest.TestCase):
+    def test_rules_plans_and_labels(self):
+        from analysis.prob_engine import strategy_search6 as S6
+        from analysis.prob_engine import strategy_search7 as S7
+        self.assertEqual((len(S7.NEW_RULES), len(S7.RULES), len(set(S7.RULES))), (34, 60, 60))
+        self.assertEqual(S7.RULES[:26], S6.RULES)
+        self.assertEqual((len(S7.PLANS), len(S7.ALT), S7.BASE in S7.ALT), (17, 16, False))
+        for r in S7.RULES:
+            self.assertTrue(S7.label(r))
+        for p in S7.PLANS:
+            self.assertTrue(S7.plan_label(p))
+        sig = np.array([0.01, 0.02])
+        tgt, stp = S7.plan_levels(S7.BASE, sig)
+        for k, s in enumerate(sig):
+            self.assertEqual((tgt[k], stp[k]), S6.levels(float(s)))
+        tgt, stp = S7.plan_levels("fixo_8_20", sig)
+        self.assertAlmostEqual(np.expm1(tgt[0]), 0.20)
+        self.assertAlmostEqual(-np.expm1(-stp[1]), 0.08)
+        tgt, stp = S7.plan_levels("k2_sem_alvo", sig)
+        self.assertTrue(np.isinf(tgt).all() and np.isfinite(stp).all())
+        self.assertTrue(all(np.isinf(x).all() for x in S7.plan_levels("segurar", sig)))
+
+    def test_picks_keep_test16_and_add_the_new_scores(self):
+        from analysis.prob_engine import strategy_search6 as S6
+        from analysis.prob_engine import strategy_search7 as S7
+        g = pd.DataFrame({"ticker": list("abcdef"), "p_alvo": [0.9, 0.8, 0.7, 0.6, 0.5, 0.4],
+                          "ev": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5], "score": [1, 2, 3, 4, 5, 6],
+                          "sigma": [0.03, 0.01, 0.02, 0.04, 0.05, 0.06],
+                          "mom12": [0.5, np.nan, 0.1, 0.2, 0.3, 0.4], "beta": [-1.0, -0.5, -0.9, -1.2, -0.7, -0.8],
+                          "outro": [6, 5, 4, 3, 2, 1], "idx_up": True,
+                          "above": [False, True, True, True, False, True], "stage": [3, 3, 8, 4, 3, 1],
+                          "ret": [0.10, 0.20, 0.30, 0.40, 0.50, 0.60], "code": [1, 0, -1, 1, 0, -1]})
+        for r in S6.RULES:
+            want, n = S6.picks(g, r)
+            got, m = S7.picks(g, r)
+            self.assertEqual((list(got.ticker), m), (list(want.ticker), n))
+        # the buying score: ranks of ev (f best), p_alvo (a best) and the shorter stop (b best)
+        nota = ((g.ev.rank(pct=True) + g.p_alvo.rank(pct=True) + (-g.sigma).rank(pct=True)) / 3).to_numpy()
+        want = list(g.ticker.to_numpy()[np.argsort(-nota, kind="stable")][:3])
+        self.assertEqual(list(S7.picks(g, "nota_todas_3")[0].ticker), want)
+        self.assertEqual(list(S7.picks(g, "risco_todas_3")[0].ticker), ["b", "c", "a"])
+        self.assertEqual(list(S7.picks(g, "risco_mm200_3")[0].ticker), ["b", "c", "d"])
+        self.assertEqual(list(S7.picks(g, "mom12_todas_5")[0].ticker), list("afedc"))  # b has no score
+        self.assertEqual(list(S7.picks(g, "beta_todas_3")[0].ticker), ["b", "e", "f"])
+        self.assertEqual(list(S7.picks(g, "evr_todas_3")[0].ticker), ["b", "c", "f"])  # b and c tie at 10: by ticker
+        self.assertEqual(list(S7.picks(g, "combo_todas_3_ind")[0].ticker), list(S6.picks(g, "combo_todas_3")[0].ticker))
+        h, n = S7.picks(g.assign(idx_up=False), "combo_todas_3_ind")
+        self.assertEqual((len(h), n, S7.period_return(h, n, 0.01)), (0, 3, 0.01))
+        h, n = S7.picks(g, "nota_estagio_5")  # above and stage 3 or 4: b and d
+        self.assertAlmostEqual(S7.period_return(h, n, 0.01), (0.20 + 0.40) / 5 + 0.01 * 3 / 5)
+
+    def test_each_plan_exits_where_it_should(self):
+        from types import SimpleNamespace
+        from analysis.prob_engine import strategy_search6 as S6
+        from analysis.prob_engine import strategy_search7 as S7
+        from analysis.prob_engine.features import forward_paths
+        n = 100
+        c = np.full(n, 100.0)
+        c[12:] = 130.0  # the day after the entry the price jumps 30%
+        px = pd.DataFrame({"High": c, "Low": c, "Close": c})
+        p = forward_paths(px, 60)
+        a = SimpleNamespace(up=p["up"], down=p["down"], ret=p["ret"], sigma=np.full(n, 0.02), day=np.arange(n) + 19000)
+        df = pd.DataFrame({"date": [pd.Timestamp(np.datetime64(19010, "D"))], "ticker": ["x"], "sigma": [0.02]})
+        out = S7.outcomes(df, {"x": a}).iloc[0]
+        code, ret, hold = S6.realized(a, 10)
+        self.assertEqual((out[f"code_{S7.BASE}"], out[f"ret_{S7.BASE}"]), (code, ret))
+        self.assertEqual(out["code_segurar"], 0)
+        self.assertAlmostEqual(out["ret_segurar"], hold)
+        self.assertAlmostEqual(out["ret_k1_sem_alvo"], hold)
+        self.assertEqual(out["code_fixo_8_20"], 1)
+        self.assertAlmostEqual(out["ret_fixo_8_20"], 0.20 - S6.COST)
+
+    def test_random_walk_and_index_flag(self):
+        from analysis.prob_engine import strategy_search7 as S7
+        rw = S7.random_walk(paths=20_000).set_index("plan")
+        # a driftless walk reaches -1 deviation of 20 days about 30% of the time, +2 deviations about 4%
+        self.assertTrue(0.25 < rw.loc["k1_rr2", "rw_stop"] < 0.35)
+        self.assertTrue(0.02 < rw.loc["k1_rr2", "rw_hit"] < 0.06)
+        self.assertGreater(rw.loc["k0.5_rr1", "rw_hit"], rw.loc["k2_rr3", "rw_hit"])
+        idx = pd.Series(np.r_[np.linspace(100, 200, 300), np.linspace(200, 100, 100)],
+                        index=pd.bdate_range("2020-01-01", periods=400))
+        up = S7.index_up(idx)
+        self.assertFalse(up.iloc[150])  # not enough sessions for the average
+        self.assertTrue(up.iloc[299])
+        self.assertFalse(up.iloc[399])
+
+
 class SinglePageTest(unittest.TestCase):
     def test_market_blocks_and_words(self):
         import importlib.util
