@@ -66,7 +66,7 @@
       z: Number(p.z ?? 20) || 20,
       ticker: p[key('ticker')] || PA.MK.defTicker,
       cls: p.cls ?? '',
-      sort: p.sort || 'mom_pct',
+      sort: p.sort || 'hoje_ord',
       vcls: p.vcls || 'Ação',
       rt: p.rt || 'up_5_20',
       sh: Number(p.sh ?? 60) || 60,
@@ -77,6 +77,7 @@
       pk_sort: p.pk_sort || '',
       pk_mm200: p.pk_mm200,
       pk_stage: p.pk_stage,
+      pk_acao: p.pk_acao,
     };
   };
   const kept = new Map();

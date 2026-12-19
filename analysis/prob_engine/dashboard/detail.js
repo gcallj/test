@@ -301,7 +301,7 @@
     const p = PA.params();
     const d = dash.data('ranking');
     if (d.status !== 'ok' || !Array.isArray(d.data)) {
-      tb.replaceChildren(PA.node('tr', null, Object.assign(PA.node('td', null, d.status === 'error' ? 'Falha ao carregar.' : '—'), { colSpan: 11 })));
+      tb.replaceChildren(PA.node('tr', null, Object.assign(PA.node('td', null, d.status === 'error' ? 'Falha ao carregar.' : '—'), { colSpan: 12 })));
       return;
     }
     let rows = d.data.filter((r) => (!p.cls || r.cls === p.cls) && (!p.reco || r.reco === p.reco));
@@ -314,9 +314,19 @@
       if (x === null || y === null) return (x === null) - (y === null) || d3.ascending(a.ticker, b.ticker);
       return y - x || d3.ascending(a.ticker, b.ticker);
     });
+    // What today's rule (the card in tab Hoje) does with the asset: buys it, or its place in the rule's order, or why it is out.
+    const hoje = (r) => {
+      if (r.hoje_compra === true) {
+        return [PA.node('b', null, '✓ compra, ', PA.pct(r.hoje_peso)), PA.node('div', 'pa-small', `${PA.int(r.hoje_pos)}ª na ordem · nota ${PA.int(r.hoje_nota)}`)];
+      }
+      if (r.hoje_pos !== null && r.hoje_pos !== undefined) {
+        return [`${PA.int(r.hoje_pos)}ª · nota ${PA.int(r.hoje_nota)}`, PA.node('div', 'pa-small', r.hoje_motivo || '')];
+      }
+      return [PA.node('span', 'pa-muted', 'fora'), PA.node('div', 'pa-small', r.hoje_motivo || (r.cls === 'Ação' ? '' : 'não é ação'))];
+    };
     tb.replaceChildren(...rows.map((r) => {
       const tr = PA.node('tr', r.ticker === p.ticker ? 'pa-sel' : null,
-        PA.node('td', null, r.ticker), PA.node('td', null, PA.badge(r.reco)), PA.node('td', null, r.cls), PA.node('td', null, r.stage ?? '—'),
+        PA.node('td', null, r.ticker), PA.node('td', 'pa-wrap', ...hoje(r)), PA.node('td', 'pa-muted', r.reco ? String(r.reco).toLowerCase() : '—'), PA.node('td', null, r.cls), PA.node('td', null, r.stage ?? '—'),
         PA.node('td', 'pa-num', r.mom_pct === null ? '—' : PA.int(r.mom_pct)),
         PA.node('td', 'pa-num', PA.pct(r.p_up)), PA.node('td', 'pa-num', PA.pct(r.p_down)),
         PA.node('td', 'pa-num', PA.pct(r.close_up)), PA.node('td', 'pa-num', r.stop === null ? '—' : '−' + PA.pct(r.stop)),

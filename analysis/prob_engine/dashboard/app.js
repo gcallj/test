@@ -66,10 +66,10 @@ dash.calc('mercado', {
 });
 
 dash.calc('ranking', {
-  inputs: ['snapshot', 'tickers', 'dist', 'reco', 'plan'],
+  inputs: ['snapshot', 'tickers', 'dist', 'reco', 'plan', 'today_rule'],
   title: 'Ranking no movimento e prazo escolhidos',
-  description: 'Uma linha por ativo com a recomendação de hoje, as chances do movimento e prazo selecionados, o estágio, o percentil do ativo na nota do método do painel, o stop de proteção opcional para o prazo (1,5 desvio-padrão do retorno do prazo), a volatilidade e o resultado do teste fora da amostra.',
-  fn: (snapshot, tickers, dist, reco, plan) => {
+  description: 'Uma linha por ativo com o que a regra de hoje (o cartão da aba Hoje) faz com ele (posição, nota, compra ou motivo de ficar fora), o sinal do método anterior, as chances do movimento e prazo selecionados, o estágio, o percentil do ativo na nota do método do painel, o stop de proteção opcional para o prazo (1,5 desvio-padrão do retorno do prazo), a volatilidade e o resultado do teste fora da amostra.',
+  fn: (snapshot, tickers, dist, reco, plan, todayRule) => {
     const p = dash.params() || {};
     const y = Number(p.y ?? 5) || 5;
     const z = Number(p.z ?? 20) || 20;
@@ -78,11 +78,15 @@ dash.calc('ranking', {
     const closeUp = new Map(ownRows(dist).filter((d) => Number(d.z) === z).map((d) => [d.ticker, d.p_close_up]));
     const rec = new Map(ownRows(reco).map((r) => [r.ticker, r]));
     const stop = new Map(ownRows(plan).filter((r) => Number(r.z) === z && r.default === true).map((r) => [r.ticker, r.stop]));
+    const today = new Map(ownRows(todayRule).map((r) => [r.ticker, r]));
     return ownRows(snapshot)
       .filter((r) => Number(r.y) === y && Number(r.z) === z)
       .map((r) => {
         const t = byTicker.get(r.ticker) || {};
+        const h = today.get(r.ticker);
         return {
+          hoje_ord: h && h.pos ? (h.compra ? 2000 : 1000) - Number(h.pos) : null, hoje_pos: h ? h.pos : null, hoje_nota: h ? h.nota : null,
+          hoje_compra: h ? h.compra : null, hoje_peso: h ? h.peso : null, hoje_motivo: h ? h.motivo : null,
           mk, ticker: r.ticker, cls: r.cls, stage: t.stage ?? null,
           mom_pct: rec.get(r.ticker)?.pct ?? null,
           reco: rec.get(r.ticker)?.reco ?? null, stop: stop.get(r.ticker) ?? null,

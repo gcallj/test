@@ -119,7 +119,7 @@
   <div class='pa-state' data-draw='tk-state'>—</div>
 
   <div class='pa-hero'>
-    <div class='pa-reco' id='recomendacao' data-draw='reco-card' data-source='reco reco_now mom_summary carteira_info picks picks_strategy search9_state search9_today'>—</div>
+    <div class='pa-reco' id='recomendacao' data-draw='reco-card' data-source='reco reco_now mom_summary carteira_info today_rule'>—</div>
     <div class='pa-kpis'>
       <div class='pa-kpi pa-kpi-ok' id='kpi-subir'>
         <div class='pa-kpi-label'>Chance de <b>subir</b> <span data-draw='lbl-y'>—</span> ou mais em algum momento dos próximos <span data-draw='lbl-z'>—</span></div>
@@ -193,8 +193,8 @@
 <section class='pa-card' id='ranking'>
   <h2 class='pa-h2'>Todos os ativos no movimento e prazo escolhidos</h2>
   <div class='pa-controls'>
-    <label>Recomendação
-      <select class='dash-select' id='sel-reco' aria-label='Recomendação'>
+    <label>Sinal do método anterior
+      <select class='dash-select' id='sel-reco' aria-label='Sinal do método anterior'>
         <option value=''>Todas</option><option value='COMPRAR'>COMPRAR</option><option value='NEUTRO'>NEUTRO</option><option data-mk='B3' value='EVITAR'>EVITAR</option><option value='SEM SINAL'>SEM SINAL</option>
       </select>
     </label>
@@ -205,17 +205,17 @@
     </label>
     <label>Ordenar por
       <select class='dash-select' id='sel-sort' aria-label='Ordenar'>
-        <option value='mom_pct'>Melhor nota do método</option><option value='p_up'>Maior chance de subir</option><option value='p_down'>Maior chance de cair</option><option value='close_up'>Maior chance de fechar acima</option><option value='stop'>Stop mais largo</option><option value='vol_ann'>Maior volatilidade</option><option value='ticker'>Ativo (A–Z)</option>
+        <option value='hoje_ord'>Ordem da regra de hoje</option><option value='mom_pct'>Melhor nota do método</option><option value='p_up'>Maior chance de subir</option><option value='p_down'>Maior chance de cair</option><option value='close_up'>Maior chance de fechar acima</option><option value='stop'>Stop mais largo</option><option value='vol_ann'>Maior volatilidade</option><option value='ticker'>Ativo (A–Z)</option>
       </select>
     </label>
   </div>
-  <p class='pa-small'>Clique numa linha para abrir o ativo. As chances diferem entre ativos sobretudo pela volatilidade; a recomendação vem só do método do painel.</p>
+  <p class='pa-small'>Clique numa linha para abrir o ativo. Regra de hoje: o que o cartão “O que fazer hoje” faz com o ativo — compra (com a parte do dinheiro), ou a posição e a nota dele na ordem da regra e por que fica fora; é a mesma ordem de “Todas as ações”, na aba Hoje. O sinal do método anterior fica só como referência. As chances e o stop de 1,5 desvio são do movimento e do prazo escolhidos acima, não do cartão; o stop de compra de hoje está no cartão. As chances diferem entre ativos sobretudo pela volatilidade.</p>
   <div class='pa-table-wrap'>
     <table class='pa-table' data-source='ranking' data-row-key='ticker'>
       <thead><tr>
-        <th data-field='ticker'>Ativo</th><th data-field='reco'>Recomendação</th><th data-field='cls'>Classe</th><th data-field='stage'>Estágio (regra do GA)</th><th class='pa-num' data-field='mom_pct'><span data-mk='B3'>Momento 12m (percentil)</span><span data-mk='SE' hidden>Nota do método (percentil)</span></th>
+        <th data-field='ticker'>Ativo</th><th data-field='hoje_ord'>Regra de hoje</th><th data-field='reco'>Sinal do método anterior</th><th data-field='cls'>Classe</th><th data-field='stage'>Estágio (regra do GA)</th><th class='pa-num' data-field='mom_pct'><span data-mk='B3'>Momento 12m (percentil)</span><span data-mk='SE' hidden>Nota do método (percentil)</span></th>
         <th class='pa-num' data-field='p_up'>Chance de subir</th><th class='pa-num' data-field='p_down'>Chance de cair</th>
-        <th class='pa-num' data-field='close_up'>Fecha acima</th><th class='pa-num' data-field='stop'>Stop de proteção</th><th class='pa-num' data-field='vol_ann'>Vol. ao ano</th><th data-field='reliability'>Método no teste fora da amostra</th>
+        <th class='pa-num' data-field='close_up'>Fecha acima</th><th class='pa-num' data-field='stop'>Stop de 1,5 desvio no prazo</th><th class='pa-num' data-field='vol_ann'>Vol. ao ano</th><th data-field='reliability'>Método no teste fora da amostra</th>
       </tr></thead>
       <tbody data-draw='ranking-body'></tbody>
     </table>

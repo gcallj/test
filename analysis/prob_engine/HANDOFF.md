@@ -110,6 +110,13 @@ o cartão da B3.
     `#carteiras-anteriores`, com o aviso de que não são a decisão de hoje. O sinal por ação desses
     métodos (COMPRAR, NEUTRO, EVITAR) virou "Sinal do método anterior", e o cartão de cada ativo
     diz antes o que a regra de hoje faz com ele.
+  - Uma conta só diz o que a regra de hoje faz com cada ação: o cálculo `today_rule` (em
+    `picks.js`: posição na ordem da regra, nota, compra e peso, ou o motivo de ficar fora). O
+    cartão, o ranking da aba Hoje, a lista da aba Ativos (coluna "Regra de hoje", que é a ordem
+    padrão: `sort` = `hoje_ord` no documento `dash/params` do artefato e no `PA.params`) e o
+    cartão de cada ativo leem dele. Motivo: o usuário viu a TELIA em primeiro na lista de ativos,
+    que estava na ordem da nota do método antigo, e fora do cartão (ela é a 9ª da regra, nota 79,
+    porque a chance de alta é baixa).
   - Ativos: cartão do ativo, chances, plano, gráficos e ranking.
   - O que funciona: veredictos, placar dos métodos do teste que manda no mercado (`#placar`:
     os 68 do teste 14 na B3, os 102 do teste 15 na Suécia), explorador de um método

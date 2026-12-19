@@ -204,25 +204,18 @@
     return box;
   };
 
-  // What the card's rule (tab Hoje) does with a stock today.
+  // What the card's rule (tab Hoje) does with a stock today: the same rows as the card, the ranking and the asset list.
   const todayRule = (t) => {
-    const s9 = (PA.rows('search9_state') || []).find((x) => x.mk === MK.code);
-    if (MK.code === 'B3' && s9 && s9.basis_rule) {
-      if (s9.decision !== 'acoes') return [`fora: a regra da B3 está ${s9.decision === 'eua' ? 'no S&P 500 (IVVB11)' : 'no CDI'} hoje (teste 19).`];
-      const held = (PA.rows('search9_today') || []).some((x) => x.rule === s9.basis_rule && x.kind === 'acao' && x.asset === t);
-      return [held ? 'compra, um décimo do dinheiro (teste 19).' : 'fora das 10 ações que a regra compra hoje (teste 19).'];
-    }
-    const ps = PA.rows('picks_strategy');
-    if (!ps) return null;
-    const p = ps.find((x) => x.ticker === t);
-    const ok = (x) => x !== null && x !== undefined && x !== '';
-    if (p) {
-      return ['compra, ', PA.v(PA.pct(p.weight), 'picks_strategy', 'weight', { ticker: t }), ' do dinheiro',
-        ...(ok(p.stop_price) ? [', stop em ', PA.v(PA.price(p.stop_price), 'picks_strategy', 'stop_price', { ticker: t })] : []), '.'];
-    }
-    const k = (PA.rows('picks') || []).find((x) => x.ticker === t);
-    if (k && k.acima_caixa === false) return [`fora: rendeu menos que o ${MK.cash} em 12 meses.`];
-    return ['fora das ações que a regra compra hoje.'];
+    const x = (PA.rows('today_rule') || []).find((r) => r.ticker === t);
+    if (!x) return null;
+    const v = (f, txt) => PA.v(txt, 'today_rule', f, { ticker: t });
+    const pos = () => [v('pos', PA.int(x.pos)), 'ª na ordem da regra, nota ', v('nota', PA.int(x.nota)), ' de 100'];
+    if (x.compra) return ['compra, ', v('peso', PA.pct(x.peso)), ' do dinheiro (', ...pos(), ').'];
+    if (x.pos === null || x.pos === undefined) return [`fora: ${x.motivo}.`];
+    const why = MK.code === 'SE' && x.pct_palvo !== null && x.pct_palvo !== undefined
+      ? [' A nota é a média de duas posições entre as ações que entram: a chance de alta (melhor que ', v('pct_palvo', PA.int(x.pct_palvo)),
+        '% delas) e a nota do método (melhor que ', v('pct_metodo', PA.int(x.pct_metodo)), '%).'] : [];
+    return ['fora: ', ...pos(), `; ${x.motivo}.`, ...why];
   };
 
   dash.draw('reco-card', (el) => {
@@ -230,8 +223,10 @@
     const tk = curTk();
     if (!r || !tk) { PA.empty(el, 'tickers'); return; }
     const rule = todayRule(r.ticker);
+    const now = (PA.rows('today_rule') || []).find((x) => x.ticker === r.ticker);
+    const tone = now ? (now.compra ? 'ok' : 'muted') : (PA.RECO[r.reco] || PA.RECO['SEM SINAL']).tone;  // the card's color is today's rule
     const out = [...(rule ? [PA.node('p', 'pa-reco-why', PA.node('b', null, 'Na regra de hoje: '), ...rule)] : []),
-      PA.node('div', 'pa-kpi-label', 'Sinal do método anterior'), PA.badge(r.reco, true)];
+      PA.node('div', 'pa-kpi-label', 'Sinal do método anterior (só referência): ', PA.node('span', 'pa-muted', r.reco ? String(r.reco).toLowerCase() : '—'))];
     const nRanked = (PA.rows('reco_now') || []).length;
     const w = { ticker: r.ticker };
     if (r.reco !== 'SEM SINAL' && r.method && r.method !== 'mom') {
@@ -243,7 +238,7 @@
         ' · ', PA.v(PA.int(r.rank), 'reco_now', 'rank', w), 'ª menor entre ', PA.int(nRanked), ' ações'));
       if (info) out.push(PA.node('div', 'pa-small', 'O método rendeu ', PA.v(PA.spct(info.alpha), 'carteira_info', 'alpha', { rule: info.rule }),
         ` ao ano acima do ${MK.cash} e de todas as ações, ${MK.period} (t `, PA.v(PA.num(info.t), 'carteira_info', 't', { rule: info.rule }), '). Ver a aba “Hoje”.'));
-      el.setAttribute('data-tone', (PA.RECO[r.reco] || PA.RECO['SEM SINAL']).tone);
+      el.setAttribute('data-tone', tone);
       el.replaceChildren(...out);
       return;
     }
@@ -279,7 +274,7 @@
       }
       out.push(PA.node('div', 'pa-small', 'Use o plano abaixo só para dimensionar o risco.'));
     }
-    el.setAttribute('data-tone', (PA.RECO[r.reco] || PA.RECO['SEM SINAL']).tone);
+    el.setAttribute('data-tone', tone);
     el.replaceChildren(...out);
   });
 

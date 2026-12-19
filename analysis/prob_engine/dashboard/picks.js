@@ -104,6 +104,20 @@
       }));
   };
 
+  // The card's stocks today, with the weight and the levels of its plan.
+  const cardTop = (all, st, mk) => {
+    if (yes(st.default_ind) && !yes(st.index_up)) return [];
+    const n = Number(st.default_n) || 3;
+    const top = rank(all, SORT_KEY(st.default_sort) || 'melhor', yes(st.default_mm200), yes(st.default_stage), n, mk,
+      st.default_cond === 'acao').filter((r) => r.top);
+    const lv = LEVELS[planOf(st)];
+    const share = st.default_mod === 'vt' && has(st.vt_exposure) ? Number(st.vt_exposure) / 100 : 1;
+    const inv = top.map((r) => 1 / Number(r.sigma || 1));
+    const sum = inv.reduce((a, b) => a + b, 0);
+    return top.map((r, i) => ({ ...r, ...lv(r),
+      weight: 100 * share * (st.default_mod === 'inv' ? (inv[i] / sum) * (top.length / n) : 1 / n) }));
+  };
+
   dash.calc('picks_strategy', {
     inputs: ['picks', 'search8_state', 'search9_state'],
     title: 'Ações da estratégia de hoje',
@@ -113,16 +127,47 @@
       const st = own(search8_state, mk)[0] || {};
       const s9 = own(search9_state, mk)[0];
       if (s9 && s9.basis_rule) return [];  // the B3 card holds test 19's allocation
-      if (yes(st.default_ind) && !yes(st.index_up)) return [];
+      return cardTop(own(picks, mk), st, mk);
+    },
+  });
+
+  // Today's rule, stock by stock: its place in the rule's order, its score there, and whether the rule buys it (and with how
+  // much) or why not. The card, the ranking, the asset list and each asset card all read it, so they say the same thing.
+  dash.calc('today_rule', {
+    inputs: ['picks', 'search8_state', 'search9_state', 'search9_today'],
+    title: 'A regra de hoje, ação por ação',
+    description: 'Para cada ação do último fechamento: a posição na ordem da regra do cartão “O que fazer hoje” (pos), a nota de 0 a 100 nessa ordem (nota), se a regra compra (compra) e com que parte do dinheiro (peso), ou por que não (motivo). Na Suécia, as partes da nota: a posição da chance de alta (pct_palvo) e da nota do método (pct_metodo). Na B3, a parte de ações da regra do teste 19: a alta de 12 meses, só a lista do teste 19.',
+    fn: (picks, search8_state, search9_state, search9_today) => {
+      const mk = window.PA.MK.code;
+      const all = own(picks, mk);
+      const st = own(search8_state, mk)[0] || {};
+      const s9 = own(search9_state, mk)[0];
+      if (s9 && s9.basis_rule) {
+        const buys = s9.decision === 'acoes';
+        const held = new Set(own(search9_today, mk).filter((x) => x.rule === s9.basis_rule && x.kind === 'acao').map((x) => x.asset));
+        const pos = new Map(rank(all, 'mom12', false, false, 10, mk, false, true).map((r) => [r.ticker, r]));
+        const out = s9.decision === 'eua' ? 'a regra está no S&P 500 (IVVB11) hoje' : 'a regra está no CDI hoje';
+        return all.map((r) => {
+          const x = pos.get(r.ticker);
+          const yes1 = buys && held.has(r.ticker);
+          return { mk, ticker: r.ticker, pos: x ? x.rank : null, nota: x ? x.pct_key : null, n: 10, compra: yes1, peso: yes1 ? 10 : null,
+            pct_palvo: null, pct_metodo: null,
+            motivo: yes1 ? '' : !x ? (yes(r.lista) ? 'sem 12 meses de preços' : 'fora da lista do teste 19 (não é ação)') : buys ? 'fora das 10 primeiras' : out };
+        });
+      }
       const n = Number(st.default_n) || 3;
-      const top = rank(own(picks, mk), SORT_KEY(st.default_sort) || 'melhor', yes(st.default_mm200), yes(st.default_stage), n, mk,
-        st.default_cond === 'acao').filter((r) => r.top);
-      const lv = LEVELS[planOf(st)];
-      const share = st.default_mod === 'vt' && has(st.vt_exposure) ? Number(st.vt_exposure) / 100 : 1;
-      const inv = top.map((r) => 1 / Number(r.sigma || 1));
-      const sum = inv.reduce((a, b) => a + b, 0);
-      return top.map((r, i) => ({ ...r, ...lv(r),
-        weight: 100 * share * (st.default_mod === 'inv' ? (inv[i] / sum) * (top.length / n) : 1 / n) }));
+      const pos = new Map(rank(all, SORT_KEY(st.default_sort) || 'melhor', yes(st.default_mm200), yes(st.default_stage), n, mk,
+        st.default_cond === 'acao').map((r) => [r.ticker, r]));
+      const buy = new Map(cardTop(all, st, mk).map((r) => [r.ticker, r.weight]));
+      const cash = yes(st.default_ind) && !yes(st.index_up);
+      return all.map((r) => {
+        const x = pos.get(r.ticker);
+        const motivo = buy.has(r.ticker) ? '' : cash ? 'a regra está no caixa hoje'
+          : !x ? (st.default_cond === 'acao' && !yes(r.acima_caixa) ? `rendeu menos que o ${window.PA.MK.cash} em 12 meses` : 'sem nota na regra')
+            : `fora das ${n} primeiras`;
+        return { mk, ticker: r.ticker, pos: x ? x.rank : null, nota: x ? x.pct_key : null, n, compra: buy.has(r.ticker),
+          peso: buy.has(r.ticker) ? buy.get(r.ticker) : null, pct_palvo: x ? x.pct_palvo : null, pct_metodo: x ? x.pct_metodo : null, motivo };
+      });
     },
   });
 
@@ -473,7 +518,7 @@
     const sv = (f, t) => PA.v(t, SS, f, { mk: st.mk });
     const idx = PA.MK.code === 'B3' ? 'Ibovespa' : 'OMXS30';
     el.replaceChildren('Fechamento de ', PA.date(st.date), `. ${idx} contra a sua média de 200: `, sv('index_dist200', PA.spct(st.index_dist200)),
-      Number(st.test) === 20 ? '. A chance de alvo e o stop vêm de situações parecidas no passado (o motor de análogos); o estágio é a regra do GA (✓ estágio de compra). Não é recomendação de investimento.'
+      Number(st.test) === 20 ? `. Só entram as ${Number(st.default_n) || 3} primeiras da ordem da regra; a posição e a nota de cada uma das outras estão em “Todas as ações”, abaixo, e na aba Ativos. A chance de alvo e o stop vêm de situações parecidas no passado (o motor de análogos); o estágio é a regra do GA (✓ estágio de compra). Não é recomendação de investimento.`
         : '. As chances e o retorno esperado vêm de situações parecidas no passado (o motor de análogos); o estágio é a regra do GA (✓ estágio de compra). Não é recomendação de investimento.');
   });
 
