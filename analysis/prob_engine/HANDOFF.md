@@ -51,6 +51,13 @@ definidos". O sétimo lote (teste 17, `strategy_search7.py`) foi pré-registrado
 aprovado e rodado (seção "Sétimo lote"). Antes da rodada o usuário escolheu a ordem do painel:
 a regra aprovada de maior t; sem aprovada, a nota de compra acima da média de 200.
 
+Depois o usuário perguntou: "Por que investir em ticker com mais chance de stop que alvo?
+Estratégia deve ser clara". O cartão do topo da aba Hoje virou a estratégia de cada mercado em
+passos, com a resposta: o alvo fica duas vezes mais longe que o stop, então o stop é mais
+provável em qualquer ação; o que decide é o resultado médio (na B3, de cada 100 compras, 7
+alvos de +19,8%, 27 stops de −9,6% e 66 saídas no prazo de +3,5%: +1,17% por compra). Com o
+alvo à mesma distância do stop o alvo fica mais provável, mas o teste 17 mostrou que rende menos.
+
 ## Onde parou
 
 - **O painel único (B3 e Suécia):** artefato do tipo Data, https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn
@@ -60,10 +67,14 @@ a regra aprovada de maior t; sem aprovada, a nota de compra acima da média de 2
   `9d963afe-9aca-4b57-a51f-3b3a15cfd249`) ficou parado no teste 15 e não é mais atualizado;
   só se apaga se o usuário pedir.
 - **O formato:** cinco abas, as mesmas nos dois mercados.
-  - Hoje: ranking para comprar poucas ações (testes 16 e 17: na B3 abre na nota de compra
-    acima da média de 200, na Suécia nas 5 primeiras por chance + nota do método), com a frase
-    do teste 17 para a ordem escolhida e a do alvo e stop; carteira do mês (comprar, manter,
-    vender), cartões do mercado, acompanhamento real e mapa das ações.
+  - Hoje: "Estratégia para comprar poucas ações" (`#ranking-poucas`): a regra de cada mercado
+    com o seu resultado no teste 17 (Suécia: 5 primeiras por chance + nota do método, aprovada;
+    B3: nenhuma aprovada, então a nota de compra acima da média de 200, com o aviso de que ela
+    rendeu menos que qualquer ação), os passos (compra, stop e alvo, venda, nova rodada), o que
+    esperar, as ações de hoje com compra, stop, alvo e chances (`picks_strategy`), e por que o
+    stop é mais provável que o alvo. O ranking completo, com as outras ordens e os filtros,
+    fica recolhido em `#ranking-todas` (`picks_ranked`). Depois: carteira do mês (comprar,
+    manter, vender), cartões do mercado, acompanhamento real e mapa das ações.
   - Ativos: cartão do ativo, chances, plano, gráficos e ranking.
   - O que funciona: veredictos, placar dos métodos do teste que manda no mercado (`#placar`:
     os 68 do teste 14 na B3, os 102 do teste 15 na Suécia), explorador de um método

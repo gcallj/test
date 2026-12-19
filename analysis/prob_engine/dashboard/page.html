@@ -25,26 +25,36 @@
 <section class="pa-panel" id="hoje" role="tabpanel" aria-labelledby="tab-hoje">
 <h2 class="pa-title pa-print-only">Hoje</h2>
 <section class="pa-card" id="ranking-poucas" data-embeddable>
-  <h2 class="pa-h2">Ranking para comprar poucas ações</h2>
-  <p class="pa-small">Para quem compra só algumas das primeiras, nunca a carteira inteira. Cada ação vem com o plano testado nos testes 16 e 17: compra no próximo fechamento, stop a 1 desvio de 20 pregões abaixo, alvo a 2 desvios acima, venda no alvo, no stop ou depois de 20 pregões.</p>
-  <div class="pa-controls">
-    <label>Ordenar por
-      <select class="dash-select" id="sel-pk-sort" aria-label="Ordem do ranking">
-        <option value="melhor">Nota de compra: retorno, chance e menor risco</option><option value="combo">Chance + nota do método</option><option value="notam">Nota de compra + nota do método</option><option value="mom12">Momento de 12 meses</option><option value="beta">Menor beta</option><option value="outro">Método do outro mercado</option><option value="evr">Retorno esperado por unidade de stop</option><option value="risco">Menor risco (stop mais curto)</option><option value="metodo">Nota do método do mercado</option><option value="palvo">Chance de bater o alvo antes do stop</option><option value="ev">Retorno esperado do plano</option>
-      </select>
-    </label>
-    <label class="pa-check"><input type="checkbox" id="chk-pk-mm200"> Só acima da média de 200</label>
-    <label class="pa-check"><input type="checkbox" id="chk-pk-stage"> Só no estágio de compra</label>
-  </div>
-  <p class="pa-small" data-draw="pk-evidence" data-source="search7_verdict search7_state picks_ranked">—</p>
-  <p class="pa-small" data-draw="pk-plan" data-source="search7_plans search7_state">—</p>
+  <h2 class="pa-h2">Estratégia para comprar poucas ações</h2>
+  <div class="pa-section" data-draw="pk-strategy" data-source="search7_state search7_verdict">—</div>
   <div class="pa-table-wrap">
-    <table class="pa-table" id="tabela-ranking-poucas">
-      <thead><tr><th class="pa-num">#</th><th>Ação</th><th class="pa-num">Nota de compra</th><th>Estágio</th><th class="pa-num">Contra a média de 200</th><th class="pa-num">Nota do método</th><th class="pa-num">Alvo antes do stop</th><th class="pa-num">Stop antes do alvo</th><th class="pa-num">Retorno esperado</th><th class="pa-num">Alvo</th><th class="pa-num">Stop</th></tr></thead>
-      <tbody data-draw="pk-table" data-source="picks_ranked"></tbody>
+    <table class="pa-table" id="tabela-estrategia">
+      <thead><tr><th class="pa-num">#</th><th>Ação</th><th class="pa-num">Compra</th><th class="pa-num">Stop</th><th class="pa-num">Alvo</th><th class="pa-num">Chances: alvo · stop · prazo</th><th class="pa-num">Retorno esperado</th><th>Estágio</th><th class="pa-num">Contra a média de 200</th></tr></thead>
+      <tbody data-draw="pk-top" data-source="picks_strategy"></tbody>
     </table>
   </div>
-  <p class="pa-small" data-draw="pk-foot" data-source="picks_ranked search7_state">—</p>
+  <div class="pa-section" data-draw="pk-why" data-source="search7_plans search7_state">—</div>
+  <p class="pa-small" data-draw="pk-foot" data-source="picks_strategy search7_state">—</p>
+  <details class="pa-more" id="ranking-todas">
+    <summary>Todas as ações, em outras ordens e com filtros</summary>
+    <div class="pa-controls">
+      <label>Ordenar por
+        <select class="dash-select" id="sel-pk-sort" aria-label="Ordem do ranking">
+          <option value="melhor">Nota de compra: retorno, chance e menor risco</option><option value="combo">Chance + nota do método</option><option value="notam">Nota de compra + nota do método</option><option value="mom12">Momento de 12 meses</option><option value="beta">Menor beta</option><option value="outro">Método do outro mercado</option><option value="evr">Retorno esperado por unidade de stop</option><option value="risco">Menor risco (stop mais curto)</option><option value="metodo">Nota do método do mercado</option><option value="palvo">Chance de bater o alvo antes do stop</option><option value="ev">Retorno esperado do plano</option>
+        </select>
+      </label>
+      <label class="pa-check"><input type="checkbox" id="chk-pk-mm200"> Só acima da média de 200</label>
+      <label class="pa-check"><input type="checkbox" id="chk-pk-stage"> Só no estágio de compra</label>
+    </div>
+    <p class="pa-small" data-draw="pk-evidence" data-source="search7_verdict search7_state picks_ranked">—</p>
+    <div class="pa-table-wrap">
+      <table class="pa-table" id="tabela-ranking-poucas">
+        <thead><tr><th class="pa-num">#</th><th>Ação</th><th class="pa-num">Nota de compra</th><th>Estágio</th><th class="pa-num">Contra a média de 200</th><th class="pa-num">Nota do método</th><th class="pa-num">Alvo antes do stop</th><th class="pa-num">Stop antes do alvo</th><th class="pa-num">Retorno esperado</th><th class="pa-num">Alvo</th><th class="pa-num">Stop</th></tr></thead>
+        <tbody data-draw="pk-table" data-source="picks_ranked"></tbody>
+      </table>
+    </div>
+    <p class="pa-small">Nota de compra: 0 a 100, a média dos percentis do retorno esperado, da chance de bater o alvo antes do stop e do stop mais curto entre as ações da lista. As outras ordens são as regras dos testes 16 e 17; a frase acima da tabela traz o resultado de cada uma.</p>
+  </details>
 </section>
 
 <section class="pa-card" id="carteira" data-embeddable>

@@ -1211,7 +1211,8 @@ def search7_files() -> tuple[dict, dict]:
     from analysis.prob_engine.data import REPO_ROOT
 
     out = REPO_ROOT / "output" / "strategy_search7"
-    tabs = {k: pd.read_csv(out / f"{k}.csv") for k in ("verdict", "plans", "chances", "pbo")}
+    tabs = {k: pd.read_csv(out / f"{k}.csv") for k in ("verdict", "plans", "chances", "pbo", "table")}
+    panel = pd.read_pickle(REPO_ROOT / "output" / "strategy_search6" / "panel.pkl")
     verdict, plans, state, picks, nows = [], [], [], [], {}
     for name in T.HOME:
         mk = MK_CODE[name]
@@ -1223,7 +1224,7 @@ def search7_files() -> tuple[dict, dict]:
                             "t": _num(r.t, 2), "t_needed": _num(r.t_needed, 2), "p_rw": _num(r.p_rw, 4),
                             "q_bh": _num(r.q_bh, 4), "alpha_h1": _pct(r.alpha_h1, 1), "alpha_h2": _pct(r.alpha_h2, 1),
                             "alpha_2x": _pct(r.alpha_2x, 1), "vs_ref": _pct(r.vs_ref, 1), "vs_ref_t": _num(r.vs_ref_t, 2),
-                            "hit": _pct(r.hit, 1), "stop": _pct(r.stop, 1), "status": r.status,
+                            "mean": _pct(r["mean"], 2), "hit": _pct(r.hit, 1), "stop": _pct(r.stop, 1), "status": r.status,
                             "reason": r.reason if isinstance(r.reason, str) else "", "basis": bool(r.basis),
                             "better": bool(r.better)})
         ok = v[v.basis.astype(bool)]
@@ -1255,7 +1256,13 @@ def search7_files() -> tuple[dict, dict]:
         ma = index.rolling(200, min_periods=200).mean()
         date = str(pd.Timestamp(now.date.max()).date()) if len(now) else ""
         pbo = tabs["pbo"][tabs["pbo"].market == name].iloc[0]
+        yard = tabs["table"][(tabs["table"].market == name) & (tabs["table"].period == T.FULL[0])
+                             & (tabs["table"].rule == "universo")].iloc[0]
+        rule = f"{d_sort}_{d_filter}_{d_n}" + ("_ind" if d_ind else "")
+        by = panel[panel.market == name].groupby("code").ret.mean() if plan == T.BASE else pd.Series(dtype=float)
+        avg = {k: _pct(float(by[c]), 1) if c in by.index else None for k, c in (("avg_hit", 1), ("avg_stop", -1), ("avg_time", 0))}
         state.append({"mk": mk, "date": date, "n_rules": len(T.RULES), "n_new": len(T.NEW_RULES),
+                      "default_rule": rule, "yard_mean": _pct(float(yard["mean"]), 2), **avg,
                       "n_approved": int((v.status == "aprovado").sum()), "n_promising": int((v.status == "promissor").sum()),
                       "bar": _num(float(v.t_needed.iloc[0]), 2), "best_rule": v.rule.iloc[0], "best_label": v.label.iloc[0],
                       "best_t": _num(float(v.t.iloc[0]), 2), "best_alpha": _pct(float(v.alpha.iloc[0]), 1),
