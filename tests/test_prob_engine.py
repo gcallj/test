@@ -1099,6 +1099,51 @@ class StrategySearch7Test(unittest.TestCase):
         self.assertFalse(up.iloc[399])
 
 
+class StrategySearch8Test(unittest.TestCase):
+    def test_rules_and_labels(self):
+        from analysis.prob_engine import strategy_search7 as S7
+        from analysis.prob_engine import strategy_search8 as S8
+        self.assertEqual((len(S8.NEW_RULES), len(S8.RULES), len(set(S8.RULES))), (21, 81, 81))
+        self.assertEqual(S8.RULES[:60], S7.RULES)
+        for r in S8.RULES:
+            self.assertTrue(S8.label(r))
+        self.assertIn("inverso do risco", S8.label("mom12_todas_5_inv"))
+
+    def test_weights_cash_and_earlier_rules(self):
+        from analysis.prob_engine import strategy_search7 as S7
+        from analysis.prob_engine import strategy_search8 as S8
+        g = pd.DataFrame({"ticker": list("abcdef"), "p_alvo": [0.9, 0.8, 0.7, 0.6, 0.5, 0.4],
+                          "ev": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5], "score": [1, 2, 3, 4, 5, 6],
+                          "sigma": [0.01, 0.02, 0.04, 0.01, 0.02, 0.04], "mom12": [0.6, 0.5, 0.4, 0.3, 0.2, 0.1],
+                          "beta": 0.0, "outro": 0.0, "idx_up": True, "above": True, "stage": 3,
+                          "ret": [0.10, 0.20, 0.30, 0.40, 0.50, 0.60], "code": [1, 0, -1, 1, 0, -1]})
+        for rule in S7.RULES:  # the earlier rules: equal weights, the same return as test 17
+            h, n, w = S8.picks(g, rule)
+            got = float((w * h.ret).sum()) + (1 - w.sum()) * 0.01
+            self.assertAlmostEqual(got, S7.period_return(*S7.picks(g, rule), 0.01))
+        h, n, w = S8.picks(g, "mom12_todas_5_inv")  # a b c d e; weights 1/sigma: 4 2 1 4 2 over 13
+        self.assertEqual(list(h.ticker), list("abcde"))
+        np.testing.assert_allclose(w, np.array([4, 2, 1, 4, 2]) / 13)
+        h, n, w = S8.picks(g, "mom12_todas_8")  # 6 stocks for 8 slots: 2 in cash
+        self.assertEqual((len(h), n, round(float(w.sum()), 6)), (6, 8, 0.75))
+        h, n, w = S8.picks(g, "mom12_todas_10_inv")
+        self.assertAlmostEqual(float(w.sum()), 0.6)
+        h, n, w = S8.picks(g.assign(above=[True, False, True, False, True, False]), "mom12_mm200_10")
+        self.assertEqual((list(h.ticker), n), (list("ace"), 10))
+        h, n, w = S8.picks(g.assign(idx_up=False), "combo_todas_10_ind")
+        self.assertEqual((len(h), float(w.sum())), (0, 0.0))
+
+    def test_exposure_scales_down_in_turbulence(self):
+        from analysis.prob_engine import strategy_search8 as S8
+        from analysis.prob_engine import stage_rule_test as R
+        calm = np.tile([0.01, -0.01], 10)  # about 4% a year: fully invested
+        wild = np.tile([0.10, -0.10], 10)  # about 37% a year: 15% / 37% invested
+        e = S8.exposure(np.r_[calm, wild])
+        self.assertTrue((e[:22] == 1).all())
+        self.assertAlmostEqual(e[-1], 0.15 / (np.std(wild[-12:], ddof=1) * np.sqrt(R.PERIODS_PER_YEAR)))
+        self.assertTrue(np.all(np.diff(e[21:33]) <= 1e-12))  # falls as the wild periods fill the window
+
+
 class SinglePageTest(unittest.TestCase):
     def test_market_blocks_and_words(self):
         import importlib.util
