@@ -1192,6 +1192,19 @@ def search6_files(nows: dict | None = None) -> dict:
     return files
 
 
+LONG_START = {"B3": "2011-01-01", "Suécia": "2003-01-01"}  # the monthly portfolios' tests (14 and 15)
+
+
+def _cagr(cash: pd.Series, start: str) -> float:
+    """The compounded annual return of a cash index from `start` to its end."""
+    c = cash.dropna()
+    a = c.loc[c.index >= pd.Timestamp(start)]
+    if len(a) < 2:
+        return float("nan")
+    years = (a.index[-1] - a.index[0]).days / 365.25
+    return float((a.iloc[-1] / a.iloc[0]) ** (1.0 / years) - 1.0)
+
+
 def _rule_parts(rule: str) -> tuple:
     """(score, filter, n, index condition) of a rule of tests 16 and 17."""
     parts = rule.split("_")
@@ -1206,13 +1219,23 @@ def search7_files() -> tuple[dict, dict]:
     each, and today's ranking with every score the dashboard orders by, for
     the plan the test fixed; every row with its market in "mk". Also each
     market's ranking rows, for test 16's state."""
+    from analysis.prob_engine import strategy_returns as SR
     from analysis.prob_engine import strategy_search6 as S6
     from analysis.prob_engine import strategy_search7 as T
     from analysis.prob_engine.data import REPO_ROOT
 
     out = REPO_ROOT / "output" / "strategy_search7"
-    tabs = {k: pd.read_csv(out / f"{k}.csv") for k in ("verdict", "plans", "chances", "pbo", "table")}
+    tabs = {k: pd.read_csv(out / f"{k}.csv") for k in ("verdict", "plans", "chances", "pbo", "table", "returns")}
     panel = pd.read_pickle(REPO_ROOT / "output" / "strategy_search6" / "panel.pkl")
+    ret = tabs["returns"].set_index(["market", "rule"])  # strategy_returns.py
+
+    def money(name, rule):
+        """Annual return, volatility, Sharpe and worst fall of a rule, in %."""
+        if (name, rule) not in ret.index:
+            return {}
+        r = ret.loc[(name, rule)]
+        return {"cagr": _pct(r.cagr, 1), "vol": _pct(r.vol, 1), "sharpe": _num(r.sharpe, 2), "maxdd": _pct(r.maxdd, 1),
+                "cagr_h1": _pct(r.cagr_h1, 1), "cagr_h2": _pct(r.cagr_h2, 1)}
     verdict, plans, state, picks, nows = [], [], [], [], {}
     for name in T.HOME:
         mk = MK_CODE[name]
@@ -1226,7 +1249,7 @@ def search7_files() -> tuple[dict, dict]:
                             "alpha_2x": _pct(r.alpha_2x, 1), "vs_ref": _pct(r.vs_ref, 1), "vs_ref_t": _num(r.vs_ref_t, 2),
                             "mean": _pct(r["mean"], 2), "hit": _pct(r.hit, 1), "stop": _pct(r.stop, 1), "status": r.status,
                             "reason": r.reason if isinstance(r.reason, str) else "", "basis": bool(r.basis),
-                            "better": bool(r.better)})
+                            "better": bool(r.better), **money(name, r.rule)})
         ok = v[v.basis.astype(bool)]
         basis = ok.rule.iloc[0] if len(ok) else ""
         d_sort, d_filter, d_n, d_ind = _rule_parts(basis) if basis else ("nota", "mm200", 3, False)
@@ -1249,7 +1272,7 @@ def search7_files() -> tuple[dict, dict]:
                           "status": r.status, "basis": bool(r.basis), "current": r.plan == T.BASE})
         pb = p[p.basis.astype(bool)].plan
         plan = pb.iloc[0] if len(pb) else T.BASE
-        stocks, pool, scale, index, _ = S6.load(name)
+        stocks, pool, scale, index, cash = S6.load(name)
         now = T.today(name, stocks, pool, scale, plan)
         now["score_pct"] = now.score.rank(pct=True)
         nows[name] = now
@@ -1263,6 +1286,9 @@ def search7_files() -> tuple[dict, dict]:
         avg = {k: _pct(float(by[c]), 1) if c in by.index else None for k, c in (("avg_hit", 1), ("avg_stop", -1), ("avg_time", 0))}
         state.append({"mk": mk, "date": date, "n_rules": len(T.RULES), "n_new": len(T.NEW_RULES),
                       "default_rule": rule, "yard_mean": _pct(float(yard["mean"]), 2), **avg,
+                      **{f"{k}_{m}": v for k in ("universo", "caixa", "indice") for m, v in money(name, k).items()},
+                      "index_label": SR.INDEX_LABEL[name], "span": f"{ret.loc[(name, 'universo')].start[:4]}–{ret.loc[(name, 'universo')].end[:4]}",
+                      "cash_long_cagr": _pct(_cagr(cash, LONG_START[name]), 1), "cash_long_span": f"{LONG_START[name][:4]}–{str(cash.index[-1].year)}",
                       "n_approved": int((v.status == "aprovado").sum()), "n_promising": int((v.status == "promissor").sum()),
                       "bar": _num(float(v.t_needed.iloc[0]), 2), "best_rule": v.rule.iloc[0], "best_label": v.label.iloc[0],
                       "best_t": _num(float(v.t.iloc[0]), 2), "best_alpha": _pct(float(v.alpha.iloc[0]), 1),

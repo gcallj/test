@@ -78,6 +78,18 @@
     out.push(PA.node('div', 'pa-verdict-head', PA.node('h3', 'pa-h3 pa-cart-name', c.label), badge(c.status)));
     out.push(PA.node('p', 'pa-small', c.detail));
     if (r) out.push(PA.node('p', 'pa-cart-why', evidence(r), '.'));
+    const t = tab(MK.period, c.rule); const u = tab(MK.period, 'universo');
+    const s7 = (PA.rows('search7_state') || [])[0];
+    if (t && t.cagr !== null && t.cagr !== undefined) {
+      const cmp = [];
+      if (u) cmp.push('todas as ações: ', tv(u, 'cagr', PA.spct(u.cagr)));
+      if (s7 && s7.cash_long_cagr !== null && s7.cash_long_cagr !== undefined) {
+        cmp.push(cmp.length ? '; ' : '', `${MK.cash}: `, PA.v(PA.spct(s7.cash_long_cagr), 'search7_state', 'cash_long_cagr', { mk: s7.mk }));
+      }
+      out.push(PA.node('p', 'pa-cart-why', PA.node('b', null, 'Rendeu ', tv(t, 'cagr', PA.spct(t.cagr)), ' ao ano'), ` em ${MK.period}, depois de custos`,
+        ...(cmp.length ? [' (', ...cmp, ')'] : []), '. Oscilação de ', tv(t, 'vol', PA.pct(t.vol)), ' ao ano, pior queda ',
+        tv(t, 'max_dd', PA.spct(t.max_dd)), ', Sharpe ', tv(t, 'sharpe', PA.num(t.sharpe)), '.'));
+    }
     if (c.status !== 'aprovado') {
       out.push(PA.node('p', 'pa-small pa-warn', c.status === 'promissor'
         ? `Promissor: passou a 10% de falsas descobertas, mas não na correção pelos ${MK.nRules} métodos testados. Pode ser sorte.`

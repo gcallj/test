@@ -138,11 +138,28 @@
     const out = [PA.node('p', null, badge(ok, ok ? 'Aprovada no teste 17' : 'Sem aprovação no teste 17'), ' ', PA.node('b', null, r.label))];
     if (!ok) {
       const best = ver.find((x) => x.rule === st.best_rule);
+      const below = (x, c) => has(x) && has(c) && Number(x) < Number(c);
+      const worse = [Number(r.cagr) < Number(st.universo_cagr) ? 'que comprar qualquer ação com o mesmo plano' : null,
+        below(r.cagr, st.caixa_cagr) ? `que o ${PA.MK.cash}` : null].filter(Boolean);
       out.push(PA.node('p', 'pa-warn', 'Nenhuma das ', sv('n_rules', PA.int(st.n_rules)), ` regras para poucas ações passou no teste 17 ${PA.MK.code === 'B3' ? 'na B3' : 'na Suécia'}`,
-        '. A lista abaixo segue a regra combinada antes do teste, que ', Number(r.alpha) < 0 ? 'rendeu menos que comprar qualquer ação com o mesmo plano' : 'não teve evidência suficiente',
-        ' (', w(r, 'alpha', PA.spct(r.alpha)), ' ao ano). A de maior t foi ', lc(st.best_label), ': ', sv('best_alpha', PA.spct(st.best_alpha)), ' ao ano (t ', sv('best_t', PA.num(st.best_t)),
-        ', corte ', sv('bar', PA.num(st.bar)), ')', ...(best ? [', com ', w(best, 'alpha_h1', PA.spct(best.alpha_h1)), ' ao ano em 2016–2020 e ', w(best, 'alpha_h2', PA.spct(best.alpha_h2)), ' em 2021–2026'] : []),
+        '. A lista abaixo segue a regra combinada antes do teste', worse.length ? `, que rendeu menos ${worse.join(' e menos ')}` : ', sem evidência suficiente',
+        '. A de maior t (', sv('best_t', PA.num(st.best_t)), '; corte ', sv('bar', PA.num(st.bar)), ') foi ', lc(st.best_label), ...(best && has(best.cagr) ? [': rendeu ', w(best, 'cagr', PA.spct(best.cagr)), ' ao ano, sendo ',
+          w(best, 'cagr_h1', PA.spct(best.cagr_h1)), ' ao ano em 2016–2020 e ', w(best, 'cagr_h2', PA.spct(best.cagr_h2)), ' em 2021–2026',
+          below(best.cagr_h2, st.caixa_cagr_h2) ? [`, menos que o ${PA.MK.cash} (`, sv('caixa_cagr_h2', PA.spct(st.caixa_cagr_h2)), ')'] : []].flat() : []),
         '. Aqui não há, hoje, estratégia de poucas ações com evidência.'));
+    }
+    const stat = (big, ...label) => PA.node('div', 'pa-stat', PA.node('div', 'pa-stat-num', big), PA.node('div', 'pa-small', ...label));
+    const yr = (node) => PA.node('span', null, node, PA.node('span', 'pa-small', ' ao ano'));
+    if (has(r.cagr)) {
+      out.push(PA.node('div', 'pa-stats',
+        stat(yr(w(r, 'cagr', PA.spct(r.cagr))), PA.node('b', null, 'esta estratégia'), `, ${st.span}; pior queda `, w(r, 'maxdd', PA.spct(r.maxdd))),
+        stat(yr(sv('universo_cagr', PA.spct(st.universo_cagr))), 'qualquer ação com o mesmo plano; pior queda ', sv('universo_maxdd', PA.spct(st.universo_maxdd))),
+        stat(yr(sv('indice_cagr', PA.spct(st.indice_cagr))), st.index_label, '; pior queda ', sv('indice_maxdd', PA.spct(st.indice_maxdd))),
+        stat(yr(sv('caixa_cagr', PA.spct(st.caixa_cagr))), PA.MK.cash)));
+      out.push(PA.node('p', 'pa-small', 'Por metade: ', w(r, 'cagr_h1', PA.spct(r.cagr_h1)), ' ao ano em 2016–2020 e ', w(r, 'cagr_h2', PA.spct(r.cagr_h2)),
+        ` em 2021–2026 (${PA.MK.cash}: `, sv('caixa_cagr_h1', PA.spct(st.caixa_cagr_h1)), ' e ', sv('caixa_cagr_h2', PA.spct(st.caixa_cagr_h2)),
+        '). Oscilação de ', w(r, 'vol', PA.pct(r.vol)), ' ao ano. Retorno por risco (índice de Sharpe, acima do ', PA.MK.cash, '): ', w(r, 'sharpe', PA.num(r.sharpe)),
+        ', contra ', sv('universo_sharpe', PA.num(st.universo_sharpe)), ' de qualquer ação e ', sv('indice_sharpe', PA.num(st.indice_sharpe)), ` do ${st.index_label}.`));
     }
     const cash = yes(st.default_ind) && !yes(st.index_up);
     out.push(PA.node('ol', 'pa-list',
@@ -152,8 +169,8 @@
       PA.node('li', null, PA.node('b', null, 'Venda: '), 'no alvo, no stop ou no fechamento do 20º pregão, o que vier primeiro. O dinheiro de uma venda antes do prazo espera a próxima rodada.'),
       PA.node('li', null, PA.node('b', null, 'Nova rodada: '), 'depois de 20 pregões, refaça o ranking e repita.')));
     const time = has(r.hit) && has(r.stop) ? 100 - Number(r.hit) - Number(r.stop) : null;
-    out.push(PA.node('p', 'pa-small', PA.node('b', null, 'O que esperar '), '(teste 17, 2016–2026): por rodada de 20 pregões a regra rendeu em média ', w(r, 'mean', PA.spct(r.mean, 2)),
-      ', contra ', sv('yard_mean', PA.spct(st.yard_mean, 2)), ' de comprar qualquer ação com o mesmo plano: ', w(r, 'alpha', PA.spct(r.alpha)), ' ao ano (t ', w(r, 't', PA.num(r.t)), '; corte ',
+    out.push(PA.node('p', 'pa-small', PA.node('b', null, 'No teste 17 '), '(2016–2026): ', w(r, 'alpha', PA.spct(r.alpha)),
+      ' ao ano acima de comprar qualquer ação com o mesmo plano, descontado o risco de mercado (t ', w(r, 't', PA.num(r.t)), '; corte ',
       w(r, 't_needed', PA.num(r.t_needed)), `: ${WORD[r.status] || r.status}). Das compras, `, w(r, 'hit', PA.pct(r.hit)), ' bateram o alvo, ', w(r, 'stop', PA.pct(r.stop)), ' o stop e ',
       PA.pct(time), ' venderam no prazo.'));
     el.replaceChildren(...out);
@@ -260,17 +277,19 @@
     const filt = c.stage ? 'estagio' : c.mm200 ? 'mm200' : 'todas';
     const rk = RULE_KEY(c.sort);
     const w = (r, f, t) => PA.v(t, 'search7_verdict', f, { rule: r.rule });
+    const sv = (f, t) => PA.v(t, 'search7_state', f, { mk: st.mk });
     const r3 = ver.find((r) => r.rule === `${rk}_${filt}_3`);
     const r5 = ver.find((r) => r.rule === `${rk}_${filt}_5`);
     const main = (c.n === 5 ? r5 || r3 : r3 || r5);
     const other = main === r3 ? r5 : r3;
     const out = [PA.node('b', null, 'No teste 17 '), `(${PA.MK.name}, 2016–2026): `];
     if (main) {
-      out.push(`as ${main.n} primeiras desta ordem renderam `, w(main, 'alpha', PA.spct(main.alpha)),
-        ' ao ano acima de comprar qualquer ação com o mesmo plano (t ', w(main, 't', PA.num(main.t)), '; corte ',
+      out.push(`as ${main.n} primeiras desta ordem renderam `, w(main, 'cagr', PA.spct(main.cagr)), ' ao ano (qualquer ação com o mesmo plano: ',
+        sv('universo_cagr', PA.spct(st.universo_cagr)), `; ${PA.MK.cash}: `, sv('caixa_cagr', PA.spct(st.caixa_cagr)), '), ',
+        w(main, 'alpha', PA.spct(main.alpha)), ' ao ano acima de qualquer ação descontado o risco (t ', w(main, 't', PA.num(main.t)), '; corte ',
         w(main, 't_needed', PA.num(main.t_needed)), `: ${WORD[main.status] || main.status}). Bateram o alvo `,
         w(main, 'hit', PA.pct(main.hit)), ' das compras e o stop ', w(main, 'stop', PA.pct(main.stop)), '.');
-      if (other) out.push(` Com ${other.n}: `, w(other, 'alpha', PA.spct(other.alpha)), ' (t ', w(other, 't', PA.num(other.t)), `; ${WORD[other.status] || other.status}).`);
+      if (other) out.push(` Com ${other.n}: `, w(other, 'cagr', PA.spct(other.cagr)), ' ao ano (', w(other, 'alpha', PA.spct(other.alpha)), ' acima de qualquer ação, t ', w(other, 't', PA.num(other.t)), `; ${WORD[other.status] || other.status}).`);
     } else {
       out.push('esta ordem com este filtro não foi testada.');
     }
@@ -348,6 +367,8 @@
       const td = (cls, ...c) => tr.append(PA.node('td', cls, ...c));
       td(null, yes(r.basis) ? PA.node('b', null, r.label) : r.label,
         PA.node('div', 'pa-small', Number(r.test) === 16 ? 'do teste 16' : 'nova', yes(r.basis) ? ', a ordem padrão' : ''));
+      td('pa-num', w(r, 'cagr', PA.spct(r.cagr)), PA.node('div', 'pa-small', w(r, 'cagr_h1', PA.spct(r.cagr_h1)), ' · ', w(r, 'cagr_h2', PA.spct(r.cagr_h2))));
+      td('pa-num', w(r, 'sharpe', PA.num(r.sharpe)), PA.node('div', 'pa-small', 'queda ', w(r, 'maxdd', PA.spct(r.maxdd))));
       td('pa-num', w(r, 'alpha', PA.spct(r.alpha)));
       td('pa-num', w(r, 't', PA.num(r.t)), PA.node('span', 'pa-muted', ' (', w(r, 't_needed', PA.num(r.t_needed)), ')'));
       td('pa-num', w(r, 'alpha_h1', PA.spct(r.alpha_h1)), ' · ', w(r, 'alpha_h2', PA.spct(r.alpha_h2)));
