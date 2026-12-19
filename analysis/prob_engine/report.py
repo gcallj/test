@@ -1315,6 +1315,87 @@ def search7_files() -> tuple[dict, dict]:
              "search7_state": (state, [])}, nows)
 
 
+def _rule8(rule: str) -> tuple:
+    """(order, filter, n, construction) of a rule of tests 16 to 18; the
+    construction is "", "ind", "inv" or "vt"."""
+    parts = rule.split("_")
+    if parts[0] == "so":
+        return "", parts[1], None, ""
+    return parts[0], parts[1], int(parts[2]), parts[3] if len(parts) > 3 else ""
+
+
+def search8_files(s7_state: list) -> dict:
+    """Test 18 (strategy_search8.py): the 81 rules for a few stocks of each
+    market, judged together, with each one's annual return and risk; and the
+    state the strategy card reads (test 17's, with test 18's verdict and the
+    rule the user chose: the approved one with the highest Sharpe ratio, else
+    test 17's)."""
+    from analysis.prob_engine import strategy_search8 as T
+    from analysis.prob_engine.data import REPO_ROOT
+
+    out = REPO_ROOT / "output" / "strategy_search8"
+    tabs = {k: pd.read_csv(out / f"{k}.csv") for k in ("verdict", "returns", "pbo")}
+    verdict, state = [], []
+    for name in T.HOME:
+        mk = MK_CODE[name]
+        v = tabs["verdict"][tabs["verdict"].market == name].sort_values("t", ascending=False)
+        for i, (_, r) in enumerate(v.iterrows()):
+            order, filt, n, mod = _rule8(r.rule)
+            verdict.append({"mk": mk, "rule": r.rule, "label": r.label, "test": int(r.test), "order": i + 1,
+                            "score": order, "filter": filt, "n": n, "mod": mod, "alpha": _pct(r.alpha, 1),
+                            "t": _num(r.t, 2), "t_needed": _num(r.t_needed, 2), "p_rw": _num(r.p_rw, 4),
+                            "q_bh": _num(r.q_bh, 4), "alpha_h1": _pct(r.alpha_h1, 1), "alpha_h2": _pct(r.alpha_h2, 1),
+                            "alpha_2x": _pct(r.alpha_2x, 1), "vs_ref": _pct(r.vs_ref, 1), "vs_ref_t": _num(r.vs_ref_t, 2),
+                            "mean": _pct(r["mean"], 2), "cagr": _pct(r.cagr, 1), "vol": _pct(r.vol, 1),
+                            "sharpe": _num(r.sharpe, 2), "maxdd": _pct(r.maxdd, 1), "cagr_h1": _pct(r.cagr_h1, 1),
+                            "cagr_h2": _pct(r.cagr_h2, 1), "hit": _pct(r.hit, 1), "stop": _pct(r.stop, 1),
+                            "status": r.status, "reason": r.reason if isinstance(r.reason, str) else "",
+                            "basis": bool(r.basis), "better": bool(r.better)})
+        s7 = next(x for x in s7_state if x["mk"] == mk)
+        ok = v[v.basis.astype(bool)]
+        rule = ok.rule.iloc[0] if len(ok) else s7["default_rule"]
+        order, filt, n, mod = _rule8(rule)
+        best_sharpe = v.sort_values("sharpe", ascending=False).iloc[0]
+        pb = tabs["pbo"][tabs["pbo"].market == name].iloc[0]
+        st = {**s7, "n_rules": len(T.RULES), "n_new": len(T.NEW_RULES), "n_approved": int((v.status == "aprovado").sum()),
+              "n_promising": int((v.status == "promissor").sum()), "bar": _num(float(v.t_needed.iloc[0]), 2),
+              "best_rule": v.rule.iloc[0], "best_label": v.label.iloc[0], "best_t": _num(float(v.t.iloc[0]), 2),
+              "best_alpha": _pct(float(v.alpha.iloc[0]), 1), "basis_rule": rule if len(ok) else "",
+              "default_rule": rule, "default_sort": order or "nota", "default_mm200": filt in ("mm200", "estagio"),
+              "default_stage": filt == "estagio", "default_ind": mod == "ind" or rule.endswith("_ind"),
+              "default_n": int(n or 3), "default_mod": mod, "test": 18,
+              "best_sharpe_rule": best_sharpe.rule, "best_sharpe_label": best_sharpe.label,
+              "best_sharpe": _num(float(best_sharpe.sharpe), 2), "pbo": _pct(float(pb.pbo), 1)}
+        if mod == "vt":  # today's share invested: the rule's last 12 periods, from the longest grid
+            st["vt_exposure"] = _pct(_vt_today(name, rule), 1)
+        state.append(st)
+    return {"search8_verdict": (verdict, []), "search8_state": (state, [])}
+
+
+def _vt_today(name: str, rule: str) -> float:
+    """The share a _vt rule invests now: min(1, 15% / the annualized standard
+    deviation of its 10-best rule's last 12 period returns, the periods of
+    20 sessions that end at the last signal of the data)."""
+    from analysis.prob_engine import rates
+    from analysis.prob_engine import strategy_search6 as S6
+    from analysis.prob_engine import strategy_search7 as S7
+    from analysis.prob_engine import strategy_search8 as T
+    from analysis.prob_engine.data import REPO_ROOT
+    stocks, pool, scale, index, cash = S6.load(name)
+    df = S7.attach(S7.get_panel(name, index, 8, False, REPO_ROOT / "output" / "strategy_search6" / "panel.pkl"),
+                   name, stocks, index)
+    by_date = {d: g for d, g in df.groupby("date")}
+    cal = index.index
+    j = cal.get_loc(max(by_date))
+    dates = pd.DatetimeIndex([cal[j - S6.Z * k] for k in reversed(range(T.VT_LOOKBACK))])
+    c = rates.period_cash(cash, cal, dates, S6.Z)
+    r = []
+    for d, cc in zip(dates, c):
+        h, n, w = T.picks(by_date[d], rule[:-3])
+        r.append(float((w * h.ret.to_numpy(float)).sum()) + (1.0 - float(w.sum())) * float(cc))
+    return float(T.exposure(np.r_[np.array(r), 0.0])[-1])
+
+
 def write_all(out_dir: str = ALL_OUT) -> dict:
     """The single dashboard's datasets: each market's (its report folder),
     merged by name with the market in every row, and tests 16 and 17's."""
@@ -1340,7 +1421,11 @@ def write_all(out_dir: str = ALL_OUT) -> dict:
         (out / f"{name}.json").write_text(json.dumps({"rows": rows, "meta": meta}, ensure_ascii=False, allow_nan=False))
         sizes[name] = len(rows)
     s7, nows = search7_files()
-    write_files(out, {**search6_files(nows), **s7}, _common_meta())
+    files = {**search6_files(nows), **s7}
+    from analysis.prob_engine.data import REPO_ROOT as _root
+    if (_root / "output" / "strategy_search8" / "verdict.csv").exists():
+        files.update(search8_files(s7["search7_state"][0]))
+    write_files(out, files, _common_meta())
     return sizes
 
 

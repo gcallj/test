@@ -26,15 +26,15 @@
 <h2 class='pa-title pa-print-only'>Hoje</h2>
 <section class='pa-card' id='ranking-poucas' data-embeddable>
   <h2 class='pa-h2'>Estratégia para comprar poucas ações</h2>
-  <div class='pa-section' data-draw='pk-strategy' data-source='search7_state search7_verdict'>—</div>
+  <div class='pa-section' data-draw='pk-strategy' data-source='search8_state search8_verdict'>—</div>
   <div class='pa-table-wrap'>
     <table class='pa-table' id='tabela-estrategia'>
-      <thead><tr><th class='pa-num'>#</th><th>Ação</th><th class='pa-num'>Compra</th><th class='pa-num'>Stop</th><th class='pa-num'>Alvo</th><th class='pa-num'>Chances: alvo · stop · prazo</th><th class='pa-num'>Retorno esperado</th><th>Estágio</th><th class='pa-num'>Contra a média de 200</th></tr></thead>
+      <thead><tr><th class='pa-num'>#</th><th>Ação</th><th class='pa-num'>Peso</th><th class='pa-num'>Compra</th><th class='pa-num'>Stop</th><th class='pa-num'>Alvo</th><th class='pa-num'>Chances: alvo · stop · prazo</th><th class='pa-num'>Retorno esperado</th><th>Estágio</th><th class='pa-num'>Contra a média de 200</th></tr></thead>
       <tbody data-draw='pk-top' data-source='picks_strategy'></tbody>
     </table>
   </div>
-  <div class='pa-section' data-draw='pk-why' data-source='search7_plans search7_state'>—</div>
-  <p class='pa-small' data-draw='pk-foot' data-source='picks_strategy search7_state'>—</p>
+  <div class='pa-section' data-draw='pk-why' data-source='search7_plans search8_state'>—</div>
+  <p class='pa-small' data-draw='pk-foot' data-source='picks_strategy search8_state'>—</p>
   <details class='pa-more' id='ranking-todas'>
     <summary>Todas as ações, em outras ordens e com filtros</summary>
     <div class='pa-controls'>
@@ -46,7 +46,7 @@
       <label class='pa-check'><input type='checkbox' id='chk-pk-mm200'> Só acima da média de 200</label>
       <label class='pa-check'><input type='checkbox' id='chk-pk-stage'> Só no estágio de compra</label>
     </div>
-    <p class='pa-small' data-draw='pk-evidence' data-source='search7_verdict search7_state picks_ranked'>—</p>
+    <p class='pa-small' data-draw='pk-evidence' data-source='search8_verdict search8_state picks_ranked'>—</p>
     <div class='pa-table-wrap'>
       <table class='pa-table' id='tabela-ranking-poucas'>
         <thead><tr><th class='pa-num'>#</th><th>Ação</th><th class='pa-num'>Nota de compra</th><th>Estágio</th><th class='pa-num'>Contra a média de 200</th><th class='pa-num'>Nota do método</th><th class='pa-num'>Alvo antes do stop</th><th class='pa-num'>Stop antes do alvo</th><th class='pa-num'>Retorno esperado</th><th class='pa-num'>Alvo</th><th class='pa-num'>Stop</th></tr></thead>
@@ -278,7 +278,7 @@
 <section class='pa-panel' id='testes' role='tabpanel' aria-labelledby='tab-testes' hidden>
 <h2 class='pa-title pa-print-only'>Testes</h2>
 <nav class='pa-chips' id='grupos' aria-label='Grupos de testes'>
-  <a class='pa-chip' href='#grupo-acoes'>Escolher ações e entrar e sair <span class='pa-muted'><span data-mk='B3'>8, 12, 13, 14, 16 e 17</span><span data-mk='SE' hidden>9, 10, 12, 13, 14, 15, 16 e 17</span></span></a>
+  <a class='pa-chip' href='#grupo-acoes'>Escolher ações e entrar e sair <span class='pa-muted'><span data-mk='B3'>8, 12, 13, 14, 16, 17 e 18</span><span data-mk='SE' hidden>9, 10, 12, 13, 14, 15, 16, 17 e 18</span></span></a>
   <a class='pa-chip' href='#grupo-previsao'>Prever chances e risco <span class='pa-muted'>1–3</span></a>
   <a data-mk='B3' class='pa-chip' href='#grupo-ga'>Regras do GA <span class='pa-muted'>4–7</span></a>
   <a class='pa-chip' href='#grupo-risco'>Stops <span class='pa-muted'>11</span></a>
@@ -307,6 +307,19 @@
       </table>
     </div>
     <p class='pa-small'>Tudo dentro da amostra: os mesmos anos já foram usados nos testes anteriores, e só entram empresas listadas hoje. O teste de verdade é o acompanhamento real, na aba “Hoje”.</p>
+  </details>
+
+  <details class='pa-test-box' id='teste-poucas-18' data-embeddable>
+    <summary>18. Montar a carteira para mais retorno por risco<span class='pa-small'>oitavo lote com critério fixado antes: mais ações, pesos pelo risco, caixa na queda do índice e volatilidade-alvo</span></summary>
+    <p class='pa-small'>Lista, medida e nota de corte gravadas no repositório antes da rodada (<code>strategy_search8.py</code>) e aprovadas pelo usuário. As três ordens com mais evidência (chance + nota do método, momento de 12 meses, nota do método), com 21 jeitos novos de montar a carteira: 8 ou 10 ações; 10 só acima da média de 200; pesos pelo inverso do risco (5 ou 10); 10 só com o índice acima da média de 200; 10 com a parte investida ajustada para 15% de oscilação ao ano. Julgadas junto com as 60 dos testes 16 e 17: aprovada passa na correção de Romano e Wolf a 5% para as 81 regras do mercado e ganha em 2016–2020 e 2021–2026. O cartão de estratégia mostra a aprovada de maior Sharpe (escolha do usuário antes da rodada).</p>
+    <div class='pa-stats' data-draw='s8-stats' data-source='search8_state'></div>
+    <div class='pa-table-wrap pa-tall'>
+      <table class='pa-table' id='tabela-poucas-18'>
+        <thead><tr><th>Regra</th><th class='pa-num'>Rende ao ano (2016–2020 · 2021–2026)</th><th class='pa-num'>Oscilação ao ano</th><th class='pa-num'>Sharpe</th><th class='pa-num'>Pior queda</th><th class='pa-num'>Alfa ao ano</th><th class='pa-num'>t (corte)</th><th>Resultado</th></tr></thead>
+        <tbody data-draw='s8-table' data-source='search8_verdict'></tbody>
+      </table>
+    </div>
+    <p class='pa-small'>Rende ao ano: o rendimento composto, depois de custos, mediana das 20 grades. Sharpe: o rendimento acima do caixa dividido pela oscilação. Tudo dentro da amostra e só com empresas listadas hoje.</p>
   </details>
 
   <details class='pa-test-box' id='teste-poucas-17' data-embeddable>
@@ -533,7 +546,7 @@
   <h2 class='pa-h2'>Como os números foram calculados e limitações</h2>
   <ul class='pa-list'>
     <li><b>Dados:</b> <span data-mk='B3'>barras diárias do Yahoo Finance ajustadas por proventos e desdobramentos, desde 2000 nos testes de métodos e desde 2010 nas chances. A barra do dia só entra depois do fechamento (18h30 em São Paulo). A queda de 26/10/2026 (circuit breaker, IBOV −13,9%) foi mantida. Caixa: CDI do Banco Central.</span><span data-mk='SE' hidden>barras diárias do Yahoo Finance (sufixo .ST) ajustadas por proventos e desdobramentos, desde 2000 nos testes de métodos e desde 2010 nas chances; o OMXS30 (^OMX) como índice. Nos testes de métodos o índice é a média das ações da lista, que começa antes. Empresas que pagam dividendo em outra moeda (ABB, AstraZeneca, Evolution, Nordea) têm o retorno total subestimado pelo Yahoo. Caixa: taxa do Riksbank.</span></li>
-    <li><b>Ranking para poucas ações (testes 16 e 17):</b> a chance de bater o alvo antes do stop vem de situações parecidas no passado, só com o que se sabia em cada data; o alvo e o stop saem da volatilidade de cada ação (1 desvio de 20 pregões de stop, 2 de alvo). A ordem padrão foi combinada com o usuário antes do teste 17: a regra aprovada de maior t; sem aprovada, a nota de compra (maior retorno esperado, maior chance de bater o alvo antes do stop e stop mais curto) só entre as ações acima da média de 200. As outras ordens testadas ficam no seletor, cada uma com o seu resultado.</li>
+    <li><b>Estratégia para poucas ações (testes 16 a 18):</b> a chance de bater o alvo antes do stop vem de situações parecidas no passado, só com o que se sabia em cada data; o alvo e o stop saem da volatilidade de cada ação (1 desvio de 20 pregões de stop, 2 de alvo). O cartão mostra a regra aprovada de maior Sharpe no teste 18, como o usuário escolheu antes da rodada; sem aprovada, a do teste 17. O rendimento ao ano é o composto das rodadas de 20 pregões de 2016 a 2026, depois de custos (mediana das 20 grades). As outras ordens testadas ficam no ranking completo, cada uma com o seu resultado.</li>
     <li><b>Carteira do mês:</b> o método aprovado com o maior t no teste <span data-mk='B3'>14</span><span data-mk='SE' hidden>15</span>; sem aprovado, o método que o painel já usava. <span data-mk='B3'>Pesos iguais</span><span data-mk='SE' hidden>Pesos iguais, salvo nas carteiras otimizadas e nas misturas, que usam os pesos do método</span>, refeita a cada 20 pregões, compra no pregão seguinte ao sinal, 0,55% de custo por ida e volta.</li>
     <li><b>Acompanhamento real:</b> desde a primeira carteira gravada, cada método aprovado ou promissor forma a sua no mesmo dia; o arquivo só cresce. É a única medida fora da amostra.</li>
     <li><b>Teste <span data-mk='B3'>14</span><span data-mk='SE' hidden>15</span>:</b> correção de Romano e Wolf: o t de cada método é comparado com o maior t que os <span data-mk='B3'>68</span><span data-mk='SE' hidden>102</span> métodos atingiriam por acaso, medido por bootstrap estacionário (blocos de 6 períodos em média, 20 mil sorteios). Alfa de Jensen acima do <span data-mk='B3'>CDI</span><span data-mk='SE' hidden>juro do Riksbank</span>.</li>

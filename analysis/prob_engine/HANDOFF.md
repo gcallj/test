@@ -58,6 +58,15 @@ provável em qualquer ação; o que decide é o resultado médio (na B3, de cada
 alvos de +19,8%, 27 stops de −9,6% e 66 saídas no prazo de +3,5%: +1,17% por compra). Com o
 alvo à mesma distância do stop o alvo fica mais provável, mas o teste 17 mostrou que rende menos.
 
+Em seguida o usuário pediu: "Quanto cada estratégia rende ao ano em percentual? Deixe essa
+informação clara. Busque mais alternativas para maximizar risco retorno". O rendimento anual
+de cada regra (composto, 2016–2026 e metades), com oscilação, Sharpe e pior queda, sai de
+`strategy_returns.py` e foi para o painel (seção "Rendimento ao ano"). O oitavo lote (teste 18,
+`strategy_search8.py`), sobre como montar a carteira para mais retorno por risco, foi
+pré-registrado em `3373783` e aprovado; o usuário escolheu que o cartão mostre a aprovada de
+maior Sharpe. Rodado no mesmo dia (seção "Oitavo lote"): na Suécia o cartão passou a ser 5
+ações por chance + nota do método com pesos pelo inverso do risco; na B3 nada passou.
+
 ## Onde parou
 
 - **O painel único (B3 e Suécia):** artefato do tipo Data, https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn
@@ -156,7 +165,8 @@ pip install pandas numpy scipy yfinance pytest
 python -m pytest tests/test_prob_engine.py tests/test_momentum_filter.py -q
 ```
 
-Devem passar 78 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17). No Mac do usuário o `.venv` usa o Python
+Devem passar 81 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
+teste 18). No Mac do usuário o `.venv` usa o Python
 3.9.6 do sistema e funciona. Depois, a primeira rodada completa (baixa ~116 ativos da B3 e ~108
 da Suécia desde 2000, uns 100 MB em CSV):
 
@@ -515,6 +525,58 @@ o stop), em todas as ações. Nenhum passou: o plano atual fica.
 Pela regra escolhida pelo usuário antes da rodada, o ranking abre na B3 na nota de compra acima
 da média de 200 (nenhuma aprovada) e na Suécia nas 5 primeiras por chance + nota do método,
 sem filtro. O plano segue o atual nos dois.
+
+## Rendimento ao ano (2016–2026)
+
+`strategy_returns.py` encadeia os períodos de 20 pregões de cada grade numa curva e dá o
+rendimento composto ao ano, a oscilação ao ano, o Sharpe acima do caixa e a pior queda (mediana
+das 20 grades), para 2016–2026 e as metades, ao lado de comprar qualquer ação com o mesmo
+plano, do caixa e do índice (o Ibovespa inclui dividendos; o OMXS30 do Yahoo não).
+`python -m analysis.prob_engine.strategy_returns` grava `output/strategy_search7/returns.csv`.
+
+| | B3 | Suécia |
+|---|---|---|
+| Qualquer ação, mesmo plano | 14,7% ao ano (32,4% em 2016–2020, 1,3% em 2021–2026) | 4,0% (12,2% / −1,9%) |
+| Caixa (CDI, juro do Riksbank) | 9,9% (7,8% / 11,6%) | 0,9% |
+| Índice | Ibovespa 14,5% | OMXS30 sem dividendos 8,7% |
+| A regra do cartão | nota de compra: 7,1% | 5 por chance + nota: 11,0% (23,5% / 3,9%), Sharpe 0,62 |
+| A de maior Sharpe do teste 17 | 3 por momento 12 meses: 34,2% (76,7% / 6,8%), Sharpe 0,78 | 5 pela nota do método acima da média: 11,8%, Sharpe 0,66, pior queda −24,8% |
+
+- Na B3, todas as regras de poucas ações renderam menos que o CDI em 2021–2026.
+- As carteiras do mês (testes 14 e 15, outro período): B3 momento 12-1 18,1% ao ano em
+  2011–2026 (todas as ações 13,9%, CDI 10,0%); Suécia, a mistura de baixo risco, 19,5% em
+  2003–2026 com oscilação de 14,3% e Sharpe 1,24, o melhor risco-retorno de todos os testes.
+
+## Oitavo lote (teste 18): feito em 2026-12-19, 5 regras novas aprovadas na Suécia
+
+Pré-registrado em `3373783` e aprovado pelo usuário antes da rodada. As três ordens com mais
+evidência (chance + nota do método, momento de 12 meses, nota do método) com 21 jeitos novos de
+montar a carteira, julgadas junto com as 60 dos testes 16 e 17 (81 por mercado). O código
+confere que as 60 antigas dão o mesmo t do teste 17. Corte de t: 2,55 na B3 e 2,10 na Suécia.
+
+| Mercado | Regra | Rende ao ano (2016–2020 / 2021–2026) | Oscilação | Sharpe | Pior queda | t | Resultado |
+|---|---|---|---|---|---|---|---|
+| Suécia | 5 por chance + nota, pesos pelo inverso do risco | 11,7% (20,2 / 6,5) | 16,5% | 0,71 | −29,5% | 2,42 | **aprovada; o cartão** (maior Sharpe) |
+| Suécia | 10 por chance + nota, pesos pelo inverso do risco | 10,7% (20,1 / 3,6) | 14,6% | 0,71 | −29,2% | 2,58 | aprovada (maior t) |
+| Suécia | 10 e 8 por chance + nota, pesos iguais | 11,4% e 11,5% | 16,6% e 17,5% | 0,69 e 0,67 | −37,3% e −32,7% | 2,38 e 2,22 | aprovadas |
+| Suécia | 10 por chance + nota, volatilidade-alvo de 15% | 9,9% | 15,2% | 0,64 | −32,8% | 2,20 | aprovada |
+| Suécia | 5 por chance + nota, pesos iguais (a do teste 16) | 11,0% (23,5 / 3,9) | 19,1% | 0,62 | −37,2% | 2,04 | perdeu a aprovação (promissora) |
+| B3 | 8 por chance + nota, pesos iguais | 24,1% (49,6 / 4,6) | 23,1% | 0,65 | −32,5% | 1,98 | não passou; a melhor nova |
+| B3 | 10 por momento 12m, volatilidade-alvo | 16,8% (30,7 / 6,5) | 16,7% | 0,45 | −20,0% | 1,02 | não passou; a menor queda |
+
+- Na Suécia, espalhar o dinheiro (mais ações e pesos pelo risco) melhorou o retorno por risco
+  da ordem chance + nota e reduziu a pior queda de −37% para −29%. O momento não funciona lá
+  (Sharpe 0,13 a 0,26).
+- Na B3 nada passou; todas as regras renderam menos que o CDI em 2021–2026 (11,6% ao ano).
+- O índice sueco do Yahoo não tem dividendos: o OMXS30 com dividendos deve ter rendido perto
+  de 12% ao ano em 2016–2026 (8,7% de preço e uns 3% de dividendos), o mesmo que a regra
+  aprovada.
+- PBO: 11,6% na B3, 28,2% na Suécia.
+
+O cartão da aba Hoje lê `search8_state` e `search8_verdict` (escritos por `report.py --merge`
+quando existe `output/strategy_search8/verdict.csv`), com uma coluna de peso por ação. Depois de
+atualizar os preços, rode também `python -m analysis.prob_engine.strategy_returns` antes do
+`--merge`, para o rendimento anual da tabela do teste 17.
 
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 
