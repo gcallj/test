@@ -696,6 +696,35 @@ grava os CSVs em `output/strategy_search10/`.
     teste 19.
   - PBO: B3 12,6%, Suécia 17,4%.
 
+## Décimo primeiro lote (teste 21): pré-registrado em 2026-12-19, ainda não rodado
+
+Pedido do usuário: continuar buscando estratégias úteis nos dois mercados, "considerando em
+parte o que foi bom de tudo feito no GA", e dizer que preço pôr na oferta limitada do próximo
+pregão. O GA (`ga_run.py`) tem alfa negativo contra segurar nos próprios relatórios (−8% ao
+ano; −49% no holdout de 90 dias), mas os genes promovidos com mais frequência (pausa depois de
+perda, confirmação de momento, saída parcial, filtro de volatilidade, stop móvel, estágio de
+Minervini, entrada com desconto) melhoraram acerto e queda. O pré-registro está em
+`strategy_search11.py`. Rodar com `python -m analysis.prob_engine.strategy_search11 --workers 8`.
+
+- **Parte 1, 8 regras por mercado**, cada uma a regra do cartão sueco com uma mudança:
+  - `t21_confirma`: só ações acima do fechamento de 5 pregões antes;
+  - `t21_pausa`: a ação vendida no stop no período anterior fica de fora por um período;
+  - `t21_calmas`: sem o décimo mais volátil das candidatas;
+  - `t21_estagio`: só no estágio 2 de Minervini (ideal ou momento);
+  - `t21_topo`: só a menos de 25% da máxima de 252 pregões;
+  - `t21_rs`: ordem pela força relativa (3, 6, 9 e 12 meses);
+  - `t21_parcial`: metade vendida no alvo das situações parecidas;
+  - `t21_movel`: stop móvel no fechamento.
+
+  São julgadas com as 110 dos testes 16 a 20, numa família de 118, com o critério do teste 20.
+  O t das 110 tem de repetir o do teste 20.
+- **Parte 2, a ordem de compra** da regra do cartão: oferta no fechamento do sinal, 0,5 ou 1
+  desvio diário abaixo, com e sem compra no fechamento se não executar (6 variantes), contra
+  comprar no fechamento. Romano e Wolf a 5% na família de 6 e as duas metades.
+- **Painel (fixado antes da rodada):** o cartão sueco fica com a aprovada de maior Sharpe das
+  118; o da B3 continua o do teste 19. O preço da ordem é o da entrada aprovada de maior Sharpe;
+  sem aprovada, o cartão manda comprar no fechamento (leilão), como testado.
+
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 
 - **Acompanhar sem mexer** (já começou: `track.py`): é a única medida fora da amostra. Antes de

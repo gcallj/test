@@ -1338,6 +1338,53 @@ class StrategySearch10Test(unittest.TestCase):
         self.assertAlmostEqual(float(f.cash12.iloc[-1]), cash.iloc[-1] / cash.iloc[-253] - 1)
         self.assertFalse(T.market_flags(index, pd.Series(np.linspace(1.0, 1.5, 300), index=cal)).mkt_up.iloc[-1])
 
+
+class StrategySearch11Test(unittest.TestCase):
+    def g(self, **kw):
+        g = pd.DataFrame({"ticker": list("abcdef"), "p_alvo": [0.9, 0.8, 0.7, 0.6, 0.5, 0.4], "score": [6, 5, 4, 3, 2, 1],
+                          "ev": 0.01, "sigma": [0.01, 0.02, 0.04, 0.01, 0.02, 0.09], "mom12": [0.30, 0.25, 0.20, 0.15, 0.50, 0.40],
+                          "cash12": 0.10, "mkt_up": True, "above": True, "dip": False, "stage": [3, 4, 3, 7, 4, 1],
+                          "up5": [True, False, True, True, False, True], "topo": [0.9, 0.7, 0.8, 0.95, 0.6, 0.99],
+                          "rs": [0.1, 0.5, 0.2, 0.3, 0.0, 0.4], "ret": 0.0, "code": 0})
+        return g.assign(**kw)
+
+    def test_rules(self):
+        from analysis.prob_engine import strategy_search10 as S10
+        from analysis.prob_engine import strategy_search11 as T
+        self.assertEqual((len(T.NEW_RULES), len(T.RULES), len(set(T.RULES))), (8, 118, 118))
+        self.assertEqual(T.RULES[:110], S10.RULES)
+        self.assertIn(T.CARD, S10.RULES)
+        for r in T.NEW_RULES:
+            self.assertTrue(T.label(r))
+        self.assertEqual((T.plan_of("t21_parcial"), T.plan_of("t21_movel"), T.plan_of("t21_rs")), ("parcial", "movel", "analogos_stop"))
+
+    def test_conditions_and_skip(self):
+        from analysis.prob_engine import strategy_search11 as T
+        g = self.g()
+        self.assertEqual(sorted(T.candidates(g, "t21_confirma").ticker), list("acdf"))
+        self.assertEqual(sorted(T.candidates(g, "t21_estagio").ticker), list("abce"))
+        self.assertEqual(sorted(T.candidates(g, "t21_topo").ticker), list("acdf"))
+        self.assertNotIn("f", set(T.candidates(g, "t21_calmas").ticker))  # the most volatile tenth
+        self.assertEqual(list(T.picks(g, "t21_rs")[0].ticker), list("bfdca"))
+        h = T.picks(g, "t21_pausa", frozenset({"a"}))[0]
+        self.assertNotIn("a", set(h.ticker))
+        self.assertEqual(len(h), 5)
+
+    def test_entry_fills(self):
+        from analysis.prob_engine import strategy_search11 as T
+        o1, l1, c1 = np.array([-0.03, 0.01, 0.01]), np.array([-0.04, -0.02, 0.0]), np.array([0.0, 0.01, 0.02])
+        filled, gain = T.entry(o1, l1, c1, np.full(3, 0.01), 1.0)  # limit 1% under the close
+        self.assertEqual(list(filled), [True, True, False])
+        np.testing.assert_allclose(gain, [0.03, 0.02, 0.0])  # at the open below the limit; at the limit; not filled
+        np.testing.assert_allclose(T.entry_return(np.array([0.0]), np.array([0.0])), [0.0], atol=1e-12)
+
+    def test_trailing_stop(self):
+        from analysis.prob_engine import strategy_search11 as T
+        path = np.array([[0.02, 0.05, 0.015, 0.06], [-0.01, -0.06, 0.0, 0.0], [0.01, 0.02, 0.03, 0.04]])
+        res, code = T.trailing(path, np.full(3, 0.03))
+        np.testing.assert_allclose(res, [0.015, -0.06, 0.04])  # 0.05 then 0.015 <= 0.02; -0.06 <= -0.03; never
+        self.assertEqual(list(code), [-1, -1, 0])
+
 class SinglePageTest(unittest.TestCase):
     def test_market_blocks_and_words(self):
         import importlib.util
