@@ -1385,6 +1385,34 @@ class StrategySearch11Test(unittest.TestCase):
         np.testing.assert_allclose(res, [0.015, -0.06, 0.04])  # 0.05 then 0.015 <= 0.02; -0.06 <= -0.03; never
         self.assertEqual(list(code), [-1, -1, 0])
 
+
+class StrategySearch12Test(unittest.TestCase):
+    def sg(self, **kw):
+        base = {"mom": {"brasil": 0.30, "eua": 0.20, "ouro": 0.05}, "cmom": 0.10, "top": [f"T{k}" for k in range(10)],
+                "top121": ["T9", "T8", "T7", "T6", "T5"], "top_caixa": ["T0", "T1"],
+                "vol5": {"T0": 0.01, "T1": 0.02, "T2": 0.01, "T3": 0.02, "T4": 0.04},
+                "vol": {"brasil": 0.2, "eua": 0.1, "ouro": 0.2}}
+        base.update(kw)
+        return base
+
+    def test_rules_and_switch(self):
+        from analysis.prob_engine import strategy_search9 as S9
+        from analysis.prob_engine import strategy_search12 as T
+        self.assertEqual((len(T.RULES), len(set(T.RULES))), (20, 20))
+        self.assertEqual(T.RULES[:15], S9.RULES[:15])
+        sg = self.sg()
+        self.assertEqual(T.weights("mom5_gem", sg), {f"s:T{k}": 0.2 for k in range(5)})
+        self.assertEqual(sorted(T.weights("mom3_gem", sg)), [f"s:T{k}" for k in range(3)])
+        self.assertEqual(T.weights("mom5_gem_121", sg), {f"s:T{k}": 0.2 for k in (9, 8, 7, 6, 5)})
+        w = T.weights("mom5_gem_caixa", sg)  # two stocks beat the CDI: three fifths in the CDI
+        self.assertAlmostEqual(w["cdi"], 0.6)
+        w = T.weights("mom5_gem_inv", sg)  # 1/sigma: 100, 50, 100, 50, 25 over 325
+        self.assertAlmostEqual(w["s:T0"], 100 / 325)
+        self.assertAlmostEqual(sum(w.values()), 1.0)
+        self.assertEqual(T.weights("mom5_gem", self.sg(mom={"brasil": 0.1, "eua": 0.3, "ouro": 0.0})), {"eua": 1.0})
+        self.assertEqual(T.weights("mom5_gem", self.sg(mom={"brasil": 0.05, "eua": 0.02, "ouro": 0.0})), {"cdi": 1.0})
+        self.assertEqual(T.weights("mom10_gem", dict(self.sg(), mom={"brasil": 0.05, "eua": 0.02, "ouro": 0.0})), {"cdi": 1.0})
+
 class SinglePageTest(unittest.TestCase):
     def test_market_blocks_and_words(self):
         import importlib.util

@@ -746,6 +746,17 @@ Minervini, entrada com desconto) melhoraram acerto e queda. O pré-registro est�
     grades, e as entradas de cada grade caem em dias diferentes; o bootstrap da mesma mediana dá
     o corte, então a comparação vale.
 
+## Décimo segundo lote (teste 22): pré-registrado em 2026-12-19, ainda não rodado
+
+A regra do cartão da B3 (teste 19, `mom10_gem`) compra 10 ações quando o Ibovespa é o melhor;
+o usuário compra poucas. O pré-registro está em `strategy_search12.py`, que acrescenta 5 regras
+ao código do teste 19 (`install()` troca `RULES`, `signals` e `weights` do `strategy_search9`):
+`mom5_gem`, `mom3_gem`, `mom5_gem_inv` (inverso da volatilidade de 63 pregões),
+`mom5_gem_121` (momento 12-1) e `mom5_gem_caixa` (só ações acima do CDI em 12 meses). Família
+de 20 com as 15 do teste 19, o mesmo critério; o t das 15 tem de repetir o do teste 19. Painel:
+o cartão da B3 fica com a aprovada de maior Sharpe das 20 e, quando comprar ações, usa a oferta
+aprovada no teste 21. Rodar com `python -m analysis.prob_engine.strategy_search12`.
+
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 
 - **Acompanhar a regra do cartão fora da amostra** (o `track.py` ainda grava as carteiras dos
