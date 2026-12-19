@@ -1,4 +1,5 @@
 import ast
+import math
 import unittest
 from pathlib import Path
 
@@ -1247,6 +1248,85 @@ class StrategySearch9Test(unittest.TestCase):
         self.assertLessEqual(int(always.n.sum()), 10 * n_sig)
         self.assertLess(int(switch.n.sum()), int(always.n.sum()))  # the switch is out of stocks some of the time
 
+
+
+class StrategySearch10Test(unittest.TestCase):
+    def g(self, **kw):
+        g = pd.DataFrame({"ticker": list("abcdef"), "p_alvo": [0.9, 0.8, 0.7, 0.6, 0.5, 0.4], "score": [6, 5, 4, 3, 2, 1],
+                          "ev": [0.01, 0.02, -0.02, -0.01, 0.03, -0.04], "sigma": [0.01, 0.02, 0.04, 0.01, 0.02, 0.04],
+                          "mom12": [0.30, 0.05, 0.20, 0.01, 0.50, 0.40], "cash12": 0.10, "mkt_up": True,
+                          "above": [True, True, False, True, True, True], "dip": [True, False, True, True, False, True],
+                          "stage": 3, "ret": 0.0, "code": 0})
+        return g.assign(**kw)
+
+    def test_rules_and_labels(self):
+        from analysis.prob_engine import strategy_search8 as S8
+        from analysis.prob_engine import strategy_search10 as T
+        self.assertEqual((len(T.NEW_RULES), len(T.RULES), len(set(T.RULES))), (29, 110, 110))
+        self.assertEqual(T.RULES[:81], S8.RULES)
+        self.assertNotIn("t20_sempre_atual", T.RULES)
+        self.assertIn(T.CARD, S8.RULES)
+        for r in T.NEW_RULES:
+            c, p = T.parts(r)
+            self.assertIn(c, T.CONDS)
+            self.assertIn(p, T.PLANS)
+            self.assertTrue(T.label(r))
+        self.assertEqual(T.parts(T.CARD), ("sempre", "atual"))
+
+    def test_conditions_pick_like_the_card(self):
+        from analysis.prob_engine import strategy_search8 as S8
+        from analysis.prob_engine import strategy_search10 as T
+        g = self.g()
+        h0, n0, w0 = S8.picks(g, T.CARD)
+        for p in T.PLANS[1:]:  # the plan never changes the picks
+            h, n, w = T.picks(g, f"t20_sempre_{p}")
+            self.assertEqual((list(h.ticker), n), (list(h0.ticker), n0))
+            np.testing.assert_allclose(w, w0)
+        self.assertEqual(list(T.picks(g, "t20_mercado_largo")[0].ticker), list(h0.ticker))
+        h, n, w = T.picks(g.assign(mkt_up=False), "t20_mercado_largo")
+        self.assertEqual((len(h), n, float(w.sum())), (0, 5, 0.0))
+        h, n, w = T.picks(g, "t20_acao_largo")  # 12 months above cash's 10%
+        self.assertEqual(sorted(h.ticker), list("acef"))
+        self.assertAlmostEqual(float(w.sum()), 4 / 5)
+        self.assertEqual(sorted(T.picks(g, "t20_correcao_largo")[0].ticker), list("adf"))  # above and down in 5 sessions
+        self.assertEqual(sorted(T.picks(g, "t20_motor_largo")[0].ticker), list("abe"))  # expected return above zero
+
+    def test_support_levels(self):
+        from analysis.prob_engine import strategy_search10 as T
+        close, sigma, i = np.full(40, 100.0), np.full(40, 0.01), np.array([30])
+        low = np.full(40, 99.0)
+        low[25] = 95.0  # the lowest low of rows 11 to 30
+        tgt, stp = T.support_levels(close, low, sigma, i)
+        d = math.log(100.0) - math.log(95.0 * 0.995)
+        np.testing.assert_allclose([stp[0], tgt[0]], [d, 2 * d])
+        s = 0.01 * math.sqrt(20)
+        self.assertAlmostEqual(float(T.support_levels(close, np.full(40, 99.9), sigma, i)[1][0]), 0.5 * s)  # floor
+        low[20] = 50.0
+        self.assertAlmostEqual(float(T.support_levels(close, low, sigma, i)[1][0]), 3.0 * s)  # cap
+
+    def test_analog_levels(self):
+        from types import SimpleNamespace as NS
+        from analysis.prob_engine import strategy_search10 as T
+        k = np.arange(1, 6, dtype=float)  # the analogs' highest highs 1 to 5 and lowest lows -1 to -5, in sigmas
+        pool = NS(upn=np.repeat(k[:, None], T.Z, axis=1), downn=-np.repeat(k[:, None], T.Z, axis=1),
+                  retn=np.zeros((5, T.Z)), sigma=np.ones(5))
+        q = NS(tk_valid={T.Z: np.arange(5)}, tk_rows={T.Z: np.arange(3)}, pool_rows={T.Z: np.arange(2, 5)})
+        tgt, stp = T.analog_levels(pool, q, "base_vol", 0.5)
+        np.testing.assert_allclose([tgt, stp], [0.5 * np.quantile(k, 0.8)] * 2)
+        tgt, stp = T.analog_levels(pool, q, "blend", 0.5)  # the mean of the two sets
+        m = 0.5 * (np.quantile(k[:3], 0.8) + np.quantile(k[2:], 0.8)) * 0.5
+        np.testing.assert_allclose([tgt, stp], [m, m])
+
+    def test_market_flags(self):
+        from analysis.prob_engine import strategy_search10 as T
+        cal = pd.bdate_range("2020-01-01", periods=300)
+        index = pd.Series(np.linspace(100, 130, 300), index=cal)
+        cash = pd.Series(np.linspace(1.0, 1.2, 300), index=cal)
+        f = T.market_flags(index, cash)
+        self.assertFalse(f.mkt_up.iloc[:252].any())  # no 12 months yet
+        self.assertTrue(f.mkt_up.iloc[-1])
+        self.assertAlmostEqual(float(f.cash12.iloc[-1]), cash.iloc[-1] / cash.iloc[-253] - 1)
+        self.assertFalse(T.market_flags(index, pd.Series(np.linspace(1.0, 1.5, 300), index=cal)).mkt_up.iloc[-1])
 
 class SinglePageTest(unittest.TestCase):
     def test_market_blocks_and_words(self):

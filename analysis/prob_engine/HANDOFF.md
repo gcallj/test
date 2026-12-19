@@ -631,6 +631,40 @@ e stop fica para a Suécia. Para atualizar a decisão de hoje sem refazer o test
 `python -c "from analysis.prob_engine import strategy_search9 as S; S.write_today(refresh=True)"`
 e depois o `--merge`.
 
+## Décimo lote (teste 20): pré-registrado em 2026-12-19, ainda não rodado
+
+Pedido do usuário depois do teste 19: alvo e stop a uns 5% estão perto demais, os níveis devem
+vir da situação do momento, e é preciso avaliar mais métodos e condições mais favoráveis para
+comprar. O pré-registro está em `strategy_search10.py` (o docstring é o registro). Rodar com
+`python -m analysis.prob_engine.strategy_search10 --workers 8`, que usa os painéis do teste 16 e
+grava os CSVs em `output/strategy_search10/`.
+
+- **Regra base:** a do cartão sueco (`combo_todas_5_inv`). Entre as ações que cumprem a
+  condição, entram as 5 de maior nota (chance do alvo + nota do método), com pesos pelo
+  inverso do risco.
+- **5 condições:**
+  - `sempre`: sem condição;
+  - `mercado`: o índice rendeu mais que o caixa em 252 pregões (senão, tudo em caixa);
+  - `acao`: a ação rendeu mais que o caixa em 252 pregões;
+  - `correcao`: a ação está acima da média de 200 e abaixo do fechamento de 5 pregões antes;
+  - `motor`: o retorno esperado do motor é positivo.
+- **6 planos:**
+  - `atual`: stop de 1 desvio, alvo 2×;
+  - `largo`: stop de 2 desvios, alvo 2×;
+  - `analogos`: stop na queda que 1 em 5 situações parecidas passou em 20 pregões, alvo na
+    alta que 1 em 5 alcançou (cada um entre 0,25 e 4 desvios);
+  - `analogos_stop`: só esse stop, sem alvo;
+  - `suporte`: stop 0,5% abaixo da mínima de 20 pregões (entre 0,5 e 3 desvios), alvo 2×;
+  - `segurar`: sem stop nem alvo.
+- **29 regras por mercado** (5 × 6, menos `sempre` × `atual`, que já é `combo_todas_5_inv`).
+  São julgadas junto com as 81 dos testes 16 a 18, numa família de 110: Romano e Wolf a 5% e
+  alfa positivo nas duas metades. O t das 81 tem de repetir o do teste 18, e a rodada confere.
+- **Painel (fixado antes da rodada):** na Suécia, a aprovada de maior Sharpe das 110; na B3, o
+  cartão continua o do teste 19.
+- **Ensaio:** antes do commit, o código rodou de ponta a ponta em dois mercados inventados de
+  30 ações (`--fake --draws 2000`; só o encanamento), com os níveis dos análogos em 24.065 e
+  29.413 linhas. Os testes de unidade são os de `StrategySearch10Test`.
+
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 
 - **Acompanhar sem mexer** (já começou: `track.py`): é a única medida fora da amostra. Antes de
