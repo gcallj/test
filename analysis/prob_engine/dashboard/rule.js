@@ -293,7 +293,7 @@
         b.type = 'button';
         b.setAttribute('aria-label', `${m.ticker}: momento ${PA.spct(m.mom_12m)}, percentil ${m.pct} entre as ações`);
         b.addEventListener('click', () => {
-          dash.setParams({ ticker: m.ticker });
+          PA.setParams({ ticker: m.ticker });
           PA.scrollToAsset();
         });
         b.addEventListener('mousemove', (ev) => tip && tip.show(ev, [

@@ -1,5 +1,11 @@
-// The computed datasets and the controls of both dashboards (B3 and Sweden);
-// the shared helpers (window.PA) are in pa.js.
+// The computed datasets and the controls of the dashboard (B3 and Sweden in
+// one page); the shared helpers (window.PA) are in pa.js. Every stored row
+// carries its market in "mk": each calc keeps the market picked now and
+// marks its rows with it.
+const ownRows = (rows) => {
+  const mk = window.PA.MK.code;
+  return rows.filter((r) => !r || !('mk' in r) || r.mk === mk);
+};
 
 // Recommendation per asset, by the market's method (reco_now, from the
 // report): on the B3, the 12-month momentum third of the GA's ranking; in
@@ -9,11 +15,12 @@ dash.calc('reco', {
   title: 'Recomendação de hoje por ativo',
   description: 'Uma linha por ativo com a recomendação do método do painel (reco_now). Ativos sem nota no método (FIIs, cripto, o índice, ações com pouco histórico) ficam SEM SINAL.',
   fn: (tickers, reco_now) => {
-    const byTicker = new Map(reco_now.map((m) => [m.ticker, m]));
-    return tickers.map((t) => {
+    const mk = window.PA.MK.code;
+    const byTicker = new Map(ownRows(reco_now).map((m) => [m.ticker, m]));
+    return ownRows(tickers).map((t) => {
       const m = byTicker.get(t.ticker);
       return {
-        ticker: t.ticker, cls: t.cls, reco: m ? m.reco : 'SEM SINAL', group: m ? m.group : null,
+        mk, ticker: t.ticker, cls: t.cls, reco: m ? m.reco : 'SEM SINAL', group: m ? m.group : null,
         pct: m ? m.pct : null, score: m ? m.score : null, rank: m ? m.rank : null, method: m ? m.method : null,
       };
     });
@@ -27,8 +34,10 @@ dash.calc('mercado', {
   description: 'O índice do mercado no último pregão, quantas ações (sem o índice) fecharam acima da própria média de 200 pregões, quantas há em cada recomendação e a volatilidade mediana das ações hoje contra a típica de cada uma.',
   fn: (tickers, reco) => {
     const idx = window.PA.MK.idx;
-    const stocks = tickers.filter((t) => t.cls === 'Ação' && t.ticker !== idx);
-    const ibov = tickers.find((t) => t.ticker === idx) || {};
+    const own = ownRows(tickers);
+    reco = ownRows(reco);
+    const stocks = own.filter((t) => t.cls === 'Ação' && t.ticker !== idx);
+    const ibov = own.find((t) => t.ticker === idx) || {};
     const median = (xs) => {
       const v = xs.map(Number).filter(Number.isFinite).sort((a, b) => a - b);
       if (!v.length) return null;
@@ -38,6 +47,7 @@ dash.calc('mercado', {
     const above = stocks.filter((t) => Number(t.dist_ma200) > 0).length;
     const n = (r) => reco.filter((x) => x.reco === r && x.cls === 'Ação').length;
     return [{
+      mk: window.PA.MK.code,
       date: ibov.date ?? null,
       ibov_close: ibov.close ?? null,
       ibov_dist_ma200: ibov.dist_ma200 ?? null,
@@ -63,16 +73,17 @@ dash.calc('ranking', {
     const p = dash.params() || {};
     const y = Number(p.y ?? 5) || 5;
     const z = Number(p.z ?? 20) || 20;
-    const byTicker = new Map(tickers.map((t) => [t.ticker, t]));
-    const closeUp = new Map(dist.filter((d) => Number(d.z) === z).map((d) => [d.ticker, d.p_close_up]));
-    const rec = new Map(reco.map((r) => [r.ticker, r]));
-    const stop = new Map(plan.filter((r) => Number(r.z) === z && r.default === true).map((r) => [r.ticker, r.stop]));
-    return snapshot
+    const mk = window.PA.MK.code;
+    const byTicker = new Map(ownRows(tickers).map((t) => [t.ticker, t]));
+    const closeUp = new Map(ownRows(dist).filter((d) => Number(d.z) === z).map((d) => [d.ticker, d.p_close_up]));
+    const rec = new Map(ownRows(reco).map((r) => [r.ticker, r]));
+    const stop = new Map(ownRows(plan).filter((r) => Number(r.z) === z && r.default === true).map((r) => [r.ticker, r.stop]));
+    return ownRows(snapshot)
       .filter((r) => Number(r.y) === y && Number(r.z) === z)
       .map((r) => {
         const t = byTicker.get(r.ticker) || {};
         return {
-          ticker: r.ticker, cls: r.cls, stage: t.stage ?? null,
+          mk, ticker: r.ticker, cls: r.cls, stage: t.stage ?? null,
           mom_pct: rec.get(r.ticker)?.pct ?? null,
           reco: rec.get(r.ticker)?.reco ?? null, stop: stop.get(r.ticker) ?? null,
           p_up: r.p_up, p_down: r.p_down, close_up: closeUp.get(r.ticker) ?? null,
@@ -86,7 +97,7 @@ dash.calc('ranking', {
 (function () {
   const bind = (id, name, conv) =>
     document.querySelectorAll('#' + id).forEach((sel) => {
-      sel.addEventListener('change', () => dash.setParams({ [name]: conv(sel.value) }));
+      sel.addEventListener('change', () => window.PA.setParams({ [name]: conv(sel.value) }));
     });
   bind('sel-y', 'y', Number);
   bind('sel-z', 'z', Number);
@@ -135,7 +146,7 @@ dash.draw('ticker-select', (sel) => {
   }
   sel.replaceChildren(...kids);
   sel.value = p.ticker;
-  sel.onchange = () => dash.setParams({ ticker: sel.value });
+  sel.onchange = () => window.PA.setParams({ ticker: sel.value });
 });
 
 dash.draw('n-forecasts', (el) => {

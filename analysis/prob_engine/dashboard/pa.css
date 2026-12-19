@@ -184,3 +184,10 @@ a.pa-chip { text-decoration: none; }
 .pa-test-box { border-top: 1px solid var(--color-border-line); padding-top: var(--cds-pad-md); display: flex; flex-direction: column; gap: var(--cds-gap-sm); min-width: 0; }
 .pa-test-box:first-of-type { border-top: 0; padding-top: 0; }
 @media print { .pa-test-box:not([open]) > *:not(summary) { display: block; } }
+/* The market switch and the ranking for a few stocks */
+.pa-mk-toggle { display: inline-flex; gap: 0; margin: var(--cds-gap-xs) 0 var(--cds-gap-sm); border: 1px solid var(--color-border, #ccc); border-radius: 999px; overflow: hidden; }
+.pa-mk-btn { appearance: none; border: 0; background: transparent; color: inherit; font: inherit; padding: 6px 16px; cursor: pointer; }
+.pa-mk-btn[aria-pressed="true"] { background: var(--color-fg, #222); color: var(--color-bg, #fff); font-weight: 600; }
+.pa-mk-btn:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.pa-check { display: flex; flex-direction: row !important; align-items: center; gap: 6px; }
+.pa-table tr.pa-top td { font-weight: 600; }

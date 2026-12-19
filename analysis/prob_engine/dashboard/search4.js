@@ -4,20 +4,19 @@
 // explorer. The datasets hold this dashboard's market only.
 (function () {
   const PA = window.PA;
-  const MK = PA.MK;
-  const S = MK.s;
+  const MK = PA.mk;  // the market shown now
   const yes = (x) => x === true || x === 'true';
   const color = (c) => dash.colors[c] || 'var(--color-fg-muted)';
   const svgOf = (width, h, aria) => d3.create('svg').attr('viewBox', `0 0 ${width} ${h}`).attr('height', h).attr('role', 'img').attr('aria-label', aria);
   const stat = (big, ...label) => PA.node('div', 'pa-stat', PA.node('div', 'pa-stat-num', big), PA.node('div', 'pa-small', ...label));
 
-  const state = () => (PA.rows(S + '_state') || [])[0];
-  const verdict = () => PA.rows(S + '_verdict') || [];
-  const vrow = (rule) => PA.find(PA.rows(S + '_verdict'), { rule });
-  const vv = (r, f, t) => PA.v(t, S + '_verdict', f, { candidate: r.candidate });
-  const sv = (s, f, t) => PA.v(t, S + '_state', f, { market: s.market });
-  const tab = (period, strategy) => PA.find(PA.rows(S), { period, strategy });
-  const tv = (r, f, t) => PA.v(t, S, f, { period: r.period, strategy: r.strategy });
+  const state = () => (PA.rows(MK.s + '_state') || [])[0];
+  const verdict = () => PA.rows(MK.s + '_verdict') || [];
+  const vrow = (rule) => PA.find(PA.rows(MK.s + '_verdict'), { rule });
+  const vv = (r, f, t) => PA.v(t, MK.s + '_verdict', f, { candidate: r.candidate });
+  const sv = (s, f, t) => PA.v(t, MK.s + '_state', f, { market: s.market });
+  const tab = (period, strategy) => PA.find(PA.rows(MK.s), { period, strategy });
+  const tv = (r, f, t) => PA.v(t, MK.s, f, { period: r.period, strategy: r.strategy });
   const yr = (v) => PA.spct(v) + ' ao ano';
 
   const STATUS = {
@@ -31,7 +30,7 @@
     b.setAttribute('data-tone', tone);
     return b;
   };
-  const openAsset = (t) => { dash.setParams({ ticker: t }); if (PA.openTab) PA.openTab('ativo'); };
+  const openAsset = (t) => { PA.setParams({ ticker: t }); if (PA.openTab) PA.openTab('ativo'); };
   const tickerChip = (t, ...rest) => {
     const c = PA.node('button', 'pa-chip', PA.node('b', null, t), ...rest);
     c.type = 'button';
@@ -45,7 +44,7 @@
   dash.draw('page-lede', (el) => {
     const s = state(); const info = PA.rows('carteira_info') || [];
     const b = info.find((r) => yes(r.basis));
-    if (!s || !b) { PA.empty(el, S + '_state'); return; }
+    if (!s || !b) { PA.empty(el, MK.s + '_state'); return; }
     const vb = vrow(b.rule);
     el.replaceChildren(PA.node('span', null, 'Fechamento de ', PA.date(s.date), '. ',
       sv(s, 'n_approved', PA.int(s.n_approved)), ' de ', sv(s, 'n_rules', PA.int(s.n_rules)), ` métodos passaram no teste ${MK.test} ${MK.na}`,
@@ -73,7 +72,7 @@
         sel.append(o);
       });
       sel.value = c.rule;
-      sel.addEventListener('change', () => dash.setParams({ carteira: sel.value }));
+      sel.addEventListener('change', () => PA.setParams({ carteira: sel.value }));
       out.push(PA.node('label', 'pa-small pa-cart-pick', 'Método ', sel));
     }
     out.push(PA.node('div', 'pa-verdict-head', PA.node('h3', 'pa-h3 pa-cart-name', c.label), badge(c.status)));
@@ -163,7 +162,7 @@
   });
 
   // ---------------------------------------------------------- the board of every method
-  const toExplorer = (rule) => { dash.setParams({ metodo: rule }); if (PA.openTab) PA.openTab('explorar'); };
+  const toExplorer = (rule) => { PA.setParams({ metodo: rule }); if (PA.openTab) PA.openTab('explorar'); };
   const subText = (r) => MK.subs.map((p, j) => {
     const f = 'alpha_p' + (j + 1);
     return PA.node('span', 'pa-nowrap', p.slice(2, 4) + '–' + p.slice(7) + ' ', vv(r, f, PA.spct(r[f])));
@@ -192,7 +191,7 @@
   };
   dash.draw('placar4', (el) => {
     const v = verdict(); const s = state();
-    if (!v.length || !s) { PA.empty(el, S + '_verdict'); return; }
+    if (!v.length || !s) { PA.empty(el, MK.s + '_verdict'); return; }
     const by = (st) => v.filter((r) => r.status === st).sort((a, b) => b.t - a.t);
     const ok = by('aprovado'); const pr = by('promissor'); const no = by('não passou');
     const out = [];
@@ -236,11 +235,11 @@
     }
     sel.replaceChildren(...kids);
     sel.value = picked().rule;
-    sel.onchange = () => dash.setParams({ metodo: sel.value });
+    sel.onchange = () => PA.setParams({ metodo: sel.value });
   });
   dash.draw('explore-head', (el) => {
     const r = verdict().length ? picked() : null;
-    if (!r) { PA.empty(el, S + '_verdict'); return; }
+    if (!r) { PA.empty(el, MK.s + '_verdict'); return; }
     const full = tab(MK.period, r.rule);
     const out = [PA.node('div', 'pa-verdict-head', PA.node('h3', 'pa-h3', r.label), badge(r.status)), PA.node('p', 'pa-small', r.detail)];
     out.push(PA.node('p', null, evidence(r), r.reason ? PA.node('span', null, ': ', r.reason) : '', '.'));
@@ -263,7 +262,7 @@
     else if (yes(r.new)) out.push(PA.node('p', 'pa-small', `Novo no teste ${MK.test}: ${r.seen || 'escolhido depois do teste 14'}, sabendo que o baixo risco tinha passado.`));
     el.replaceChildren(...out);
   });
-  const curveOf = (rule) => (PA.rows(S + '_curves') || []).filter((d) => d.strategy === rule).map((d) => ({ d: new Date(d.date), v: Number(d.value) })).filter((p) => p.v > 0);
+  const curveOf = (rule) => (PA.rows(MK.s + '_curves') || []).filter((d) => d.strategy === rule).map((d) => ({ d: new Date(d.date), v: Number(d.value) })).filter((p) => p.v > 0);
   dash.draw('explore-legend', (el) => {
     const r = verdict().length ? picked() : null;
     if (!r) { el.replaceChildren(); return; }
@@ -319,20 +318,20 @@
   };
   dash.draw('explore-curve', (el) => {
     const r = verdict().length ? picked() : null;
-    if (!r || !PA.rows(S + '_curves')) { PA.empty(el, S + '_curves'); return; }
+    if (!r || !PA.rows(MK.s + '_curves')) { PA.empty(el, MK.s + '_curves'); return; }
     lineChart(el, [{ name: 'Todas as ações', c: null, pts: curveOf('universo') }, { name: r.label, c: 0, pts: curveOf(r.rule) }],
       { log: true, aria: `Valor de 1 investido em ${r.label} e em todas as ações, ${MK.na}, depois de custos, escala logarítmica` });
   });
   const drawdown = (pts) => { let top = 0; return pts.map((p) => { top = Math.max(top, p.v); return { d: p.d, v: p.v / top - 1 }; }); };
   dash.draw('explore-dd', (el) => {
     const r = verdict().length ? picked() : null;
-    if (!r || !PA.rows(S + '_curves')) { PA.empty(el, S + '_curves'); return; }
+    if (!r || !PA.rows(MK.s + '_curves')) { PA.empty(el, MK.s + '_curves'); return; }
     lineChart(el, [{ name: 'Todas as ações', c: null, pts: drawdown(curveOf('universo')) }, { name: r.label, c: 0, pts: drawdown(curveOf(r.rule)) }],
       { log: false, aria: `Queda a partir do topo de ${r.label} e de todas as ações, ${MK.na}` });
   });
   dash.draw('explore-years', (el) => {
-    const r = verdict().length ? picked() : null; const ys = PA.rows(S + '_years');
-    if (!r || !ys) { PA.empty(el, S + '_years'); return; }
+    const r = verdict().length ? picked() : null; const ys = PA.rows(MK.s + '_years');
+    if (!r || !ys) { PA.empty(el, MK.s + '_years'); return; }
     const rows = ys.filter((y) => y.strategy === r.rule).sort((a, b) => a.year - b.year);
     el.replaceChildren();
     if (!rows.length) return;
@@ -361,8 +360,8 @@
     el.append(svg.node());
   });
   dash.draw('explore-table', (el) => {
-    const r = verdict().length ? picked() : null; const rows = PA.rows(S);
-    if (!r || !rows) { PA.empty(el, S); return; }
+    const r = verdict().length ? picked() : null; const rows = PA.rows(MK.s);
+    if (!r || !rows) { PA.empty(el, MK.s); return; }
     const mine = [MK.period, ...MK.subs].map((p) => tab(p, r.rule)).filter(Boolean);
     el.replaceChildren(...mine.map((x) => {
       const tr = PA.node('tr');
@@ -380,8 +379,8 @@
     }));
   });
   dash.draw('explore-now', (el) => {
-    const r = verdict().length ? picked() : null; const now = PA.rows(S + '_now');
-    if (!r || !now) { PA.empty(el, S + '_now'); return; }
+    const r = verdict().length ? picked() : null; const now = PA.rows(MK.s + '_now');
+    if (!r || !now) { PA.empty(el, MK.s + '_now'); return; }
     const mine = now.filter((x) => x.rule === r.rule).sort((a, b) => d3.ascending(a.ticker, b.ticker));
     const s = state();
     if (!mine.length) { el.replaceChildren(PA.node('p', null, 'Hoje este método ficaria todo em caixa.')); return; }
@@ -389,13 +388,13 @@
     const equal = mine.every((x) => Number(x.weight) === Number(mine[0].weight));
     el.replaceChildren(PA.node('p', 'pa-small', PA.int(mine.length), ' ações se a carteira fosse formada no fechamento de ', s ? PA.date(s.date) : '—',
       equal ? `, ${PA.pct(mine[0].weight)} cada` : '', total < 99.5 ? `; ${PA.pct(100 - total)} em caixa` : '', '.'),
-    PA.node('div', 'pa-chips', ...mine.map((x) => tickerChip(x.ticker, equal ? '' : PA.v(PA.pct(x.weight), S + '_now', 'weight', { rule: x.rule, ticker: x.ticker })))));
+    PA.node('div', 'pa-chips', ...mine.map((x) => tickerChip(x.ticker, equal ? '' : PA.v(PA.pct(x.weight), MK.s + '_now', 'weight', { rule: x.rule, ticker: x.ticker })))));
   });
 
   // ---------------------------------------------------------- the ruling test in the tests tab
   dash.draw('s4-stats', (el) => {
     const s = state(); const v = verdict();
-    if (!s || !v.length) { PA.empty(el, S + '_state'); return; }
+    if (!s || !v.length) { PA.empty(el, MK.s + '_state'); return; }
     const best = [...v].sort((a, b) => b.t - a.t)[0];
     el.replaceChildren(
       stat(PA.node('span', null, sv(s, 'n_approved', PA.int(s.n_approved)), ' de ', sv(s, 'n_rules', PA.int(s.n_rules))), 'métodos aprovados; ', sv(s, 'n_promising', PA.int(s.n_promising)), ' promissores'),
@@ -404,9 +403,9 @@
       stat(PA.node('span', null, sv(s, 'pbo_best_in', PA.spct(s.pbo_best_in)), ' → ', sv(s, 'pbo_best_out', PA.spct(s.pbo_best_out))), 'alfa ao ano do melhor numa metade, e o que ele fez na outra'));
   });
   dash.draw('s5-checks', (el) => {
-    const rows = PA.rows(S + '_checks');
-    if (!rows || !rows.length) { PA.empty(el, S + '_checks'); return; }
-    const cv = (r, f, t) => PA.v(t, S + '_checks', f, { strategy: r.strategy });
+    const rows = PA.rows(MK.s + '_checks');
+    if (!rows || !rows.length) { PA.empty(el, MK.s + '_checks'); return; }
+    const cv = (r, f, t) => PA.v(t, MK.s + '_checks', f, { strategy: r.strategy });
     el.replaceChildren(...rows.map((r) => {
       const tr = PA.node('tr');
       const td = (cls, ...c) => tr.append(PA.node('td', cls, ...c));
@@ -421,7 +420,7 @@
   });
   dash.draw('s4-table', (el) => {
     const v = verdict();
-    if (!v.length) { PA.empty(el, S + '_verdict'); return; }
+    if (!v.length) { PA.empty(el, MK.s + '_verdict'); return; }
     el.replaceChildren(...[...v].sort((a, b) => b.t - a.t).map((r) => {
       const tr = PA.node('tr');
       const td = (cls, ...c) => tr.append(PA.node('td', cls, ...c));

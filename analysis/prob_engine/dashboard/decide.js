@@ -2,7 +2,7 @@
 // the volatility-sized trade plan and the charts behind them.
 (function () {
   const PA = window.PA;
-  const MK = PA.MK;
+  const MK = PA.mk;
   const row0 = (id) => (PA.rows(id) || [])[0];
   const m0 = (id, field, text) => {
     const n = PA.v(text, id, field);
@@ -170,7 +170,7 @@
           'Clique para abrir o ativo',
         ]))
         .on('mouseleave', () => tip.hide())
-        .on('click', (ev, d) => { dash.setParams({ ticker: d.ticker }); PA.scrollToAsset(); });
+        .on('click', (ev, d) => { PA.setParams({ ticker: d.ticker }); PA.scrollToAsset(); });
       el.append(svg.node());
     },
   });
@@ -665,7 +665,7 @@
     fii: { b3: P('mom_summary', { metric: 'fii_spread_12m_full' }, 'value', 't') },
     ga: { b3: P('rule_test', { period: '2019–2026', strategy: 'ga_comprar' }, 'vs_med', 't_med') },
     gaf: { b3: P('ga_filter_pair', { period: '2011–2026' }, 'diff_med', 't_med') },
-    stop: { b3: P('stop_test', { market: MK.name, period: '2011–2026', strategy: 'stop10' }, 'vs_top_med', 't_top_med') },
+    stop: { b3: P('stop_test', { get market() { return MK.name; }, period: '2011–2026', strategy: 'stop10' }, 'vs_top_med', 't_top_med') },
     vol: { b3: P('validation_overview', { cls: 'Ação', dir: 'up', estimator: 'base_vol' }, 'bss', null, { fmt: (v) => PA.spct(v, 2) }) },
     dir: { b3: P('validation_summary', { metric: 'ic_ticker_mean' }, 'value', 'value', { fmt: (v) => PA.num(v, 3), tWhere: { metric: 'ic_ticker_t' } }) },
   };
@@ -715,7 +715,8 @@
   });
 
   // ------------------------------------------------------------ test 11: stops on the momentum portfolio
-  const MKT = [[MK.name, 0]];
+  // the market shown now (the switch can change it between drawings)
+  const MKT = { forEach: (f) => [[MK.name, 0]].forEach(f), map: (f) => [[MK.name, 0]].map(f), flatMap: (f) => [[MK.name, 0]].flatMap(f) };
   const STOP_ROWS = [
     ['stop05', 'Momento com stop', 'vs_top', 'de 0,5 desvio'],
     ['stop10', 'Momento com stop', 'vs_top', 'de 1 desvio'],

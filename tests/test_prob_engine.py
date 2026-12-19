@@ -1010,3 +1010,21 @@ class StrategySearch6Test(unittest.TestCase):
         self.assertTrue(rows and all(r[0] == D for r in rows))
         mine = [r for r in rows if r[1] == t][0]
         self.assertAlmostEqual(mine[2], p_alvo)
+
+
+class SinglePageTest(unittest.TestCase):
+    def test_market_blocks_and_words(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("pages", REPO / "analysis/prob_engine/dashboard/pages.py")
+        pages = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pages)
+        got = pages.mark('\n<li>a <b>x</b></li>\n<option value="1">u</option><br>\n<div><p>q</p></div>', "SE")
+        self.assertEqual(got, '\n<li data-mk="SE" hidden>a <b>x</b></li>\n<option data-mk="SE" hidden value="1">u</option>'
+                              '<br data-mk="SE" hidden>\n<div data-mk="SE" hidden><p>q</p></div>')
+        page = pages.render('<p data-source="{{s}}_state tickers">{{cash}} e {{na}}</p>\n<!--b3-->\n<p>só B3</p>\n<!--/b3-->')
+        self.assertIn("data-source='search4_state search5_state tickers'", page)  # attributes come out in single quotes
+        self.assertIn("<span data-mk='B3'>CDI</span><span data-mk='SE' hidden>juro do Riksbank</span>", page)
+        self.assertIn("<p data-mk='B3'>só B3</p>", page)
+        self.assertNotIn('"', page.split("<script")[0])
+        full = pages.render((REPO / "analysis/prob_engine/dashboard/page.html").read_text(encoding="utf-8"))
+        self.assertNotIn("{{", full)

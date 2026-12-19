@@ -2,12 +2,16 @@
 <meta name="dash-form" content="dashboard">
 <link rel="stylesheet" href="pa.css">
 
-<div class="pa" data-read lang="pt-BR" data-market="{{code}}">
+<div class="pa" data-read lang="pt-BR">
 
 <header id="topo">
-  <h1 class="pa-title">{{title}}</h1>
+  <h1 class="pa-title">Ações na B3 e na Suécia: o que ter hoje e o que funciona</h1>
+  <div class="pa-mk-toggle" role="group" aria-label="Mercado">
+    <button type="button" class="pa-mk-btn" data-mk-set="B3" aria-pressed="true">Brasil (B3)</button>
+    <button type="button" class="pa-mk-btn" data-mk-set="SE" aria-pressed="false">Suécia</button>
+  </div>
   <p class="pa-lede" data-draw="page-lede" data-source="{{s}}_state carteira_info {{s}}_verdict">—</p>
-  <p class="pa-small">{{scope}} Cada número vem de testes que usam só dados conhecidos em cada data; o placar está em “O que funciona”. <a href="{{other_url}}">{{other_name}}</a>. Não é recomendação de investimento.</p>
+  <p class="pa-small">{{scope}} Cada número vem de testes que usam só dados conhecidos em cada data; o placar está em “O que funciona”. Não é recomendação de investimento.</p>
 </header>
 
 <nav class="pa-tabs" id="abas" role="tablist" aria-label="Partes do painel">
@@ -20,6 +24,28 @@
 
 <section class="pa-panel" id="hoje" role="tabpanel" aria-labelledby="tab-hoje">
 <h2 class="pa-title pa-print-only">Hoje</h2>
+<section class="pa-card" id="ranking-poucas" data-embeddable>
+  <h2 class="pa-h2">Ranking para comprar poucas ações</h2>
+  <p class="pa-small">Para quem compra só algumas das primeiras, nunca a carteira inteira. Cada ação vem com o plano do teste 16: compra no próximo fechamento, stop a 1 desvio de 20 pregões abaixo, alvo a 2 desvios acima, venda no alvo, no stop ou depois de 20 pregões.</p>
+  <div class="pa-controls">
+    <label>Ordenar por
+      <select class="dash-select" id="sel-pk-sort" aria-label="Ordem do ranking">
+        <option value="metodo">Nota do método do mercado</option><option value="palvo">Chance de bater o alvo antes do stop</option><option value="ev">Retorno esperado do plano</option><option value="combo">Chance + nota do método</option>
+      </select>
+    </label>
+    <label class="pa-check"><input type="checkbox" id="chk-pk-mm200"> Só acima da média de 200</label>
+    <label class="pa-check"><input type="checkbox" id="chk-pk-stage"> Só no estágio de compra</label>
+  </div>
+  <p class="pa-small" data-draw="pk-evidence" data-source="search6_verdict search6_state picks_ranked">—</p>
+  <div class="pa-table-wrap">
+    <table class="pa-table" id="tabela-ranking-poucas">
+      <thead><tr><th class="pa-num">#</th><th>Ação</th><th>Estágio</th><th class="pa-num">Contra a média de 200</th><th class="pa-num">Nota do método</th><th class="pa-num">Alvo antes do stop</th><th class="pa-num">Stop antes do alvo</th><th class="pa-num">Retorno esperado</th><th class="pa-num">Alvo</th><th class="pa-num">Stop</th></tr></thead>
+      <tbody data-draw="pk-table" data-source="picks_ranked"></tbody>
+    </table>
+  </div>
+  <p class="pa-small" data-draw="pk-foot" data-source="picks_ranked">—</p>
+</section>
+
 <section class="pa-card" id="carteira" data-embeddable>
   <h2 class="pa-h2">Carteira do mês</h2>
   <div class="pa-section" data-draw="cart-head" data-source="carteira_info {{s}}_verdict {{s}}_state">—</div>
@@ -156,7 +182,7 @@
 <!--/b3-->
     <label>Ordenar por
       <select class="dash-select" id="sel-sort" aria-label="Ordenar">
-        <option value="mom_pct">{{score_sort}}</option><option value="p_up">Maior chance de subir</option><option value="p_down">Maior chance de cair</option><option value="close_up">Maior chance de fechar acima</option><option value="stop">Stop mais largo</option><option value="vol_ann">Maior volatilidade</option><option value="ticker">Ativo (A–Z)</option>
+        <option value="mom_pct">Melhor nota do método</option><option value="p_up">Maior chance de subir</option><option value="p_down">Maior chance de cair</option><option value="close_up">Maior chance de fechar acima</option><option value="stop">Stop mais largo</option><option value="vol_ann">Maior volatilidade</option><option value="ticker">Ativo (A–Z)</option>
       </select>
     </label>
   </div>
@@ -227,15 +253,15 @@
     <table class="pa-table pa-placar" id="tabela-placar">
       <thead><tr><th>Ideia</th><th class="pa-num">{{market}}</th><th>Medida</th><th>Veredito</th><th>Detalhe</th></tr></thead>
       <tbody>
-        <tr><td class="pa-idea">Momento de 12 meses, terços<div class="pa-small">terço de maior alta menos o de menor, sem o último mês</div></td><td class="pa-num" data-label="{{market}}" data-draw="placar" data-k="mom" data-m="b3" data-source="mom_summary"></td><td class="pa-measure">Ao ano, 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="mom" data-m="v" data-source="mom_summary"></td><td class="pa-go"><a href="#teste-momento">teste {{mom_test}}</a></td></tr>
+        <tr><td class="pa-idea">Momento de 12 meses, terços<div class="pa-small">terço de maior alta menos o de menor, sem o último mês</div></td><td class="pa-num" data-label="Mercado" data-draw="placar" data-k="mom" data-m="b3" data-source="mom_summary"></td><td class="pa-measure">Ao ano, 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="mom" data-m="v" data-source="mom_summary"></td><td class="pa-go"><a href="#teste-momento">teste {{mom_test}}</a></td></tr>
 <!--b3-->
         <tr><td class="pa-idea">Momento de 12 meses em FIIs<div class="pa-small">o mesmo corte, entre fundos imobiliários</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="fii" data-m="b3" data-source="mom_summary"></td><td class="pa-measure">Ao ano, 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="fii" data-m="v" data-source="mom_summary"></td><td class="pa-go"><span class="pa-muted">—</span></td></tr>
         <tr><td class="pa-idea">Regra de COMPRA do GA<div class="pa-small">estágio Minervini do <code>ga_run.py</code></div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="ga" data-m="b3" data-source="rule_test"></td><td class="pa-measure">Contra todas as ações, ao ano, 2019–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="ga" data-m="v" data-source="rule_test"></td><td class="pa-go"><a href="#teste-invertida">teste 5</a></td></tr>
         <tr><td class="pa-idea">Filtro de momento no GA<div class="pa-small">tirar das compras o terço de menor momento</div></td><td class="pa-num" data-label="B3" data-draw="placar" data-k="gaf" data-m="b3" data-source="ga_filter_pair"></td><td class="pa-measure">Ganho sobre a regra original, ao ano, 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="gaf" data-m="v" data-source="ga_filter_pair"></td><td class="pa-go"><a href="#teste-filtro-ga">teste 7</a></td></tr>
 <!--/b3-->
-        <tr><td class="pa-idea">Volatilidade de hoje<div class="pa-small">para medir o tamanho provável do movimento</div></td><td class="pa-num" data-label="{{market}}" data-draw="placar" data-k="vol" data-m="b3" data-source="validation_overview"></td><td class="pa-measure">Ganho de acerto (Brier) nas chances de subir, em ações</td><td class="pa-verdict-cell" data-draw="placar" data-k="vol" data-m="v" data-source="validation_overview"></td><td class="pa-go"><a href="#teste-metodos">teste 1</a></td></tr>
-        <tr><td class="pa-idea">Prever a direção<div class="pa-small">subir ou cair, pelo retorno previsto</div></td><td class="pa-num" data-label="{{market}}" data-draw="placar" data-k="dir" data-m="b3" data-source="validation_summary"></td><td class="pa-measure">Correlação de ordem (IC) em 20 pregões</td><td class="pa-verdict-cell" data-draw="placar" data-k="dir" data-m="v" data-source="validation_summary"></td><td class="pa-go"><a href="#teste-ranking">teste 3</a></td></tr>
-        <tr><td class="pa-idea">Stop de 1 desvio<div class="pa-small">na carteira de momento, checado na mínima do dia</div></td><td class="pa-num" data-label="{{market}}" data-draw="placar" data-k="stop" data-m="b3" data-source="stop_test"></td><td class="pa-measure">Efeito no retorno da carteira de momento, ao ano, 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="stop" data-m="v" data-source="stop_test"></td><td class="pa-go"><a href="#teste-stop">teste 11</a></td></tr>
+        <tr><td class="pa-idea">Volatilidade de hoje<div class="pa-small">para medir o tamanho provável do movimento</div></td><td class="pa-num" data-label="Mercado" data-draw="placar" data-k="vol" data-m="b3" data-source="validation_overview"></td><td class="pa-measure">Ganho de acerto (Brier) nas chances de subir, em ações</td><td class="pa-verdict-cell" data-draw="placar" data-k="vol" data-m="v" data-source="validation_overview"></td><td class="pa-go"><a href="#teste-metodos">teste 1</a></td></tr>
+        <tr><td class="pa-idea">Prever a direção<div class="pa-small">subir ou cair, pelo retorno previsto</div></td><td class="pa-num" data-label="Mercado" data-draw="placar" data-k="dir" data-m="b3" data-source="validation_summary"></td><td class="pa-measure">Correlação de ordem (IC) em 20 pregões</td><td class="pa-verdict-cell" data-draw="placar" data-k="dir" data-m="v" data-source="validation_summary"></td><td class="pa-go"><a href="#teste-ranking">teste 3</a></td></tr>
+        <tr><td class="pa-idea">Stop de 1 desvio<div class="pa-small">na carteira de momento, checado na mínima do dia</div></td><td class="pa-num" data-label="Mercado" data-draw="placar" data-k="stop" data-m="b3" data-source="stop_test"></td><td class="pa-measure">Efeito no retorno da carteira de momento, ao ano, 2011–2026</td><td class="pa-verdict-cell" data-draw="placar" data-k="stop" data-m="v" data-source="stop_test"></td><td class="pa-go"><a href="#teste-stop">teste 11</a></td></tr>
       </tbody>
     </table>
   </div>
@@ -256,18 +282,17 @@
 <section class="pa-card" id="grupo-acoes">
   <h2 class="pa-h2">Escolher ações e entrar e sair {{na}}</h2>
 
-  <details class="pa-test-box" id="teste-{{test_short}}" data-embeddable open>
+  <details class="pa-test-box" id="teste-busca" data-embeddable open>
+    <summary><span data-mk="B3">14. 68 métodos, com a correção pelo número de métodos testados</span><span data-mk="SE" hidden>15. 102 métodos: os 68 do teste 14 e 34 novos, com a correção pelos 102</span><span class="pa-small"><span data-mk="B3">quarto lote com critério fixado antes, só B3; o mais recente e o que vale</span><span data-mk="SE" hidden>quinto lote com critério fixado antes, só Suécia; o mais recente e o que vale</span></span></summary>
 <!--b3-->
-    <summary>14. 68 métodos, com a correção pelo número de métodos testados<span class="pa-small">quarto lote com critério fixado antes, só {{market}}; o mais recente e o que vale</span></summary>
     <p class="pa-small">Lista, medida e nota de corte gravadas no repositório antes da rodada (<code>strategy_search4.py</code>): os 23 métodos do teste 13 e 45 novos, cada um com um ajuste só. Alfa acima do {{cash}} e da carteira com todas as ações, {{period}}, depois de 0,55% de custo por ida e volta, mediana de 20 grades de datas. Aprovado: passa na correção de Romano e Wolf a 5% para os 68 (bootstrap de 20 mil sorteios que mantém a dependência entre os métodos e no tempo) e tem alfa positivo em {{subs_text}}. Promissor: passa a 10% de falsas descobertas, sem a correção completa.</p>
 <!--/b3-->
 <!--se-->
-    <summary>15. 102 métodos: os 68 do teste 14 e 34 novos, com a correção pelos 102<span class="pa-small">quinto lote com critério fixado antes, só {{market}}; o mais recente e o que vale</span></summary>
     <p class="pa-small">Lista, medida e nota de corte gravadas no repositório antes da rodada (<code>strategy_search5.py</code>). Os 34 novos tentam tirar mais do baixo risco: carteiras otimizadas pela covariância (mínima variância, máxima diversificação, paridade de risco), a correlação baixa com outros pesos, prazos e filtros, medidas novas de risco, combinações, três métodos que aprendem só com o passado e duas misturas. Os 68 do teste 14 rodam com o mesmo código; os números diferem um pouco dos de lá (até 0,19 no t) porque os preços suecos foram baixados de novo depois daquela rodada. Alfa acima do {{cash}} e da carteira com todas as ações, {{period}}, depois de 0,55% de custo por ida e volta, mediana de 20 grades de datas. Aprovado: passa na correção de Romano e Wolf a 5% para os 102 (os mesmos 20 mil sorteios do teste 14) e tem alfa positivo em {{subs_text}}. Promissor: passa a 10% de falsas descobertas, sem a correção completa. Os novos foram escolhidos sabendo que o baixo risco tinha passado: um novo aprovado é tão forte quanto os antigos, não uma descoberta.</p>
 <!--/se-->
     <div class="pa-stats" data-draw="s4-stats" data-source="{{s}}_state {{s}}_verdict"></div>
     <div class="pa-table-wrap pa-tall">
-      <table class="pa-table pa-s4" id="tabela-{{test_short}}">
+      <table class="pa-table pa-s4" id="tabela-busca">
         <thead><tr><th>Método</th><th class="pa-num">Alfa ao ano</th><th class="pa-num">t</th><th class="pa-num">p corrigido</th><th class="pa-num">q</th><th>Cada subperíodo</th><th class="pa-num">Custo dobrado</th><th class="pa-num">p, blocos de 3 · 12</th><th>Resultado</th></tr></thead>
         <tbody data-draw="s4-table" data-source="{{s}}_verdict"></tbody>
       </table>
@@ -283,6 +308,26 @@
     </div>
 <!--/se-->
     <p class="pa-small">Tudo dentro da amostra: os mesmos anos já foram usados nos testes anteriores, e só entram empresas listadas hoje. O teste de verdade é o acompanhamento real, na aba “Hoje”.</p>
+  </details>
+
+  <details class="pa-test-box" id="teste-poucas" data-embeddable>
+    <summary>16. Poucas ações do topo, cada uma com alvo e stop<span class="pa-small">sexto lote com critério fixado antes: o jeito de comprar do ranking da aba Hoje</span></summary>
+    <p class="pa-small">Lista, medida e nota de corte gravadas no repositório antes da rodada (<code>strategy_search6.py</code>). A cada 20 pregões desde 2016, as 3 ou 5 primeiras de um ranking (chance de bater o alvo antes do stop, retorno esperado do plano, nota do método ou chance + nota), com ou sem os filtros da média de 200 e do estágio de compra, cada uma comprada com o plano: stop a 1 desvio de 20 pregões abaixo, alvo a 2 desvios acima, venda no alvo, no stop ou em 20 pregões, 0,55% de custo por ida e volta. Comparação: comprar qualquer ação com o mesmo plano. Aprovado: passa na correção de Romano e Wolf a 5% para as 26 regras do mercado e ganha em 2016–2020 e 2021–2026.</p>
+    <div class="pa-stats" data-draw="s6-stats" data-source="search6_state search6_verdict"></div>
+    <div class="pa-table-wrap pa-tall">
+      <table class="pa-table" id="tabela-poucas">
+        <thead><tr><th>Regra</th><th class="pa-num">Alfa ao ano</th><th class="pa-num">t (corte)</th><th class="pa-num">2016–2020 · 2021–2026</th><th class="pa-num">Bateu o alvo</th><th class="pa-num">Bateu o stop</th><th>Resultado</th></tr></thead>
+        <tbody data-draw="s6-table" data-source="search6_verdict"></tbody>
+      </table>
+    </div>
+    <h3 class="pa-h3">A chance prevista contra a que aconteceu</h3>
+    <div class="pa-table-wrap">
+      <table class="pa-table" id="tabela-calibracao-poucas">
+        <thead><tr><th class="pa-num">Chance prevista de bater o alvo antes do stop</th><th class="pa-num">Bateu o alvo de fato</th><th class="pa-num">Compras</th></tr></thead>
+        <tbody data-draw="s6-calib" data-source="search6_calibration"></tbody>
+      </table>
+    </div>
+    <p class="pa-small">Tudo dentro da amostra e só com empresas listadas hoje. Com 3 ações por vez, cada resultado tem muito ruído; a correção leva isso em conta.</p>
   </details>
 
   <details class="pa-test-box" id="teste-momento" data-embeddable>
@@ -468,6 +513,7 @@
   <h2 class="pa-h2">Como os números foram calculados e limitações</h2>
   <ul class="pa-list">
     <li><b>Dados:</b> {{data_text}}</li>
+    <li><b>Ranking para poucas ações (teste 16):</b> a chance de bater o alvo antes do stop vem de situações parecidas no passado, só com o que se sabia em cada data; o alvo e o stop saem da volatilidade de cada ação (1 desvio de 20 pregões de stop, 2 de alvo). A ordem padrão é a da regra aprovada de maior t no teste 16; sem aprovada, a nota do método, sem as ações abaixo da média de 200.</li>
     <li><b>Carteira do mês:</b> o método aprovado com o maior t no teste {{test_no}}; sem aprovado, o método que o painel já usava. {{weights_text}}, refeita a cada 20 pregões, compra no pregão seguinte ao sinal, 0,55% de custo por ida e volta.</li>
     <li><b>Acompanhamento real:</b> desde a primeira carteira gravada, cada método aprovado ou promissor forma a sua no mesmo dia; o arquivo só cresce. É a única medida fora da amostra.</li>
     <li><b>Teste {{test_no}}:</b> correção de Romano e Wolf: o t de cada método é comparado com o maior t que os {{n_rules}} métodos atingiriam por acaso, medido por bootstrap estacionário (blocos de 6 períodos em média, 20 mil sorteios). Alfa de Jensen acima do {{cash}}.</li>
@@ -484,7 +530,9 @@
     <li><b>Acompanhar sem mexer:</b> o registro real já começou; depois de um ano dá para ver se os aprovados se mantêm.</li>
     <li><b>Dados sem viés de sobrevivência</b> ({{better_data}}): repetir o teste {{test_no}} com as empresas que saíram da bolsa.</li>
     <li><b>Custos e impostos reais</b> ({{costs_text}}), por tamanho de carteira.</li>
-{{next_extra}}
+<!--b3-->
+    <li><b>Decidir o papel do GA:</b> a regra de COMPRA do GA ficou abaixo da carteira com todas as ações desde 2019 (teste 5); comparar com o melhor método do teste 14 na mesma régua.</li>
+<!--/b3-->
   </ol>
 </section>
 </section>
@@ -497,11 +545,8 @@
 <script src="tests.js"></script>
 <script src="rule.js"></script>
 <script src="decide.js"></script>
-<!--b3-->
 <script src="search2.js"></script>
-<!--/b3-->
 <script src="search3.js"></script>
 <script src="search4.js"></script>
-<!--se-->
 <script src="se.js"></script>
-<!--/se-->
+<script src="picks.js"></script>

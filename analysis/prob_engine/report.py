@@ -1102,6 +1102,116 @@ def score_col(rule: str) -> tuple[str, bool]:
 
 SE_EARLIER = ("se_test", "se_search_verdict", "search2_verdict")  # earlier Swedish tests the Swedish page sums up
 
+# ---------------------------------------------------------------- the single dashboard (B3 and Sweden)
+
+ALL_OUT = "output/prob_engine_report_all"
+# what the page reads for each market; every row of the merged datasets gets its market in "mk"
+B3_SETS = ("acompanhamento", "carteira", "carteira_info", "dist", "factors", "ga_filter", "ga_filter_pair",
+           "ga_filter_real", "ga_groups", "ga_trades", "ladder", "mom_summary", "mom_test", "mom_years", "plan", "prices",
+           "reco_now", "reliability", "rule_split", "rule_summary", "rule_test", "search2", "search2_verdict", "search3",
+           "search3_state", "search3_verdict", "search4", "search4_curves", "search4_now", "search4_state",
+           "search4_verdict", "search4_years", "setups", "skipped", "snapshot", "stages", "stop_pos", "stop_test",
+           "tickers", "validation_overview", "validation_summary")
+SE_SETS = ("acompanhamento", "carteira", "carteira_info", "dist", "factors", "ladder", "mom_summary", "mom_test",
+           "mom_years", "plan", "prices", "reco_now", "reliability", "se_search_verdict", "search2_verdict", "search3",
+           "search3_state", "search3_verdict", "search5", "search5_checks", "search5_curves", "search5_now",
+           "search5_state", "search5_verdict", "search5_years", "setups", "skipped", "snapshot", "stop_pos", "stop_test",
+           "tickers", "validation_overview", "validation_summary")
+MK_CODE = {"B3": "B3", "Suécia": "SE"}
+
+
+def search6_files() -> dict:
+    """Test 16 (strategy_search6.py) and today's ranking for a few stocks,
+    both markets, every row with its market in "mk"."""
+    from analysis.prob_engine import strategy_search6 as T
+    from analysis.prob_engine.data import REPO_ROOT
+
+    out = REPO_ROOT / "output" / "strategy_search6"
+    tabs = {k: pd.read_csv(out / f"{k}.csv") for k in ("verdict", "table", "calibration", "ic", "pbo")}
+    verdict, state, picks, calib = [], [], [], []
+    for name in T.HOME:
+        mk = MK_CODE[name]
+        v = tabs["verdict"][tabs["verdict"].market == name].sort_values("t", ascending=False)
+        for i, (_, r) in enumerate(v.iterrows()):
+            parts = r.rule.split("_")
+            verdict.append({"mk": mk, "market": name, "rule": r.rule, "label": r.label, "order": i + 1,
+                            "score": parts[0] if len(parts) == 3 else "", "filter": parts[1] if len(parts) == 3 else parts[1],
+                            "n": int(parts[2]) if len(parts) == 3 else None, "alpha": _pct(r.alpha, 1), "t": _num(r.t, 2),
+                            "t_needed": _num(r.t_needed, 2), "p_rw": _num(r.p_rw, 4), "q_bh": _num(r.q_bh, 4),
+                            "alpha_h1": _pct(r.alpha_h1, 1), "alpha_h2": _pct(r.alpha_h2, 1),
+                            "alpha_2x": _pct(r.alpha_2x, 1), "mean": _pct(r["mean"], 2), "yard_mean": _pct(r.yard_mean, 2),
+                            "hit": _pct(r.hit, 1), "stop": _pct(r.stop, 1), "status": r.status,
+                            "reason": r.reason if isinstance(r.reason, str) else "", "basis": bool(r.basis)})
+        ok = v[v.basis.astype(bool)]
+        basis = ok.rule.iloc[0] if len(ok) else ""
+        parts = basis.split("_")
+        if len(parts) == 3:
+            d_sort, d_filter = parts[0], parts[1]
+        elif basis == "so_estagio":
+            d_sort, d_filter = "metodo", "estagio"
+        else:  # none approved, or every stock above the average: the market's score, above the average
+            d_sort, d_filter = "metodo", "mm200"
+        ic = tabs["ic"][tabs["ic"].market == name].iloc[0]
+        pb = tabs["pbo"][tabs["pbo"].market == name].iloc[0]
+        yard = tabs["table"][(tabs["table"].market == name) & (tabs["table"].period == T.FULL[0])
+                             & (tabs["table"].rule == "universo")].iloc[0]
+        stocks, pool, scale, index, _ = T.load(name)
+        now = T.today(name, stocks, pool, scale)
+        now["score_pct"] = now.score.rank(pct=True)
+        date = str(pd.Timestamp(now.date.max()).date()) if len(now) else ""
+        state.append({"mk": mk, "market": name, "date": date, "n_rules": len(T.RULES),
+                      "n_approved": int((v.status == "aprovado").sum()), "n_promising": int((v.status == "promissor").sum()),
+                      "basis_rule": basis, "default_sort": d_sort, "default_mm200": d_filter in ("mm200", "estagio"),
+                      "default_stage": d_filter == "estagio", "bar": _num(float(v.t_needed.iloc[0]), 2),
+                      "best_rule": v.rule.iloc[0], "best_t": _num(float(v.t.iloc[0]), 2),
+                      "hit_yard": _pct(float(v.hit_yard.iloc[0]), 1), "stop_yard": _pct(float(v.stop_yard.iloc[0]), 1),
+                      "yard_mean": _pct(float(yard["mean"]), 2), "plan_vs_hold": _pct(float(yard.plan_vs_hold), 2),
+                      "ic": _num(float(ic.mean_ic), 3), "ic_t": _num(float(ic.t), 2), "pbo": _pct(float(pb.pbo), 1),
+                      "estimator": T.ESTIMATOR[name], "n_stocks": int(len(now))})
+        for _, r in now.iterrows():
+            picks.append({"mk": mk, "ticker": _short(r.ticker), "date": str(pd.Timestamp(r.date).date()),
+                          "close": _sig(r.close), "p_alvo": _pct(r.p_alvo, 1), "p_stop": _pct(r.p_stop, 1),
+                          "p_prazo": _pct(r.p_prazo, 1), "ev": _pct(r.ev, 2), "alvo": _pct(r.alvo, 1), "stop": _pct(r.stop, 1),
+                          "alvo_price": _sig(r.alvo_price, 5), "stop_price": _sig(r.stop_price, 5), "score": _sig(r.score, 4),
+                          "score_pct": int(np.floor(r.score_pct * 100 + 0.5)), "stage": int(r.stage),
+                          "stage_label": r.stage_label, "above": bool(r.above), "dist200": _pct(r.dist200, 1),
+                          "buy_stage": bool(r.buy_stage)})
+        for _, r in tabs["calibration"][tabs["calibration"].market == name].iterrows():
+            calib.append({"mk": mk, "bin": int(r["bin"]), "p_mean": _pct(r.p_mean, 1), "freq": _pct(r.freq, 1), "n": int(r.n)})
+    here = Path(__file__).parent
+    code = [{"label": "strategy_search6.py", "value": (here / "strategy_search6.py").read_text(), "type": "code",
+             "lang": "python"}]
+    return {"picks": (picks, code), "search6_verdict": (verdict, []), "search6_state": (state, []),
+            "search6_calibration": (calib, [])}
+
+
+def write_all(out_dir: str = ALL_OUT) -> dict:
+    """The single dashboard's datasets: each market's (its report folder),
+    merged by name with the market in every row, and test 16's."""
+    from analysis.prob_engine.data import REPO_ROOT
+
+    src = {"B3": (REPO_ROOT / SEARCH3_OUT["B3"], B3_SETS), "SE": (REPO_ROOT / SEARCH3_OUT["Suécia"], SE_SETS)}
+    names = sorted(set(B3_SETS) | set(SE_SETS))
+    out = Path(REPO_ROOT / out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    sizes = {}
+    for name in names:
+        rows, meta, seen = [], [], set()
+        for mk, (folder, sets) in src.items():
+            f = folder / f"{name}.json"
+            if name not in sets or not f.exists():
+                continue
+            d = json.loads(f.read_text())
+            rows += [{"mk": mk, **r} for r in d["rows"]]
+            for m in d["meta"]:
+                if m.get("label") not in seen:
+                    seen.add(m.get("label"))
+                    meta.append(m)
+        (out / f"{name}.json").write_text(json.dumps({"rows": rows, "meta": meta}, ensure_ascii=False, allow_nan=False))
+        sizes[name] = len(rows)
+    write_files(out, search6_files(), _common_meta())
+    return sizes
+
 
 def write_search3(tabs: dict | None = None) -> None:
     """Test 13 into both dashboards' folders; the Swedish one also gets the
@@ -1130,9 +1240,14 @@ def main():
                          "tracking, for both dashboards")
     ap.add_argument("--only-search5", action="store_true",
                     help="the same for the Swedish dashboard only")
+    ap.add_argument("--merge", action="store_true",
+                    help="write the single dashboard's datasets (both markets, test 16) from the two report folders")
     ap.add_argument("--market", default="b3", choices=("b3", "se"), help="b3 (default) or se (Sweden)")
     args = ap.parse_args()
     home = "B3" if args.market == "b3" else "Suécia"
+    if args.merge:
+        print(write_all())
+        return
     if args.only_search4 or args.only_search5:
         for h, out in SEARCH3_OUT.items():
             if args.only_search4 or h == "Suécia":

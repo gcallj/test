@@ -190,8 +190,8 @@
         td.append(r ? PA.v(PA.pct(v), 'snapshot', 'p_' + dir, { ticker: p.ticker, y, z }) : '—');
         td.tabIndex = 0;
         td.setAttribute('aria-label', `${dir === 'up' ? 'subir' : 'cair'} ${y}% em ${z}: ${PA.pct(v)}`);
-        td.addEventListener('click', () => dash.setParams({ y, z }));
-        td.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dash.setParams({ y, z }); } });
+        td.addEventListener('click', () => PA.setParams({ y, z }));
+        td.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); PA.setParams({ y, z }); } });
         tr.append(td);
       });
       body.append(tr);
@@ -325,7 +325,7 @@
       tr.setAttribute('data-key', PA.enc(r.ticker));
       tr.tabIndex = 0;
       const pick = () => {
-        dash.setParams({ ticker: r.ticker });
+        PA.setParams({ ticker: r.ticker });
         PA.scrollToAsset();
       };
       tr.addEventListener('click', pick);

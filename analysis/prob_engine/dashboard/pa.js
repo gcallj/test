@@ -9,8 +9,9 @@
   const PA = (window.PA = {});
   const ok = (v) => v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v));
 
-  // The market this page shows, from the root's data-market (B3 or SE): the
-  // same scripts serve both dashboards.
+  // The market the reader picked (the "mk" filter: B3 or SE). One page holds
+  // both: every dataset row carries its market in "mk", and PA.rows keeps the
+  // picked market's rows.
   const MARKETS = {
     B3: { code: 'B3', name: 'B3', na: 'na B3', idx: '^BVSP', idxName: 'Ibovespa', idxShort: 'IBOV', series: 'Ibovespa', cash: 'CDI',
       period: '2011–2026', subs: ['2011–2018', '2019–2026'], defTicker: 'PETR4', cur: (b) => 'R$ ' + b,
@@ -19,8 +20,15 @@
       period: '2003–2026', subs: ['2003–2010', '2011–2018', '2019–2026'], defTicker: 'VOLV-B', cur: (b) => b + ' kr',
       momTest: 9, classes: ['Ação'], s: 'search5', test: 15, nRules: 102 },
   };
-  const root = document.querySelector('.pa[data-market]');
-  PA.MK = MARKETS[(root && root.getAttribute('data-market')) || 'B3'] || MARKETS.B3;
+  PA.MARKETS = MARKETS;
+  const mkNow = () => ((window.dash && dash.params && (dash.params() || {}).mk) === 'SE' ? 'SE' : 'B3');
+  Object.defineProperty(PA, 'MK', { get: () => MARKETS[mkNow()], enumerable: true });
+  // For scripts that keep the market in a constant: always the one shown now.
+  PA.mk = new Proxy({}, { get: (_, k) => PA.MK[k] });
+  // Filters that belong to one market (a Swedish ticker means nothing on the B3).
+  const PER_MK = ['ticker', 'metodo', 'carteira'];
+  const key = (k) => (mkNow() === 'SE' && PER_MK.includes(k) ? 'se_' + k : k);
+  PA.setParams = (o) => dash.setParams(Object.fromEntries(Object.entries(o).map(([k, v]) => [key(k), v])));
 
   PA.pct = (v) => (ok(v) ? f1(Number(v)) + '%' : '—');
   PA.pp = (v) => (ok(v) ? (Number(v) > 0 ? '+' : '') + f2(Number(v)) + ' p.p.' : '—');
@@ -31,6 +39,7 @@
 
   PA.enc = (s) => String(s).replace(/%/g, '%25').replace(/&/g, '%26').replace(/=/g, '%3D');
   PA.where = (obj) => Object.entries(obj).map(([k, v]) => PA.enc(k) + '=' + PA.enc(v)).join('&');
+  // Rows of both markets share a dataset, so a mark names the market too.
 
   // A marked value: the smallest element that shows a number from a dataset.
   PA.v = (text, source, field, where) => {
@@ -39,7 +48,7 @@
     s.textContent = text;
     s.setAttribute('data-source', source);
     s.setAttribute('data-field', field);
-    if (where) s.setAttribute('data-where', PA.where(where));
+    if (where) s.setAttribute('data-where', PA.where({ mk: PA.MK.code, ...where }));
     return s;
   };
   PA.node = (tag, cls, ...parts) => {
@@ -55,20 +64,31 @@
     return {
       y: Number(p.y ?? 5) || 5,
       z: Number(p.z ?? 20) || 20,
-      ticker: p.ticker || PA.MK.defTicker,
+      ticker: p[key('ticker')] || PA.MK.defTicker,
       cls: p.cls ?? '',
       sort: p.sort || 'mom_pct',
       vcls: p.vcls || 'Ação',
       rt: p.rt || 'up_5_20',
       sh: Number(p.sh ?? 60) || 60,
       reco: p.reco ?? '',
-      metodo: p.metodo || '',
-      carteira: p.carteira || '',
+      metodo: p[key('metodo')] || '',
+      carteira: p[key('carteira')] || '',
+      mk: PA.MK.code,
+      pk_sort: p.pk_sort || '',
+      pk_mm200: p.pk_mm200,
+      pk_stage: p.pk_stage,
     };
   };
+  const kept = new Map();
   PA.rows = (id) => {
     const d = dash.data(id);
-    return d.status === 'ok' && Array.isArray(d.data) ? d.data : null;
+    if (d.status !== 'ok' || !Array.isArray(d.data)) return null;
+    const mk = PA.MK.code;
+    const c = kept.get(id);
+    if (c && c.src === d.data && c.mk === mk) return c.rows;
+    const rows = d.data.length && d.data[0] && 'mk' in d.data[0] ? d.data.filter((r) => r.mk === mk) : d.data;
+    kept.set(id, { src: d.data, mk, rows });
+    return rows;
   };
   PA.status = (id) => dash.data(id).status;
   PA.find = (rows, cond) => (rows || []).find((r) => Object.entries(cond).every(([k, v]) => String(r[k]) === String(v)));
@@ -146,4 +166,12 @@
     document.querySelectorAll('#ativo').forEach((s) => s.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' }));
   };
   PA.empty = (el, id, msg) => el.replaceChildren(PA.node('p', 'pa-small', PA.status(id) === 'error' ? 'Falha ao carregar.' : (msg || '—')));
+
+  // The market switch: show the picked market's marked parts, hide the other's.
+  dash.onData(() => {
+    const mk = mkNow();
+    document.querySelectorAll('[data-mk]').forEach((e) => { e.hidden = e.getAttribute('data-mk') !== mk; });
+    document.querySelectorAll('[data-mk-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.getAttribute('data-mk-set') === mk)));
+  });
+  document.querySelectorAll('[data-mk-set]').forEach((b) => b.addEventListener('click', () => dash.setParams({ mk: b.getAttribute('data-mk-set') })));
 })();

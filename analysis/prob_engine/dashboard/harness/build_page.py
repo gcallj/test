@@ -1,8 +1,9 @@
 """Build harness/page.html: the dashboard with its scripts and the report's JSON inlined,
 on a mock of the Data type runtime (mockdash.js) and stand-in theme tokens (theme.css).
 
-    python analysis/prob_engine/dashboard/harness/build_page.py [--report output/prob_engine_report]
-    python analysis/prob_engine/dashboard/harness/build_page.py --page se.html --report output/prob_engine_report_se
+    python analysis/prob_engine/dashboard/harness/build_page.py [--report output/prob_engine_report_all]
+
+The report folder is the single dashboard's (report.py --merge): both markets' rows, each with its "mk".
 
 Needs d3 in harness/node_modules (npm install, in this folder).
 """
@@ -18,8 +19,8 @@ ROOT = DASH.parents[2]
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--report", default=str(ROOT / "output" / "prob_engine_report"))
-    ap.add_argument("--page", default="index.html", help="the page to build: index.html (B3) or se.html (Sweden)")
+    ap.add_argument("--report", default=str(ROOT / "output" / "prob_engine_report_all"))
+    ap.add_argument("--page", default="index.html", help="the page to build (index.html: the single dashboard)")
     args = ap.parse_args()
     rep = Path(args.report)
     data = {}

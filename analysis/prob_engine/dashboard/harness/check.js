@@ -14,7 +14,8 @@ const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : dflt; };
 const caption = opt('--caption', null);
 const widths = opt('--widths', '420,1200').split(',').map(Number);
-const HASH = opt('--hash', 'teste-busca4');
+const HASH = opt('--hash', 'teste-busca');
+const MKT = opt('--mk', 'B3');  // the market switched on after opening (B3 or SE)
 const PAGE = 'file://' + path.join(__dirname, 'page.html');
 const SHOTS = path.join(__dirname, 'shots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -28,6 +29,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
     p.on('pageerror', (e) => errs.push(e.message));
     p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
     await p.goto(PAGE + hash);
+    if (MKT !== 'B3') { await p.evaluate((m) => window.dash.setParams({ mk: m }), MKT); await p.waitForTimeout(300); }
     if (caption) await p.addStyleTag({ content: `:root{--cds-font-size-caption:${caption}px}` });
     await p.waitForTimeout(800);
     return { p, errs };
@@ -47,7 +49,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
         const W = document.documentElement.clientWidth;
         const over = [...panel.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > W + 1 && !e.closest('.pa-table-wrap'))
           .map((e) => `${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().right)}`);
-        const dashes = [...panel.querySelectorAll('[data-draw]')].filter((e) => e.textContent.trim() === '—' && !e.querySelector('svg'))
+        const dashes = [...panel.querySelectorAll('[data-draw]')].filter((e) => e.textContent.trim() === '—' && !e.querySelector('svg') && !e.closest('[hidden]'))
           .map((e) => e.getAttribute('data-draw') + (e.dataset.k ? `:${e.dataset.k}:${e.dataset.m}` : ''));
         const cut = [];
         panel.querySelectorAll('[data-draw] svg').forEach((svg) => {

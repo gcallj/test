@@ -36,15 +36,25 @@ todo. Passaram 33 (27 novos); nenhum rende comprovadamente mais que a correlaç�
 mistura dos 6 aprovados do teste 14 tem o mesmo ganho com menos risco e virou o método do
 painel sueco (seção "Quinto lote"). A B3 continua no teste 14.
 
+Depois, no mesmo dia, o usuário pediu: chances úteis ("passar do objetivo e não acionar o
+stop"), um ranking das ações de maior potencial, proteção contra ações abaixo de uma média,
+o estágio para o momento de compra, e "na prática vou comprar algumas poucas ações entre as
+melhores classificadas e nunca uma carteira inteira". Pediu também um painel só, com Brasil e
+Suécia. O sexto lote (teste 16, `strategy_search6.py`) foi pré-registrado em `cdae278`,
+aprovado e rodado (seção "Sexto lote"). Os dois painéis viraram um só, no endereço do da B3,
+com um botão de mercado e o ranking para poucas ações no topo da aba Hoje.
+
 ## Onde parou
 
-- **Painel da B3:** artefato do tipo Data, https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn
-  (slug `25dd3395-8a10-49d1-9d84-6f9a934f9661`).
-- **Painel da Suécia:** artefato do tipo Data, https://claude.ai/artifact/LTejuCDmXM5hDMeJyFE4n4
-  (slug `9d963afe-9aca-4b57-a51f-3b3a15cfd249`).
-- **O formato, igual nos dois:** cinco abas.
-  - Hoje: carteira do mês (comprar, manter, vender), cartões do mercado, acompanhamento real e
-    mapa das ações.
+- **O painel único (B3 e Suécia):** artefato do tipo Data, https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn
+  (slug `25dd3395-8a10-49d1-9d84-6f9a934f9661`). O botão "Brasil (B3) | Suécia" muda o filtro
+  `mk` da página.
+- **O antigo painel da Suécia** (https://claude.ai/artifact/LTejuCDmXM5hDMeJyFE4n4, slug
+  `9d963afe-9aca-4b57-a51f-3b3a15cfd249`) ficou parado no teste 15 e não é mais atualizado;
+  só se apaga se o usuário pedir.
+- **O formato:** cinco abas, as mesmas nos dois mercados.
+  - Hoje: ranking para comprar poucas ações (teste 16), carteira do mês (comprar, manter,
+    vender), cartões do mercado, acompanhamento real e mapa das ações.
   - Ativos: cartão do ativo, chances, plano, gráficos e ranking.
   - O que funciona: veredictos, placar dos métodos do teste que manda no mercado (`#placar`:
     os 68 do teste 14 na B3, os 102 do teste 15 na Suécia), explorador de um método
@@ -53,12 +63,16 @@ painel sueco (seção "Quinto lote"). A B3 continua no teste 14.
     de vizinhos), depois os anteriores.
   - Método.
 
-  As duas páginas saem de `dashboard/page.html` com `python dashboard/pages.py`, que escreve
-  `index.html` (B3) e `se.html` (Suécia): edite só `page.html`. Os scripts são os mesmos; o
-  mercado vem de `data-market` na raiz da página (`PA.MK` em `pa.js`). `PA.MK.s` diz de onde
-  vêm os dados do teste (`search4` na B3, `search5` na Suécia), `PA.MK.test` e `PA.MK.nRules`
-  o número do teste e de métodos; no modelo, `{{s}}`, `{{test_no}}`, `{{n_rules}}` e
-  `{{test_short}}` fazem o mesmo.
+  A página sai de `dashboard/page.html` com `python dashboard/pages.py`, que escreve
+  `index.html` com os dois mercados: cada `{{chave}}` vira as palavras dos dois em `<span
+  data-mk="B3">` e `<span data-mk="SE" hidden>`, e os blocos `<!--b3-->`/`<!--se-->` marcam os
+  seus elementos. `pa.js` mostra só o mercado do filtro `mk` (o que está `hidden` não carrega
+  nem desenha). Cada linha de dado tem o mercado na coluna `mk`; `PA.rows` devolve só as do
+  mercado escolhido, `PA.v` põe `mk` na marca, `PA.MK` (e o substituto `PA.mk`) é o cadastro
+  do mercado da hora, e `PA.setParams` guarda ativo, método e carteira por mercado
+  (`se_ticker` etc.). `PA.MK.s` diz de onde vêm os dados do teste (`search4` na B3, `search5`
+  na Suécia). A página sai com os atributos entre aspas simples, salvo `<script>`, `<link>` e
+  `<meta>`: assim ela cabe numa escrita sem quase nada a escapar.
 - **Testes já feitos** (números 2011–2026 salvo indicação, depois de custos):
 
 | Ideia | B3 | Suécia | Situação |
@@ -86,6 +100,9 @@ painel sueco (seção "Quinto lote"). A B3 continua no teste 14.
 | Teste 14: melhor da B3, momento 12 meses com o último | +5,4% (t 2,41; corte 3,03) | +0,9% | nenhum dos 68 passou na B3 |
 | Teste 15: mistura dos 6 aprovados do teste 14 | — | +6,0% (t 4,80; corte 3,00) | **aprovado na Suécia**; é o método do painel sueco |
 | Teste 15: outros 26 novos aprovados | — | +1,4% a +8,5% (t 2,95 a 4,67) | **aprovados**; nenhum bate a correlação baixa com t ≥ 1,5 na diferença |
+| Teste 16: 3 primeiras por chance + nota do método, sem filtro | +16,9% (t 2,32; corte 2,26) | +9,5% (t 1,66) | **aprovado na B3**; quase tudo em 2016–2020 |
+| Teste 16: 5 primeiras por chance + nota do método, sem filtro | +10,1% (t 1,90) | +8,4% (t 2,04; corte 1,79) | **aprovado na Suécia** |
+| Teste 16: só a chance de bater o alvo, ou os filtros de média e estágio | — | — | não ajudaram (IC da chance −0,006 e +0,005) |
 
 Os painéis leem esses números dos JSON; a tabela acima é só para orientação. Cada painel mostra
 só o seu mercado. O veredito que vale para escolher ações agora é o do teste 14; os testes
@@ -116,7 +133,7 @@ pip install pandas numpy scipy yfinance pytest
 python -m pytest tests/test_prob_engine.py tests/test_momentum_filter.py -q
 ```
 
-Devem passar 69 testes (46 antes do teste 14, 56 antes do teste 15). No Mac do usuário o `.venv` usa o Python
+Devem passar 74 testes (56 antes do teste 15, 69 antes do teste 16). No Mac do usuário o `.venv` usa o Python
 3.9.6 do sistema e funciona. Depois, a primeira rodada completa (baixa ~116 ativos da B3 e ~108
 da Suécia desde 2000, uns 100 MB em CSV):
 
@@ -172,6 +189,13 @@ Tudo em `analysis/prob_engine/`. O `README.md` da pasta tem o detalhe.
   checagem. Roda em cerca de 10 minutos: `python -m analysis.prob_engine.strategy_search5`
   (CSVs em `output/strategy_search5/`). Sua `Market` e `picks_at` dão a carteira dos 102 numa
   data; os otimizadores (`lw_cov`, `min_var`, `max_div`, `erc`, `hrp`) são numpy e scipy.
+- `strategy_search6.py`: o sexto lote (teste 16), B3 e Suécia: as 3 ou 5 primeiras de um
+  ranking, cada uma com alvo e stop pela volatilidade (o plano 1,0 desvio de 20 pregões do
+  `report.py`). Calcula as chances do motor em todo pregão desde 2016 em processos paralelos:
+  `python -m analysis.prob_engine.strategy_search6 --workers 8` (uns 15 minutos; CSVs e o
+  `panel.pkl` em `output/strategy_search6/`). `--fake` roda num mercado inventado. `today()`
+  dá o ranking do último fechamento, usado pelo painel. Os processos de cálculo aparecem como
+  `spawn_main`; o principal fica parado esperando por eles, o que não é travamento.
 - `track.py`: o acompanhamento real. A cada 20 pregões grava a carteira de cada método
   acompanhado (o do painel, os aprovados e os promissores) em
   `output/prob_engine_track/b3.csv` e `se.csv`; as linhas gravadas nunca mudam.
@@ -184,6 +208,9 @@ Tudo em `analysis/prob_engine/`. O `README.md` da pasta tem o detalhe.
   cripto) em `output/prob_engine_report_se`; `--only-search4` refaz só o teste que manda em
   cada mercado (14 na B3, 15 na Suécia), as carteiras do mês e o acompanhamento dos dois;
   `--only-search5` faz o mesmo só para a Suécia. `_test(home)` diz qual teste manda.
+  `--merge` escreve os dados do painel único em `output/prob_engine_report_all`: os de cada
+  mercado juntos por nome (listas `B3_SETS` e `SE_SETS`), com `mk` em cada linha, mais o
+  ranking de hoje (`picks`) e o teste 16 (`search6_*`).
 - `universe.py`: `load_universe_se()` monta o universo sueco (ações da lista e o OMXS30).
 - `dashboard/`: os dois painéis e `dashboard/harness/`, o verificador local.
   - `page.html` é o modelo e `pages.py` escreve `index.html` (B3) e `se.html` (Suécia). Blocos
@@ -378,6 +405,37 @@ correlação baixa. O acompanhamento passou a seguir 42 métodos na Suécia (o d
 aprovados e os promissores); os novos entraram na formação de 17/12, cuja compra ainda não
 estava nos dados.
 
+## Sexto lote (teste 16): feito em 2026-12-19, uma regra passou em cada mercado
+
+Pré-registrado em `cdae278` e aprovado pelo usuário antes da rodada. B3 até 18/12/2026, Suécia
+até 17/12/2026, sinais a cada 20 pregões desde 2016 (20 grades), contra comprar qualquer ação
+com o mesmo plano. 26 regras por mercado: quatro ordens (chance de bater o alvo antes do stop,
+retorno esperado do plano, nota do método, chance + nota), três filtros (nenhum, média de 200,
+média de 200 + estágio de compra), 3 ou 5 ações, e as duas regras só de filtro.
+
+| Mercado | Regra | Alfa ao ano (t; corte) | Metades | Bateu o alvo (qualquer ação) | Resultado |
+|---|---|---|---|---|---|
+| B3 | 3 primeiras por chance + nota, sem filtro | +16,9% (2,32; 2,26) | +27,2 / +4,1 | 7,6% (7,2%) | aprovada; a ordem padrão do ranking |
+| B3 | a mesma com a média de 200 | +14,2% (2,06) | +27,8 / +3,8 | 6,9% | não passou |
+| B3 | 3 primeiras pela nota do método (momento) | +13,2% (1,80) | +23,5 / +5,6 | 9,1% | não passou |
+| Suécia | 5 primeiras por chance + nota, sem filtro | +8,4% (2,04; 1,79) | +10,0 / +6,5 | 7,5% (6,0%) | aprovada; a ordem padrão |
+| Suécia | 5 primeiras pela nota, com a média de 200 | +8,3% (1,78) | +6,2 / +7,4 | 7,2% | promissora (por 0,01 de t) |
+
+- **A chance sozinha não escolhe:** ordenar só pela chance de bater o alvo deu t de 0,3 a 1,6;
+  a correlação de ordem entre a chance e o resultado foi −0,006 (B3) e +0,005 (Suécia). A
+  chance prevista está mal calibrada para este plano: na B3, 11% previstos viraram 7% de fato.
+  O que a combinação aprovada tem de bom vem sobretudo da nota do método.
+- **Os filtros não ajudaram:** "todas acima da média de 200" −1,4% (B3) e −0,1% (Suécia);
+  "todas no estágio de compra" −4,0% e +0,8%. Com eles, as 3 primeiras renderam menos.
+- **O plano contra segurar:** sair no alvo ou no stop rendeu 0,06 (B3) e 0,22 (Suécia) ponto
+  percentual a menos por compra do que segurar 20 pregões.
+- **Ressalvas:** na B3 o ganho da regra aprovada veio quase todo de 2016–2020; PBO 23% (B3) e 22%
+  (Suécia); dentro da amostra; só empresas listadas hoje.
+
+Pela regra fixada antes, o ranking do painel abre na regra aprovada de cada mercado, sem filtro.
+Os controles deixam ligar a média de 200 e o estágio; a frase de evidência acima da tabela mostra
+o resultado do teste 16 para a ordem e os filtros escolhidos.
+
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 
 - **Acompanhar sem mexer** (já começou: `track.py`): é a única medida fora da amostra. Antes de
@@ -407,11 +465,10 @@ com as ferramentas do conector `claude-artifacts`: `upload_asset`, `db_list`, `d
 commite e deixe a publicação para uma sessão que tenha (por exemplo, na nuvem).
 
 - **Documentos:**
-  - `files/<nome>` guarda `{text}`, um por arquivo da página. Nos dois painéis: `pa.css`,
-    `pa.js`, `app.js`, `tabs.js`, `detail.js`, `tests.js`, `rule.js`, `decide.js`,
-    `search3.js` e `search4.js`. Só na B3: `index.html` e `search2.js` (`search.js` sobrou de
-    antes e não é carregado). Só na Suécia: `index.html` (o conteúdo de `se.html`) e `se.js`.
-    Um arquivo compartilhado que muda vai para os dois painéis;
+  - `files/<nome>` guarda `{text}`, um por arquivo da página. No painel único: `index.html`,
+    `pa.css`, `pa.js`, `app.js`, `tabs.js`, `detail.js`, `tests.js`, `rule.js`, `decide.js`,
+    `search2.js`, `search3.js`, `search4.js`, `se.js` e `picks.js` (`search.js` sobrou de antes
+    e não é carregado). O antigo painel sueco guarda a sua cópia do teste 15 e não muda mais;
   - `datasets/<id>` guarda `{title, description, source: {kind: "file", url: "/_blob/<id do upload>", name, format: "json"}, updated: {at, by}, fixed: true}`;
   - existem também `dash/meta` e `dash/params`.
 - **Dados novos ou mudados:**
@@ -457,6 +514,12 @@ commite e deixe a publicação para uma sessão que tenha (por exemplo, na nuvem
 - **Conjuntos do teste 14 e das carteiras**, em cada painel com o seu mercado: `search4`,
   `search4_verdict`, `search4_curves`, `search4_years`, `search4_now`, `search4_state`,
   `carteira`, `carteira_info`, `acompanhamento` e `reco_now`.
+- **Painel único:** os conjuntos acima ficaram num artefato só (o da B3), cada um com as linhas
+  dos dois mercados e a coluna `mk`; os novos são `picks`, `search6_verdict`, `search6_state` e
+  `search6_calibration`, e os do teste 15 (`search5*`). Os arquivos da página são os de antes
+  mais `se.js` e `picks.js`. Para atualizar: rode os relatórios dos dois mercados, depois
+  `python -m analysis.prob_engine.report --merge`, e publique os JSON de
+  `output/prob_engine_report_all` que mudaram.
 - **Conjuntos do teste 15**, só no painel sueco, que lê estes no lugar dos `search4*`:
   `search5`, `search5_verdict`, `search5_checks` (os vizinhos), `search5_curves`,
   `search5_years`, `search5_now` e `search5_state`. Os `search4*` suecos ficaram guardados,
@@ -479,8 +542,10 @@ python ../pages.py && python build_page.py && node check.js && node check.js --c
 
 Para o painel sueco:
 
+O painel único (depois de `report.py --merge`), nos dois mercados:
+
 ```bash
-python build_page.py --page se.html --report ../../../../output/prob_engine_report_se && node check.js --hash teste-busca5 && node check.js --hash teste-busca5 --caption 13.5 --widths 360,800
+python ../pages.py && python build_page.py && node check.js && node check.js --mk SE && node check.js --caption 13.5 --widths 360,800 && node check.js --mk SE --caption 13.5 --widths 360,800
 ```
 
 `check.js` abre cada aba em várias larguras e aponta erros de script, elementos que passam da
@@ -503,8 +568,14 @@ python -m analysis.prob_engine.report --refresh-prices --walkforward output/prob
 python -m analysis.prob_engine.report --market se --walkforward output/prob_engine_report_se/wf.pkl
 ```
 
+```bash
+python -m analysis.prob_engine.report --merge
+```
+
 O primeiro baixa os preços dos dois mercados e monta a B3; o segundo monta a Suécia. Os dois
-acrescentam ao acompanhamento as carteiras que venceram. Publique só os JSON que mudaram.
+acrescentam ao acompanhamento as carteiras que venceram. O terceiro junta os dois no formato do
+painel único e refaz o ranking de hoje. Publique no painel único os JSON de
+`output/prob_engine_report_all` que mudaram.
 
 O registro do acompanhamento (`output/prob_engine_track/`) fica fora do git, como todo o
 `output/`. Não apague essa pasta: é o resultado fora da amostra. Os conjuntos `carteira` e
