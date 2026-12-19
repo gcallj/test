@@ -26,24 +26,25 @@
 <h2 class="pa-title pa-print-only">Hoje</h2>
 <section class="pa-card" id="ranking-poucas" data-embeddable>
   <h2 class="pa-h2">Ranking para comprar poucas ações</h2>
-  <p class="pa-small">Para quem compra só algumas das primeiras, nunca a carteira inteira. Cada ação vem com o plano do teste 16: compra no próximo fechamento, stop a 1 desvio de 20 pregões abaixo, alvo a 2 desvios acima, venda no alvo, no stop ou depois de 20 pregões.</p>
+  <p class="pa-small">Para quem compra só algumas das primeiras, nunca a carteira inteira. Cada ação vem com o plano testado nos testes 16 e 17: compra no próximo fechamento, stop a 1 desvio de 20 pregões abaixo, alvo a 2 desvios acima, venda no alvo, no stop ou depois de 20 pregões.</p>
   <div class="pa-controls">
     <label>Ordenar por
       <select class="dash-select" id="sel-pk-sort" aria-label="Ordem do ranking">
-        <option value="melhor">Melhor para comprar: retorno, chance e menor risco</option><option value="combo">Chance + nota do método (aprovada no teste 16)</option><option value="metodo">Nota do método do mercado</option><option value="palvo">Chance de bater o alvo antes do stop</option><option value="ev">Retorno esperado do plano</option>
+        <option value="melhor">Nota de compra: retorno, chance e menor risco</option><option value="combo">Chance + nota do método</option><option value="notam">Nota de compra + nota do método</option><option value="mom12">Momento de 12 meses</option><option value="beta">Menor beta</option><option value="outro">Método do outro mercado</option><option value="evr">Retorno esperado por unidade de stop</option><option value="risco">Menor risco (stop mais curto)</option><option value="metodo">Nota do método do mercado</option><option value="palvo">Chance de bater o alvo antes do stop</option><option value="ev">Retorno esperado do plano</option>
       </select>
     </label>
     <label class="pa-check"><input type="checkbox" id="chk-pk-mm200"> Só acima da média de 200</label>
     <label class="pa-check"><input type="checkbox" id="chk-pk-stage"> Só no estágio de compra</label>
   </div>
-  <p class="pa-small" data-draw="pk-evidence" data-source="search6_verdict search6_state picks_ranked">—</p>
+  <p class="pa-small" data-draw="pk-evidence" data-source="search7_verdict search7_state picks_ranked">—</p>
+  <p class="pa-small" data-draw="pk-plan" data-source="search7_plans search7_state">—</p>
   <div class="pa-table-wrap">
     <table class="pa-table" id="tabela-ranking-poucas">
       <thead><tr><th class="pa-num">#</th><th>Ação</th><th class="pa-num">Nota de compra</th><th>Estágio</th><th class="pa-num">Contra a média de 200</th><th class="pa-num">Nota do método</th><th class="pa-num">Alvo antes do stop</th><th class="pa-num">Stop antes do alvo</th><th class="pa-num">Retorno esperado</th><th class="pa-num">Alvo</th><th class="pa-num">Stop</th></tr></thead>
       <tbody data-draw="pk-table" data-source="picks_ranked"></tbody>
     </table>
   </div>
-  <p class="pa-small" data-draw="pk-foot" data-source="picks_ranked">—</p>
+  <p class="pa-small" data-draw="pk-foot" data-source="picks_ranked search7_state">—</p>
 </section>
 
 <section class="pa-card" id="carteira" data-embeddable>
@@ -310,6 +311,35 @@
     <p class="pa-small">Tudo dentro da amostra: os mesmos anos já foram usados nos testes anteriores, e só entram empresas listadas hoje. O teste de verdade é o acompanhamento real, na aba “Hoje”.</p>
   </details>
 
+  <details class="pa-test-box" id="teste-poucas-17" data-embeddable>
+    <summary>17. Mais jeitos de escolher poucas ações, e o alvo e o stop<span class="pa-small">sétimo lote com critério fixado antes: a nota de compra, novos métodos e 16 outros planos de alvo e stop</span></summary>
+    <p class="pa-small">Lista, medida e nota de corte gravadas no repositório antes da rodada (<code>strategy_search7.py</code>) e aprovadas pelo usuário. Mesmas compras do teste 16 (a cada 20 pregões desde 2016, 3 ou 5 ações, 0,55% de custo por ida e volta), com 34 regras novas: a nota de compra, a nota de compra + nota do método, o retorno esperado por unidade de stop, o menor risco, o momento de 12 meses, o menor beta, o método do outro mercado e duas regras que só compram com o índice acima da média de 200. Elas foram julgadas junto com as 26 do teste 16: aprovada passa na correção de Romano e Wolf a 5% para as 60 regras do mercado e ganha em 2016–2020 e 2021–2026. Com mais regras o corte sobe, e uma aprovada no teste 16 pode deixar de ser.</p>
+    <div class="pa-stats" data-draw="s7-stats" data-source="search7_state"></div>
+    <div class="pa-table-wrap pa-tall">
+      <table class="pa-table" id="tabela-poucas-17">
+        <thead><tr><th>Regra</th><th class="pa-num">Alfa ao ano</th><th class="pa-num">t (corte)</th><th class="pa-num">2016–2020 · 2021–2026</th><th class="pa-num">Contra a aprovada do teste 16 (t)</th><th class="pa-num">Bateu o alvo · o stop</th><th>Resultado</th></tr></thead>
+        <tbody data-draw="s7-table" data-source="search7_verdict"></tbody>
+      </table>
+    </div>
+    <h3 class="pa-h3">O alvo e o stop</h3>
+    <p class="pa-small">As mesmas compras, de todas as ações, com 16 outros planos: stop de 0,5 a 2 desvios de 20 pregões com alvo de 1, 2 ou 3 vezes o stop, só stop, stop −5% e alvo +10%, stop −8% e alvo +20%, e segurar os 20 pregões. Melhor que o atual: alfa contra o plano atual acima do corte de Romano e Wolf a 5% para os 16 e positivo nas duas metades. "Por acaso" é quanto um preço sem tendência, com a mesma volatilidade, bateria o alvo e o stop.</p>
+    <div class="pa-table-wrap pa-tall">
+      <table class="pa-table" id="tabela-planos">
+        <thead><tr><th>Plano</th><th class="pa-num">Bateu o alvo · o stop</th><th class="pa-num">Por acaso: alvo · stop</th><th class="pa-num">Ganho médio por compra</th><th class="pa-num">Alfa ao ano contra o atual (t; corte)</th><th>Resultado</th></tr></thead>
+        <tbody data-draw="s7-plans" data-source="search7_plans"></tbody>
+      </table>
+    </div>
+    <h3 class="pa-h3">As chances do motor em cada plano</h3>
+    <p class="pa-small">Na média de todas as compras, a chance prevista contra a que aconteceu; e a correlação de ordem, data a data, entre a chance prevista e o resultado de cada compra (perto de zero: a chance não separa as ações melhores das piores).</p>
+    <div class="pa-table-wrap pa-tall">
+      <table class="pa-table" id="tabela-chances-planos">
+        <thead><tr><th>Plano</th><th class="pa-num">Alvo: previsto · aconteceu</th><th class="pa-num">Stop: previsto · aconteceu</th><th class="pa-num">Correlação com o resultado (t)</th></tr></thead>
+        <tbody data-draw="s7-chances" data-source="search7_plans"></tbody>
+      </table>
+    </div>
+    <p class="pa-small">Tudo dentro da amostra, nos mesmos anos e ações dos testes anteriores, e só com empresas listadas hoje. A nota de compra foi escrita depois do teste 16, e os novos métodos foram escolhidos sabendo o que passou antes.</p>
+  </details>
+
   <details class="pa-test-box" id="teste-poucas" data-embeddable>
     <summary>16. Poucas ações do topo, cada uma com alvo e stop<span class="pa-small">sexto lote com critério fixado antes: o jeito de comprar do ranking da aba Hoje</span></summary>
     <p class="pa-small">Lista, medida e nota de corte gravadas no repositório antes da rodada (<code>strategy_search6.py</code>). A cada 20 pregões desde 2016, as 3 ou 5 primeiras de um ranking (chance de bater o alvo antes do stop, retorno esperado do plano, nota do método ou chance + nota), com ou sem os filtros da média de 200 e do estágio de compra, cada uma comprada com o plano: stop a 1 desvio de 20 pregões abaixo, alvo a 2 desvios acima, venda no alvo, no stop ou em 20 pregões, 0,55% de custo por ida e volta. Comparação: comprar qualquer ação com o mesmo plano. Aprovado: passa na correção de Romano e Wolf a 5% para as 26 regras do mercado e ganha em 2016–2020 e 2021–2026.</p>
@@ -513,7 +543,7 @@
   <h2 class="pa-h2">Como os números foram calculados e limitações</h2>
   <ul class="pa-list">
     <li><b>Dados:</b> {{data_text}}</li>
-    <li><b>Ranking para poucas ações (teste 16):</b> a chance de bater o alvo antes do stop vem de situações parecidas no passado, só com o que se sabia em cada data; o alvo e o stop saem da volatilidade de cada ação (1 desvio de 20 pregões de stop, 2 de alvo). A ordem padrão, pedida pelo usuário, põe primeiro a de maior retorno esperado, maior chance de bater o alvo antes do stop e stop mais curto (a nota de compra), só entre as ações acima da média de 200; essa ordem não foi testada. A ordem aprovada no teste 16 (chance + nota do método) fica no seletor.</li>
+    <li><b>Ranking para poucas ações (testes 16 e 17):</b> a chance de bater o alvo antes do stop vem de situações parecidas no passado, só com o que se sabia em cada data; o alvo e o stop saem da volatilidade de cada ação (1 desvio de 20 pregões de stop, 2 de alvo). A ordem padrão foi combinada com o usuário antes do teste 17: a regra aprovada de maior t; sem aprovada, a nota de compra (maior retorno esperado, maior chance de bater o alvo antes do stop e stop mais curto) só entre as ações acima da média de 200. As outras ordens testadas ficam no seletor, cada uma com o seu resultado.</li>
     <li><b>Carteira do mês:</b> o método aprovado com o maior t no teste {{test_no}}; sem aprovado, o método que o painel já usava. {{weights_text}}, refeita a cada 20 pregões, compra no pregão seguinte ao sinal, 0,55% de custo por ida e volta.</li>
     <li><b>Acompanhamento real:</b> desde a primeira carteira gravada, cada método aprovado ou promissor forma a sua no mesmo dia; o arquivo só cresce. É a única medida fora da amostra.</li>
     <li><b>Teste {{test_no}}:</b> correção de Romano e Wolf: o t de cada método é comparado com o maior t que os {{n_rules}} métodos atingiriam por acaso, medido por bootstrap estacionário (blocos de 6 períodos em média, 20 mil sorteios). Alfa de Jensen acima do {{cash}}.</li>

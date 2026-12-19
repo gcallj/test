@@ -44,6 +44,13 @@ Suécia. O sexto lote (teste 16, `strategy_search6.py`) foi pré-registrado em `
 aprovado e rodado (seção "Sexto lote"). Os dois painéis viraram um só, no endereço do da B3,
 com um botão de mercado e o ranking para poucas ações no topo da aba Hoje.
 
+Em seguida o usuário pediu o ranking "da melhor ticket a se comprar, com maior retorno previsto,
+maior taxa de sucesso e menor risco primeiro" (a nota de compra, sem teste), depois "investigue
+mais métodos e verifique se há estratégia melhor" e "verifique se alvo e stop estão bem
+definidos". O sétimo lote (teste 17, `strategy_search7.py`) foi pré-registrado em `315bd63`,
+aprovado e rodado (seção "Sétimo lote"). Antes da rodada o usuário escolheu a ordem do painel:
+a regra aprovada de maior t; sem aprovada, a nota de compra acima da média de 200.
+
 ## Onde parou
 
 - **O painel único (B3 e Suécia):** artefato do tipo Data, https://claude.ai/artifact/5gBmuNnaoauGYfqyoLB1bn
@@ -53,7 +60,9 @@ com um botão de mercado e o ranking para poucas ações no topo da aba Hoje.
   `9d963afe-9aca-4b57-a51f-3b3a15cfd249`) ficou parado no teste 15 e não é mais atualizado;
   só se apaga se o usuário pedir.
 - **O formato:** cinco abas, as mesmas nos dois mercados.
-  - Hoje: ranking para comprar poucas ações (teste 16), carteira do mês (comprar, manter,
+  - Hoje: ranking para comprar poucas ações (testes 16 e 17: na B3 abre na nota de compra
+    acima da média de 200, na Suécia nas 5 primeiras por chance + nota do método), com a frase
+    do teste 17 para a ordem escolhida e a do alvo e stop; carteira do mês (comprar, manter,
     vender), cartões do mercado, acompanhamento real e mapa das ações.
   - Ativos: cartão do ativo, chances, plano, gráficos e ranking.
   - O que funciona: veredictos, placar dos métodos do teste que manda no mercado (`#placar`:
@@ -103,6 +112,9 @@ com um botão de mercado e o ranking para poucas ações no topo da aba Hoje.
 | Teste 16: 3 primeiras por chance + nota do método, sem filtro | +16,9% (t 2,32; corte 2,26) | +9,5% (t 1,66) | **aprovado na B3**; quase tudo em 2016–2020 |
 | Teste 16: 5 primeiras por chance + nota do método, sem filtro | +10,1% (t 1,90) | +8,4% (t 2,04; corte 1,79) | **aprovado na Suécia** |
 | Teste 16: só a chance de bater o alvo, ou os filtros de média e estágio | — | — | não ajudaram (IC da chance −0,006 e +0,005) |
+| Teste 17: as 60 regras de poucas ações (26 do teste 16 + 34 novas) | nenhuma (corte 2,51); a melhor, 3 por momento de 12 meses, +18,3% (t 2,36) | 5 por chance + nota segue aprovada (t 2,04; corte 2,03) | a regra aprovada da B3 no teste 16 deixou de ser |
+| Teste 17: nota de compra (o pedido do usuário) | −3,2% a −5,5% (t −0,7 a −1,2) | +0,2% a +2,1% (t 0,1 a 0,6) | não passou; ~20 pontos ao ano abaixo da aprovada na B3 |
+| Teste 17: 16 outros planos de alvo e stop | nenhum (corte 2,87) | nenhum (corte 1,99) | o plano atual fica; mais curtos foram piores |
 
 Os painéis leem esses números dos JSON; a tabela acima é só para orientação. Cada painel mostra
 só o seu mercado. O veredito que vale para escolher ações agora é o do teste 14; os testes
@@ -133,7 +145,7 @@ pip install pandas numpy scipy yfinance pytest
 python -m pytest tests/test_prob_engine.py tests/test_momentum_filter.py -q
 ```
 
-Devem passar 74 testes (56 antes do teste 15, 69 antes do teste 16). No Mac do usuário o `.venv` usa o Python
+Devem passar 78 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17). No Mac do usuário o `.venv` usa o Python
 3.9.6 do sistema e funciona. Depois, a primeira rodada completa (baixa ~116 ativos da B3 e ~108
 da Suécia desde 2000, uns 100 MB em CSV):
 
@@ -196,6 +208,12 @@ Tudo em `analysis/prob_engine/`. O `README.md` da pasta tem o detalhe.
   `panel.pkl` em `output/strategy_search6/`). `--fake` roda num mercado inventado. `today()`
   dá o ranking do último fechamento, usado pelo painel. Os processos de cálculo aparecem como
   `spawn_main`; o principal fica parado esperando por eles, o que não é travamento.
+- `strategy_search7.py`: o sétimo lote (teste 17). Reaproveita o painel do teste 16
+  (`output/strategy_search6/panel.pkl`) e confere que as compras e as chances não mudaram;
+  calcula as saídas dos 17 planos para cada compra e as chances do motor em cada plano nas
+  datas da grade 0. `python -m analysis.prob_engine.strategy_search7 --workers 8` (uns 25
+  minutos; CSVs em `output/strategy_search7/`); `--fake` roda em mercados inventados.
+  `today()` dá o ranking do último fechamento com todas as notas e o plano escolhido.
 - `track.py`: o acompanhamento real. A cada 20 pregões grava a carteira de cada método
   acompanhado (o do painel, os aprovados e os promissores) em
   `output/prob_engine_track/b3.csv` e `se.csv`; as linhas gravadas nunca mudam.
@@ -210,7 +228,8 @@ Tudo em `analysis/prob_engine/`. O `README.md` da pasta tem o detalhe.
   `--only-search5` faz o mesmo só para a Suécia. `_test(home)` diz qual teste manda.
   `--merge` escreve os dados do painel único em `output/prob_engine_report_all`: os de cada
   mercado juntos por nome (listas `B3_SETS` e `SE_SETS`), com `mk` em cada linha, mais o
-  ranking de hoje (`picks`) e o teste 16 (`search6_*`).
+  ranking de hoje (`picks`, do `strategy_search7.today`, com o plano aprovado ou o atual) e os
+  testes 16 (`search6_*`) e 17 (`search7_verdict`, `search7_plans`, `search7_state`).
 - `universe.py`: `load_universe_se()` monta o universo sueco (ações da lista e o OMXS30).
 - `dashboard/`: os dois painéis e `dashboard/harness/`, o verificador local.
   - `page.html` é o modelo e `pages.py` escreve `index.html` (B3) e `se.html` (Suécia). Blocos
@@ -443,6 +462,49 @@ diz isso. A ordem aprovada (chance + nota do método) e as outras ficam no selet
 frase mostra o resultado do teste 16 para a ordem e os filtros escolhidos. O estágio fica numa
 coluna (✓ de compra, ✗ topo ou queda) e num filtro desligado.
 
+## Sétimo lote (teste 17): feito em 2026-12-19, nada novo passou
+
+Pré-registrado em `315bd63` e aprovado pelo usuário antes da rodada. Mesmas compras e mesmo
+painel de chances do teste 16 (o código confere que as compras e as chances são as mesmas).
+
+**Parte 1, escolher poucas ações:** 34 regras novas por mercado, julgadas junto com as 26 do
+teste 16 (60 por mercado). Corte de t: 2,51 na B3, 2,03 na Suécia.
+
+| Mercado | Regra | Alfa ao ano (t) | Metades | Resultado |
+|---|---|---|---|---|
+| B3 | 3 primeiras por momento de 12 meses, sem filtro | +18,3% (2,36) | +35,3 / +6,7 | não passou; a de maior t |
+| B3 | 3 primeiras por chance + nota (aprovada no teste 16) | +16,9% (2,32) | +27,2 / +4,1 | perdeu a aprovação com o corte maior |
+| B3 | nota de compra, acima da média de 200, 3 ações | −3,9% (−0,71) | −3,1 / −5,5 | não passou; −20,5 pontos ao ano contra a aprovada do teste 16 (t −2,58) |
+| Suécia | 5 primeiras por chance + nota, sem filtro | +8,4% (2,04) | +10,0 / +6,5 | **aprovada** por 0,01 de t; a ordem padrão |
+| Suécia | 5 primeiras pela nota do método, acima da média de 200 | +8,3% (1,78) | +6,2 / +7,4 | promissora |
+| Suécia | nota de compra, acima da média de 200, 5 ações | +1,4% (0,42) | +4,5 / −2,4 | não passou |
+
+- Nenhuma das 34 novas passou nem ficou promissora. Menor beta (Suécia, acima da média de 200)
+  chegou a t 1,51; o índice acima da média de 200 piorou as duas regras em que foi aplicado.
+- PBO: 8,8% na B3, 24,6% na Suécia.
+
+**Parte 2, o alvo e o stop:** 16 planos contra o atual (stop de 1 desvio de 20 pregões, alvo 2×
+o stop), em todas as ações. Nenhum passou: o plano atual fica.
+
+- Com o atual, o alvo foi atingido em 7,3% (B3) e 6,2% (Suécia) das compras, o stop em 26,7% e
+  28,9%; as outras venderam ao fim dos 20 pregões. Um preço sem tendência e com a mesma
+  volatilidade bateria o alvo em 4,2% e o stop em 30,2%: o stop é atingido mais ou menos tanto
+  quanto o acaso faria.
+- Mais curtos foram claramente piores: stop de 0,5 desvio, alvo 1× o stop, ou −5%/+10%, de
+  −2% a −11% ao ano contra o atual (t de −2 a −6,6). Ex.: −5%/+10% deu −8,0% ao ano na B3
+  (t −4,58) e −3,2% na Suécia (t −2,08).
+- Mais largos ou sem alvo foram um pouco melhores, sem prova: na B3 alvo 3× +1,0% (t 1,98,
+  promissor) e só stop +1,0% (t 1,74, promissor); na Suécia stop de 1,5 desvio e alvo 3× +1,4%
+  (t 1,30). Segurar sem alvo nem stop empatou com o atual (B3 t 0,03, Suécia t 1,11).
+- As chances do motor batem na média (B3: alvo 5,9% previsto e 7,2% visto, stop 28,4% e 27,7%;
+  Suécia: 6,3% e 6,0%, 28,2% e 29,1%), mas não separam as ações melhores das piores
+  (correlação perto de zero em todos os planos) e exageram quando dão chance alta (Suécia: 22,8%
+  previstos, 4,0% vistos, 125 compras).
+
+Pela regra escolhida pelo usuário antes da rodada, o ranking abre na B3 na nota de compra acima
+da média de 200 (nenhuma aprovada) e na Suécia nas 5 primeiras por chance + nota do método,
+sem filtro. O plano segue o atual nos dois.
+
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 
 - **Acompanhar sem mexer** (já começou: `track.py`): é a única medida fora da amostra. Antes de
@@ -543,17 +605,18 @@ O Node.js foi instalado neste Mac com `brew install node` em 2026-12-18.
 cd analysis/prob_engine/dashboard/harness && npm install && npx playwright install chromium
 ```
 
-```bash
-python ../pages.py && python build_page.py && node check.js && node check.js --caption 13.5 --widths 360,800
-```
-
-Para o painel sueco:
-
-O painel único (depois de `report.py --merge`), nos dois mercados:
+O painel único (depois de `report.py --merge`), nos dois mercados e com a seção do teste 17
+aberta:
 
 ```bash
-python ../pages.py && python build_page.py && node check.js && node check.js --mk SE && node check.js --caption 13.5 --widths 360,800 && node check.js --mk SE --caption 13.5 --widths 360,800
+python ../pages.py && python build_page.py && node check.js && node check.js --mk SE && node check.js --caption 13.5 --widths 360,800 && node check.js --mk SE --caption 13.5 --widths 360,800 && node check.js --mk SE --hash teste-poucas-17
 ```
+
+Escreva as opções por extenso, como acima. O shell deste Mac é o zsh, que não separa uma
+variável em palavras: num laço `for a in "--mk SE" ...; do node check.js $a`, o `check.js`
+recebe `--mk SE` como um argumento só e roda a B3 com a largura padrão. Em laço, use `${=a}`.
+Até 2026-12-19 as checagens "da Suécia" e "de tela estreita" foram rodadas assim, sem efeito;
+desde o teste 17 rodam certas.
 
 `check.js` abre cada aba em várias larguras e aponta erros de script, elementos que passam da
 borda, desenhos vazios e rótulos cortados. Também testa os links entre abas, a impressão e o

@@ -695,3 +695,38 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------- for the dashboard, not part of the test
+
+def today(name: str, stocks: dict, pool, scale, plan: str = BASE) -> pd.DataFrame:
+    """Every stock at the last close with the plan's target and stop, the
+    engine's chances for that plan and every score of the test: the
+    dashboard's ranking (no outcome yet)."""
+    from analysis.prob_engine.features import STAGE_LABELS
+    w = S6.prep(name, stocks, pool, scale)
+    sc = extra_scores(name, stocks)
+    rows = []
+    for t, a in stocks.items():
+        i = a.n - 1
+        s = w["score"][t][i]
+        if t not in pool.offsets or not np.isfinite(s) or not np.isfinite(a.X[i]).all() or not a.sigma[i] > 0:
+            continue
+        sigma = float(a.sigma[i])
+        q = find_neighbours(pool, t, a.X[i] / scale, sigma, int(a.day[i]))
+        if q is None:
+            continue
+        tgt, stp = (float(x) for x in plan_levels(plan, sigma))
+        p_alvo, p_stop, ev = plan_chances(pool, q, w["est"], sigma, tgt, stp)
+        close = float(a.px["Close"].iloc[i])
+        d200 = float(w["dist200"][t][i])
+        st = int(w["stage"][t][i])
+        has_t, has_s = math.isfinite(tgt), math.isfinite(stp)
+        rows.append({"ticker": t, "date": a.px.index[i], "close": close, "p_alvo": p_alvo, "p_stop": p_stop,
+                     "p_prazo": 1.0 - p_alvo - p_stop, "ev": ev, "sigma": sigma,
+                     "alvo": math.expm1(tgt) if has_t else np.nan, "stop": -math.expm1(-stp) if has_s else np.nan,
+                     "alvo_price": close * math.exp(tgt) if has_t else np.nan,
+                     "stop_price": close * math.exp(-stp) if has_s else np.nan, "score": float(s),
+                     **{k: float(sc[k][t][i]) for k in EXTRA}, "stage": st, "stage_label": STAGE_LABELS[st],
+                     "above": bool(np.isfinite(d200) and d200 >= 0), "dist200": d200, "buy_stage": st in S6.BUY_STAGES})
+    return pd.DataFrame(rows)
