@@ -174,6 +174,7 @@ o cartão da B3.
 | Teste 17: nota de compra (o pedido do usuário) | −3,2% a −5,5% (t −0,7 a −1,2) | +0,2% a +2,1% (t 0,1 a 0,6) | não passou; ~20 pontos ao ano abaixo da aprovada na B3 |
 | Teste 17: 16 outros planos de alvo e stop | nenhum (corte 2,87) | nenhum (corte 1,99) | o plano atual fica; mais curtos foram piores |
 | Teste 20: 5 condições de compra × 6 planos de saída, na regra base | nenhuma (corte 2,61) | 14 aprovadas (corte 2,12); a melhor por Sharpe, +16,7%/ano (t 2,79) | substituída no cartão pelo teste 21 |
+| Teste 22: a regra da B3 com menos ações (5 regras) | as 5 aprovadas; a melhor por Sharpe, 3 ações, +30,4%/ano (t 3,45) | — | **no cartão da B3**: 3 ações quando o Ibovespa é o melhor |
 | Teste 21: 8 ideias do GA na regra do cartão e 6 jeitos de mandar a ordem | nenhuma (corte 2,61); oferta 1 desvio abaixo aprovada | 5 aprovadas; a melhor por Sharpe, stop móvel, +16,3%/ano (t 2,75); oferta 1 desvio abaixo com compra no fechamento | **no cartão sueco**: stop móvel; a ordem é oferta 1 desvio diário abaixo do fechamento |
 
 Os painéis leem esses números dos JSON; a tabela acima é só para orientação. Cada painel mostra
@@ -205,9 +206,9 @@ pip install pandas numpy scipy yfinance pytest
 python -m pytest tests/test_prob_engine.py tests/test_momentum_filter.py -q
 ```
 
-Devem passar 97 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
+Devem passar 98 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
 teste 18, 81 antes do teste 19, 85 antes do cartão "O que fazer hoje", 87 antes do teste 20, 93 antes
-do teste 21). No Mac do usuário o `.venv` usa o Python
+do teste 21, 97 antes do teste 22). No Mac do usuário o `.venv` usa o Python
 3.9.6 do sistema e funciona. Depois, a primeira rodada completa (baixa ~116 ativos da B3 e ~108
 da Suécia desde 2000, uns 100 MB em CSV):
 
@@ -746,7 +747,7 @@ Minervini, entrada com desconto) melhoraram acerto e queda. O pré-registro est�
     grades, e as entradas de cada grade caem em dias diferentes; o bootstrap da mesma mediana dá
     o corte, então a comparação vale.
 
-## Décimo segundo lote (teste 22): pré-registrado em 2026-12-19, ainda não rodado
+## Décimo segundo lote (teste 22): feito em 2026-12-19, as 5 regras aprovadas na B3
 
 A regra do cartão da B3 (teste 19, `mom10_gem`) compra 10 ações quando o Ibovespa é o melhor;
 o usuário compra poucas. O pré-registro está em `strategy_search12.py`, que acrescenta 5 regras
@@ -755,7 +756,15 @@ ao código do teste 19 (`install()` troca `RULES`, `signals` e `weights` do `str
 `mom5_gem_121` (momento 12-1) e `mom5_gem_caixa` (só ações acima do CDI em 12 meses). Família
 de 20 com as 15 do teste 19, o mesmo critério; o t das 15 tem de repetir o do teste 19. Painel:
 o cartão da B3 fica com a aprovada de maior Sharpe das 20 e, quando comprar ações, usa a oferta
-aprovada no teste 21. Rodar com `python -m analysis.prob_engine.strategy_search12`.
+aprovada no teste 21. Rodar com `python -m analysis.prob_engine.strategy_search12` (uns 15 s).
+
+- **Resultado** (pré-registro no commit `997fe13`; o t das 15 do teste 19 repetiu): as 5 novas
+  aprovadas (corte perto de 2,5). A de maior Sharpe das 20, que foi para o cartão da B3, é
+  `mom3_gem` (3 ações): +30,4% ao ano em 2006–2026, Sharpe 0,74, pior queda −37,9%, t 3,45.
+  `mom5_gem_121` teve a menor queda (−24,5%; +26,7%, Sharpe 0,70); `mom5_gem` e
+  `mom5_gem_caixa` deram o mesmo (+26,2%). PBO 0,6%. Com menos ações pesa mais o viés de
+  sobrevivência (a lista tem só empresas de hoje). O `report.py` lê o teste 22 quando ele existe
+  (`search9_*` passam a ter as 20 regras, `test` 22 e `n_stocks` 3).
 
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
 

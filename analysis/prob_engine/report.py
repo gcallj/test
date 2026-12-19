@@ -1429,12 +1429,17 @@ def search9_files() -> dict:
     from analysis.prob_engine import strategy_search9 as T
     from analysis.prob_engine.data import REPO_ROOT
 
+    from analysis.prob_engine import strategy_search12 as T12
     out = REPO_ROOT / "output" / "strategy_search9"
-    v = pd.read_csv(out / "verdict.csv")
-    now = pd.read_csv(out / "today.csv")
+    src, test = (REPO_ROOT / "output" / "strategy_search12", 22) if (REPO_ROOT / "output" / "strategy_search12" / "verdict.csv").exists() else (out, 19)
+    if test == 22:  # test 22's family of 20 holds test 19's 15 rules (the same t) and its 5
+        T12.install()
+    v = pd.read_csv(src / "verdict.csv")
+    v["label"] = [f"{lab} (teste 22)" if r in T12.NEW_RULES else lab for r, lab in zip(v.rule, v.label)]
+    now = pd.read_csv(src / "today.csv")
     chk = pd.read_csv(out / "check.csv").set_index("rule")
-    pb = pd.read_csv(out / "pbo.csv").iloc[0]
-    ret = pd.read_csv(out / "returns.csv")
+    pb = pd.read_csv(src / "pbo.csv").iloc[0]
+    ret = pd.read_csv(src / "returns.csv")
     rows = []
     for i, (_, r) in enumerate(v.sort_values("t", ascending=False, na_position="last").iterrows()):
         rows.append({"mk": "B3", "rule": r.rule, "label": r.label, "order": i + 1, "ref": r.rule in T.REFS,
@@ -1450,8 +1455,9 @@ def search9_files() -> dict:
     kinds = set(held.kind)
     decision = "acoes" if "acao" in kinds else "eua" if kinds == {"eua"} else "cdi" if kinds == {"cdi"} else "misto"
     m = now.iloc[0] if len(now) else None
-    state = [{"mk": "B3", "test": 19, "n_rules": len(T.RULES), "n_approved": int((v.status == "aprovado").sum()),
-              "n_promising": int((v.status == "promissor").sum()), "bar": _num(float(v.t_needed.dropna().iloc[0]), 2),
+    n_stocks = {"mom3": 3, "mom5": 5, "mom10": 10}.get(rule.split("_")[0], 10) if rule else 10
+    state = [{"mk": "B3", "test": test, "n_stocks": n_stocks, "n_rules": int((~v.rule.isin(T.REFS)).sum()), "n_approved": int((v.status == "aprovado").sum()),
+              "n_promising": int((v.status == "promissor").sum()), "bar": _num(float(v.t_needed.dropna().max()), 2),
               "basis_rule": rule, "basis_label": basis.label.iloc[0] if len(basis) else "",
               "date": str(m.date) if m is not None else "", "decision": decision,
               "span": f"{ret.start.iloc[0][:4]}–{ret.end.iloc[0][:4]}",

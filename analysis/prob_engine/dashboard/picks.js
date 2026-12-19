@@ -60,7 +60,7 @@
       stage: pick(p.pk_stage, b3 ? false : yes(st.default_stage)),
       acao: pick(p.pk_acao, !b3 && st.default_cond === 'acao'),
       lista: b3,
-      n: b3 ? 10 : Number(st.default_n) || 3,
+      n: b3 ? Number(alloc().n_stocks) || 10 : Number(st.default_n) || 3,
       own: [p.pk_sort, p.pk_mm200, p.pk_stage, p.pk_acao].every((v) => v === undefined || v === null || v === ''),
     };
   };
@@ -147,14 +147,15 @@
       if (s9 && s9.basis_rule) {
         const buys = s9.decision === 'acoes';
         const held = new Set(own(search9_today, mk).filter((x) => x.rule === s9.basis_rule && x.kind === 'acao').map((x) => x.asset));
-        const pos = new Map(rank(all, 'mom12', false, false, 10, mk, false, true).map((r) => [r.ticker, r]));
+        const k = Number(s9.n_stocks) || 10;
+        const pos = new Map(rank(all, 'mom12', false, false, k, mk, false, true).map((r) => [r.ticker, r]));
         const out = s9.decision === 'eua' ? 'a regra está no S&P 500 (IVVB11) hoje' : 'a regra está no CDI hoje';
         return all.map((r) => {
           const x = pos.get(r.ticker);
           const yes1 = buys && held.has(r.ticker);
-          return { mk, ticker: r.ticker, pos: x ? x.rank : null, nota: x ? x.pct_key : null, n: 10, compra: yes1, peso: yes1 ? 10 : null,
+          return { mk, ticker: r.ticker, pos: x ? x.rank : null, nota: x ? x.pct_key : null, n: k, compra: yes1, peso: yes1 ? 100 / k : null,
             pct_palvo: null, pct_metodo: null,
-            motivo: yes1 ? '' : !x ? (yes(r.lista) ? 'sem 12 meses de preços' : 'fora da lista do teste 19 (não é ação)') : buys ? 'fora das 10 primeiras' : out };
+            motivo: yes1 ? '' : !x ? (yes(r.lista) ? 'sem 12 meses de preços' : 'fora da lista do teste 19 (não é ação)') : buys ? `fora das ${k} primeiras` : out };
         });
       }
       const n = Number(st.default_n) || 3;
@@ -234,7 +235,7 @@
     const w = (x, f, t) => PA.v(t, S9V, f, { rule: x.rule });
     const sv = (f, t) => PA.v(t, S9S, f, { mk: s9.mk });
     el.replaceChildren(
-      PA.node('p', null, badge(true, 'Aprovada no teste 19'), ' ', PA.node('b', null, r.label)),
+      PA.node('p', null, badge(true, `Aprovada no teste ${s9.test || 19}`), ' ', PA.node('b', null, r.label)),
       PA.node('div', 'pa-stats',
         stat(yr(w(r, 'cagr', PA.spct(r.cagr))), PA.node('b', null, 'esta estratégia'), `, ${s9.span}; pior queda `, w(r, 'maxdd', PA.spct(r.maxdd))),
         stat(yr(w(br, 'cagr', PA.spct(br.cagr))), 'Ibovespa (BOVA11); pior queda ', w(br, 'maxdd', PA.spct(br.maxdd))),
@@ -247,7 +248,7 @@
         sv('ew_cagr', PA.spct(s9.ew_cagr)), ' ao ano, contra ', w(br, 'cagr', PA.spct(br.cagr)), ' do Ibovespa, e o momento acrescentou pouco (', sv('mom10_cagr', PA.spct(s9.mom10_cagr)),
         '). O que se sustenta é a troca: a mesma média com a troca para EUA ou CDI rendeu ', sv('ew_gem_cagr', PA.spct(s9.ew_gem_cagr)), ' com pior queda de ',
         sv('ew_gem_maxdd', PA.spct(s9.ew_gem_maxdd)), ', contra ', sv('ew_maxdd', PA.spct(s9.ew_maxdd)), ' sem ela (checagem fora do teste).'),
-      PA.node('p', 'pa-small', PA.node('b', null, 'No teste 19 '), '(2006–2026, 15 regras): ', w(r, 'alpha', PA.spct(r.alpha)),
+      PA.node('p', 'pa-small', PA.node('b', null, `No teste ${s9.test || 19} `), `(2006–2026, ${s9.n_rules || 15} regras): `, w(r, 'alpha', PA.spct(r.alpha)),
         ' ao ano acima do Ibovespa descontado o risco (t ', w(r, 't', PA.num(r.t)), '; corte ', w(r, 't_needed', PA.num(r.t_needed)), ': aprovada).'));
   };
 
@@ -259,14 +260,14 @@
       const r = (PA.rows(S9V) || []).find((x) => x.rule === s9.basis_rule) || {};
       const sv = (f, t) => PA.v(t, S9S, f, { mk: s9.mk });
       const head = { cdi: 'Fique no CDI (Tesouro Selic ou um CDB de liquidez diária).', eua: 'Ponha o dinheiro em IVVB11 (o S&P 500 em reais).',
-        acoes: 'Compre as 10 ações listadas abaixo, um décimo do dinheiro em cada.' }[s9.decision] || 'Siga os pesos abaixo.';
+        acoes: `Compre as ${Number(s9.n_stocks) || 10} ações listadas abaixo, ${PART[Number(s9.n_stocks) || 10] || 'partes iguais'} do dinheiro em cada.` }[s9.decision] || 'Siga os pesos abaixo.';
       const why = { cdi: 'nenhum investimento de risco rendeu mais que o CDI', eua: 'o S&P 500 em reais rendeu mais que o Ibovespa e que o CDI',
         acoes: 'o Ibovespa rendeu mais que o S&P 500 e que o CDI' }[s9.decision] || '';
       el.replaceChildren(
         PA.node('p', 'pa-decision', head),
         PA.node('p', 'pa-decision-why', 'Por quê: nos últimos 12 meses ', why, ' (Ibovespa ', sv('mom_brasil', PA.spct(s9.mom_brasil)), ', S&P 500 em reais ',
           sv('mom_eua', PA.spct(s9.mom_eua)), ', CDI ', sv('mom_cdi', PA.spct(s9.mom_cdi)), '). Reveja em 20 pregões, por volta de ', day(s9.next_date), '.'),
-        PA.node('p', 'pa-small', badge(true, 'Aprovada no teste 19'), ' ', r.label || '', ': rendeu ', PA.v(PA.spct(r.cagr), S9V, 'cagr', { rule: r.rule }),
+        PA.node('p', 'pa-small', badge(true, `Aprovada no teste ${s9.test || 19}`), ' ', r.label || '', ': rendeu ', PA.v(PA.spct(r.cagr), S9V, 'cagr', { rule: r.rule }),
           ' ao ano em 2006–2026, contra ', PA.v(PA.spct(((PA.rows(S9V) || []).find((x) => x.rule === 'brasil') || {}).cagr), S9V, 'cagr', { rule: 'brasil' }), ' do Ibovespa. Veja a ressalva em "Quanto rendeu".'));
       return;
     }
@@ -300,7 +301,7 @@
     if (s9) {
       el.replaceChildren(PA.node('ol', 'pa-list',
         li('A cada 20 pregões, compare quanto renderam nos últimos 12 meses: ', 'o Ibovespa (BOVA11), o S&P 500 em reais (IVVB11) e o CDI.'),
-        li('Ibovespa o melhor e acima do CDI: ', 'compre as 10 ações da lista que mais subiram em 12 meses, um décimo do dinheiro em cada.'),
+        li('Ibovespa o melhor e acima do CDI: ', `compre as ${Number(s9.n_stocks) || 10} ações da lista que mais subiram em 12 meses, ${PART[Number(s9.n_stocks) || 10] || 'partes iguais'} do dinheiro em cada.`),
         li('S&P 500 o melhor e acima do CDI: ', 'tudo em IVVB11.'),
         li('Nenhum acima do CDI: ', 'tudo no CDI.'),
         li('O que pesa: ', 'só quanto cada um rendeu em 12 meses. A ideia é ficar no que está subindo e sair do que está caindo; não há stop nem alvo, a troca é a proteção.')));
@@ -414,7 +415,7 @@
       PA.node('td', null, on ? '✓ hoje' : ''));
     const table = PA.node('table', 'pa-table', PA.node('thead', null, PA.node('tr', null, PA.node('th', null, 'Onde pôr o dinheiro'),
       PA.node('th', 'pa-num', 'Rendeu em 12 meses'), PA.node('th', null, 'Escolha'))),
-    PA.node('tbody', null, row('Ações: as 10 de maior momento (Ibovespa, BOVA11)', 'mom_brasil', dec === 'acoes'),
+    PA.node('tbody', null, row(`Ações: as ${Number(s9.n_stocks) || 10} de maior momento (Ibovespa, BOVA11)`, 'mom_brasil', dec === 'acoes'),
       row('S&P 500 em reais (IVVB11)', 'mom_eua', dec === 'eua'), row('CDI (Tesouro Selic)', 'mom_cdi', dec === 'cdi')));
     const out = [PA.node('p', 'pa-small', 'Quanto cada um rendeu em 12 meses, no fechamento de ', PA.date(s9.date), ':'), PA.node('div', 'pa-table-wrap', table)];
     if (dec === 'acoes') {
@@ -602,10 +603,11 @@
     const s9 = alloc();
     if (c.lista && s9) {  // the B3: test 19's stock part
       const buys = s9.decision === 'acoes';
-      el.replaceChildren(PA.node('b', null, buys ? 'Hoje a regra da B3 compra as 10 primeiras desta lista, um décimo do dinheiro em cada. '
+      const k = Number(s9.n_stocks) || 10;
+      el.replaceChildren(PA.node('b', null, buys ? `Hoje a regra da B3 compra as ${k} primeiras desta lista, ${PART[k] || 'partes iguais'} do dinheiro em cada. `
         : `Hoje a regra da B3 está ${s9.decision === 'eua' ? 'no S&P 500 (IVVB11)' : 'no CDI'}, e nenhuma ação é compra. `),
-      'A lista está na ordem da parte de ações da regra do teste 19: a alta dos últimos 12 meses. ',
-      buys ? '' : 'Quando o Ibovespa render mais que o S&P 500 e o CDI em 12 meses, a regra compra as 10 primeiras, um décimo do dinheiro em cada. ',
+      `A lista está na ordem da parte de ações da regra do teste ${s9.test || 19}: a alta dos últimos 12 meses. `,
+      buys ? '' : `Quando o Ibovespa render mais que o S&P 500 e o CDI em 12 meses, a regra compra as ${k} primeiras, ${PART[k] || 'partes iguais'} do dinheiro em cada. `,
       'Só entram as ações da lista do teste 19 (sem ETFs). Nota: a posição da ação nessa ordem, de 0 a 100.');
       return;
     }
