@@ -1564,6 +1564,9 @@ def _picks10(picks: list) -> list:
                       "mkt_up": bool(r.mkt_up)})
             q["acima_caixa"] = p.get("mom12") is not None and q["cash12"] is not None and float(p["mom12"]) > float(q["cash12"])
         q["lista"] = p["ticker"] in b3_list if p["mk"] == "B3" else True
+        if p.get("sigma") is not None and p.get("close") is not None:  # test 21's limits: 0.5 and 1 daily sigma under the close
+            for k, f in ((0.5, "lim05_price"), (1.0, "lim10_price")):
+                q[f] = _sig(float(p["close"]) * math.exp(-k * float(p["sigma"]) / 100.0), 5)
         out.append(q)
     return out
 
@@ -1589,6 +1592,89 @@ def _card10(verdict: pd.DataFrame, s8_state: list, s8_hist: list) -> tuple[list,
         hist += [{"mk": st["mk"], "rule": r.rule, "ticker": _short(h.ticker), "share": _pct(h.share, 1), "trades": int(h.n),
                   "mean": _pct(h["mean"], 2), "win": _pct(h.win, 0), "hit": _pct(h.hit, 0), "stop": _pct(h.stop, 0)}
                  for _, h in T.history(T.panel10(name), r.rule).iterrows()]
+    return state, hist
+
+
+def search11_files(s8_state: list | None = None, s8_hist: list | None = None) -> dict:
+    """Test 21 (strategy_search11.py): the 118 rules for a few stocks of each
+    market (tests 16 to 21), for the map of the rules; the six ways to send
+    the buy order of the card's rule; and the state with the references
+    (index, any stock, cash), the approved rule with the highest Sharpe ratio
+    of the 118 and the approved entry with the highest Sharpe ratio."""
+    from analysis.prob_engine import strategy_returns as SR
+    from analysis.prob_engine import strategy_search11 as T
+    from analysis.prob_engine.data import REPO_ROOT
+
+    out = REPO_ROOT / "output" / "strategy_search11"
+    tabs = {k: pd.read_csv(out / f"{k}.csv") for k in ("verdict", "entries", "returns", "pbo")}
+    verdict, entries, state = [], [], []
+    for name in T.HOME:
+        mk = MK_CODE[name]
+        v = tabs["verdict"][tabs["verdict"].market == name]
+        for _, r in v.iterrows():
+            verdict.append({"mk": mk, "rule": r.rule, "test": int(r.test), "label": r.label, "plan": r.plan,
+                            "alpha": _pct(r.alpha, 1), "t": _num(r.t, 2), "t_needed": _num(r.t_needed, 2),
+                            "alpha_h1": _pct(r.alpha_h1, 1), "alpha_h2": _pct(r.alpha_h2, 1), "cagr": _pct(r.cagr, 1),
+                            "vol": _pct(r.vol, 1), "sharpe": _num(r.sharpe, 2), "maxdd": _pct(r.maxdd, 1),
+                            "cagr_h1": _pct(r.cagr_h1, 1), "cagr_h2": _pct(r.cagr_h2, 1), "hit": _pct(r.hit, 1),
+                            "stop": _pct(r.stop, 1), "vs_card": _pct(r.vs_card, 1), "vs_card_t": _num(r.vs_card_t, 2),
+                            "status": r.status, "basis": bool(r.basis)})
+        e = tabs["entries"][tabs["entries"].market == name]
+        for _, r in e.iterrows():
+            entries.append({"mk": mk, "entry": r.entry, "label": r.label, "alpha": _pct(r.alpha, 2), "t": _num(r.t, 2),
+                            "t_needed": _num(r.t_needed, 2), "alpha_h1": _pct(r.alpha_h1, 2), "alpha_h2": _pct(r.alpha_h2, 2),
+                            "cagr": _pct(r.cagr, 1), "sharpe": _num(r.sharpe, 2), "maxdd": _pct(r.maxdd, 1),
+                            "filled": _pct(r.filled, 0), "gain_filled": _pct(r.gain_filled, 2), "missed_trade": _pct(r.missed_trade, 2),
+                            "status": r.status, "basis": bool(r.basis)})
+        ret = tabs["returns"][tabs["returns"].market == name].set_index("rule")
+        new = v[v.test == 21].sort_values("t", ascending=False)
+        ok = v[v.basis.astype(bool)]
+        eb = e[e.basis.astype(bool)]
+        pb = tabs["pbo"][tabs["pbo"].market == name].iloc[0]
+        ref = lambda k, f: _pct(float(ret.loc[k, f]), 1) if k in ret.index else None
+        state.append({"mk": mk, "n_rules": len(T.RULES), "n_new": len(T.NEW_RULES), "n_approved": int((v.status == "aprovado").sum()),
+                      "n_approved_new": int((new.status == "aprovado").sum()), "n_promising_new": int((new.status == "promissor").sum()),
+                      "bar": _num(float(v.t_needed.max()), 2), "best_rule": new.rule.iloc[0], "best_label": new.label.iloc[0],
+                      "best_t": _num(float(new.t.iloc[0]), 2), "basis_rule": ok.rule.iloc[0] if len(ok) else "",
+                      "basis_test": int(ok.test.iloc[0]) if len(ok) else None, "index_label": SR.INDEX_LABEL[name],
+                      **{f"{k}_{f}": ref(k, f) for k in ("indice", "universo", "caixa") for f in ("cagr", "maxdd")},
+                      "entry_rule": eb.entry.iloc[0] if len(eb) else "", "entry_label": eb.label.iloc[0] if len(eb) else "",
+                      "entry_k": float(T.ENTRY_K[eb.entry.iloc[0].rsplit("_", 1)[0]]) if len(eb) else None,
+                      "entry_fallback": bool(eb.entry.iloc[0].endswith("_rep")) if len(eb) else None,
+                      "pbo": _pct(float(pb.pbo), 1)})
+    files = {"search11_verdict": (verdict, []), "search11_entries": (entries, []), "search11_state": (state, [])}
+    if s8_state is not None:  # as fixed before the run: Sweden's card takes the approved rule with the highest Sharpe of the 118
+        card, hist = _card11(tabs["verdict"], s8_state, s8_hist or [])
+        files["search8_state"], files["search8_history"] = (card, []), (hist, [])
+    return files
+
+
+def _card11(verdict: pd.DataFrame, s8_state: list, s8_hist: list) -> tuple[list, list]:
+    """The card state with Sweden's card moved to test 21's approved rule with
+    the highest Sharpe ratio of the 118 when it is one of test 21's rules,
+    and its record per stock."""
+    from analysis.prob_engine import strategy_search6 as S6
+    from analysis.prob_engine import strategy_search10 as S10
+    from analysis.prob_engine import strategy_search11 as T
+    state, hist = [dict(x) for x in s8_state], list(s8_hist)
+    for st in state:
+        name = next(n for n, c in MK_CODE.items() if c == st["mk"])
+        v = verdict[(verdict.market == name) & verdict.basis.astype(bool)]
+        if name != "Suécia" or not len(v) or int(v.test.iloc[0]) != 21:
+            continue
+        rule = v.rule.iloc[0]
+        cond = {"t21_confirma": "confirma", "t21_pausa": "pausa", "t21_calmas": "calmas", "t21_estagio": "estagio",
+                "t21_topo": "topo"}.get(rule, "acao")
+        st.update({"default_rule": rule, "basis_rule": rule, "test": 21, "default_sort": "rs" if rule == "t21_rs" else "combo",
+                   "default_cond": "acao", "default_cond2": cond if cond != "acao" else "", "default_plan": T.plan_of(rule),
+                   "default_mod": "inv", "default_n": T.N, "default_mm200": False, "default_stage": False, "default_ind": False})
+        stocks = S6.load(name)[0]
+        df = T.add_plans(S10.panel10(name), stocks)
+        hist = [h for h in hist if h["mk"] != st["mk"]]
+        hist += [{"mk": st["mk"], "rule": rule, "ticker": _short(h.ticker), "share": _pct(h.share, 1), "trades": int(h.n),
+                  "mean": _pct(h["mean"], 2), "win": _pct(h.win, 0), "hit": _pct(h.hit, 0), "stop": _pct(h.stop, 0)}
+                 for _, h in T.history(df, rule).iterrows()]
+        del stocks
     return state, hist
 
 def write_all(out_dir: str = ALL_OUT) -> dict:
@@ -1627,6 +1713,8 @@ def write_all(out_dir: str = ALL_OUT) -> dict:
                              (files.get("search8_history") or ([], []))[0])
         f10["picks"] = (f10["picks"][0], files["picks"][1])  # keep the code listing
         files.update(f10)
+    if (_root / "output" / "strategy_search11" / "verdict.csv").exists():
+        files.update(search11_files((files.get("search8_state") or ([], []))[0], (files.get("search8_history") or ([], []))[0]))
     write_files(out, files, _common_meta())
     return sizes
 

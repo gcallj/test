@@ -26,22 +26,36 @@
 <h2 class='pa-title pa-print-only'>Hoje</h2>
 <section class='pa-card' id='ranking-poucas' data-embeddable>
   <h2 class='pa-h2'>O que fazer hoje</h2>
-  <div class='pa-section' data-draw='pk-decision' data-source='search8_state search8_verdict search9_state search9_verdict search10_verdict'>—</div>
+  <div class='pa-section' data-draw='pk-decision' data-source='search8_state search8_verdict search9_state search9_verdict search10_verdict search11_verdict'>—</div>
   <div data-mk='B3' class='pa-section' data-draw='pk-alloc' data-source='search9_state search9_today search9_history'>—</div>
   <div data-mk='SE' hidden class='pa-table-wrap'>
     <table class='pa-table' id='tabela-estrategia'>
-      <thead><tr><th>Ação</th><th class='pa-num'>Quanto do dinheiro</th><th class='pa-num'>Compra</th><th class='pa-num'>Stop: vender se cair a</th><th class='pa-num'>Alvo ou prazo de venda</th><th>Por que está na lista</th><th>O método com esta ação, 2016–2026</th></tr></thead>
-      <tbody data-draw='pk-top' data-source='picks_strategy search8_state search9_state search8_history'></tbody>
+      <thead><tr><th>Ação</th><th class='pa-num'>Quanto do dinheiro</th><th class='pa-num'>Ordem de compra</th><th class='pa-num'>Stop: vender se cair a</th><th class='pa-num'>Alvo ou prazo de venda</th><th>Por que está na lista</th><th>O método com esta ação, 2016–2026</th></tr></thead>
+      <tbody data-draw='pk-top' data-source='picks_strategy search8_state search9_state search8_history search11_state'></tbody>
     </table>
   </div>
   <details class='pa-more' id='como-funciona'>
     <summary>Como o método escolhe e o que pesa</summary>
-    <div class='pa-section' data-draw='pk-method' data-source='search8_state search9_state search10_verdict picks picks_strategy'>—</div>
-    <div class='pa-section' data-draw='pk-why' data-source='search7_plans search8_state search9_state search10_verdict'>—</div>
+    <div class='pa-section' data-draw='pk-method' data-source='search8_state search9_state search10_verdict search11_verdict picks picks_strategy'>—</div>
+    <div class='pa-section' data-draw='pk-why' data-source='search7_plans search8_state search9_state search10_verdict search11_verdict'>—</div>
+  </details>
+  <details class='pa-more' id='como-ler'>
+    <summary>Como ler os números</summary>
+    <ul class='pa-list'>
+      <li><b>Nota (0 a 100):</b> a posição da ação na ordem da regra de hoje, entre as ações que entram; 100 é a primeira. A mesma nota aparece no cartão, no ranking e na aba Ativos.</li>
+      <li><b>Chance de alta (chance de alvo):</b> em quantas situações parecidas do passado (o mesmo jeito de subir, cair e oscilar) o preço subiu 2 desvios antes de cair 1. Serve para ordenar, não é uma promessa.</li>
+      <li><b>Desvio:</b> a oscilação típica da ação em um mês, medida hoje. Ações agitadas têm desvio grande, e por isso stop mais longe e peso menor.</li>
+      <li><b>Stop das situações parecidas:</b> a queda que só 1 em cada 5 situações parecidas passou em 20 pregões. Vender ali corta as perdas grandes sem vender nas quedas comuns.</li>
+      <li><b>Rende ao ano:</b> o rendimento composto ao ano, depois de custos, na mediana de 20 calendários de compra (um começando em cada pregão de um mês).</li>
+      <li><b>Sharpe:</b> o rendimento acima do caixa dividido pela oscilação. Maior é melhor: mais retorno pelo mesmo risco.</li>
+      <li><b>Pior queda:</b> a maior perda do topo ao fundo no período; é o que se teria de aguentar.</li>
+      <li><b>t e corte:</b> o quanto o ganho sobre comprar qualquer ação foge do acaso. Uma regra é <b>aprovada</b> se o t passa do corte (que sobe com o número de regras testadas, para não premiar a sorte) e se ganhou nas duas metades, 2016–2020 e 2021–2026. <b>Promissora</b>: passa num critério mais brando.</li>
+      <li><b>Dentro da amostra:</b> os testes usam os mesmos anos em que as regras foram escolhidas e só empresas listadas hoje; o resultado futuro tende a ser menor. O acompanhamento real é a única medida fora da amostra.</li>
+    </ul>
   </details>
   <details class='pa-more' id='quanto-rendeu'>
     <summary>Quanto rendeu e quão confiável é</summary>
-    <div class='pa-section' data-draw='pk-strategy' data-source='search8_state search8_verdict search9_state search9_verdict search10_verdict'>—</div>
+    <div class='pa-section' data-draw='pk-strategy' data-source='search8_state search8_verdict search9_state search9_verdict search10_verdict search11_verdict'>—</div>
   </details>
   <p class='pa-small' data-draw='pk-foot' data-source='picks_strategy search8_state'>—</p>
   <details class='pa-more' id='ranking-todas'>
@@ -56,7 +70,7 @@
       <label class='pa-check'><input type='checkbox' id='chk-pk-stage'> Só no estágio de compra</label>
       <label class='pa-check'><input type='checkbox' id='chk-pk-acao'> Só ações que renderam mais que o caixa em 12 meses</label>
     </div>
-    <p class='pa-small' data-draw='pk-evidence' data-source='search8_verdict search8_state search9_state search10_verdict picks_ranked'>—</p>
+    <p class='pa-small' data-draw='pk-evidence' data-source='search8_verdict search8_state search9_state search10_verdict search11_verdict picks_ranked'>—</p>
     <div class='pa-table-wrap'>
       <table class='pa-table' id='tabela-ranking-poucas'>
         <thead><tr><th class='pa-num'>#</th><th>Ação</th><th class='pa-num'>Nota (0 a 100)</th><th class='pa-num'>Rendeu em 12 meses</th><th>Estágio</th><th class='pa-num'>Contra a média de 200</th><th class='pa-num'>Chance de alvo</th><th class='pa-num'>Nota do método</th><th class='pa-num'>Stop de hoje</th></tr></thead>
@@ -225,6 +239,13 @@
 
 <section class='pa-panel' id='evidencias' role='tabpanel' aria-labelledby='tab-evidencias' hidden>
 <h2 class='pa-title pa-print-only'>O que funciona</h2>
+<section class='pa-card' id='mapa-regras' data-embeddable>
+  <h2 class='pa-h2'>As regras para comprar poucas ações, num mapa</h2>
+  <p class='pa-small' data-draw='rules-map-head' data-source='search11_state search11_verdict search8_state'>—</p>
+  <div class='pa-chart' data-draw='rules-map' data-source='search11_verdict search11_state search8_state'></div>
+  <p class='pa-small'>Cada ponto é uma regra testada de 2016 a 2026 (testes 16 a 21), depois de custos. Mais alto: rendeu mais ao ano; mais à esquerda: caiu menos no pior momento. Passe o mouse para ver a regra. A regra do cartão é a aprovada de maior Sharpe, o retorno por unidade de risco, como combinado antes de cada teste; os detalhes estão na aba Testes.</p>
+</section>
+
 <section class='pa-card' id='veredictos'>
   <h2 class='pa-h2'>O que os testes mostraram</h2>
   <p class='pa-small'>✓ funciona · ~ fraco · ✗ não ajudou.</p>
@@ -292,7 +313,7 @@
 <section class='pa-panel' id='testes' role='tabpanel' aria-labelledby='tab-testes' hidden>
 <h2 class='pa-title pa-print-only'>Testes</h2>
 <nav class='pa-chips' id='grupos' aria-label='Grupos de testes'>
-  <a class='pa-chip' href='#grupo-acoes'>Escolher ações e entrar e sair <span class='pa-muted'><span data-mk='B3'>8, 12, 13, 14, 16, 17, 18, 19 e 20</span><span data-mk='SE' hidden>9, 10, 12, 13, 14, 15, 16, 17, 18 e 20</span></span></a>
+  <a class='pa-chip' href='#grupo-acoes'>Escolher ações e entrar e sair <span class='pa-muted'><span data-mk='B3'>8, 12, 13, 14, 16, 17, 18, 19, 20 e 21</span><span data-mk='SE' hidden>9, 10, 12, 13, 14, 15, 16, 17, 18, 20 e 21</span></span></a>
   <a class='pa-chip' href='#grupo-previsao'>Prever chances e risco <span class='pa-muted'>1–3</span></a>
   <a data-mk='B3' class='pa-chip' href='#grupo-ga'>Regras do GA <span class='pa-muted'>4–7</span></a>
   <a class='pa-chip' href='#grupo-risco'>Stops <span class='pa-muted'>11</span></a>
@@ -321,6 +342,26 @@
       </table>
     </div>
     <p class='pa-small'>Tudo dentro da amostra: os mesmos anos já foram usados nos testes anteriores, e só entram empresas listadas hoje. O teste de verdade é o acompanhamento real, na aba “Hoje”.</p>
+  </details>
+
+  <details class='pa-test-box' id='teste-21' data-embeddable>
+    <summary>21. Ideias do GA na regra do cartão, e o preço da oferta de compra<span class='pa-small'>décimo primeiro lote com critério fixado antes: 8 regras com o que melhorou o GA e 6 jeitos de mandar a ordem de compra</span></summary>
+    <p class='pa-small'>Lista, medida e nota de corte gravadas no repositório antes da rodada (<code>strategy_search11.py</code>) e aprovadas pelo usuário. Cada regra é a do cartão sueco com uma mudança tirada do que o GA promoveu nos seus próprios testes (o GA perdeu de segurar as ações, mas essas ideias melhoraram o acerto e a queda dele). São julgadas junto com as 110 dos testes 16 a 20: aprovada passa na correção de Romano e Wolf a 5% para as 118 e ganha em 2016–2020 e em 2021–2026. Na segunda parte, a mesma regra com 6 jeitos de mandar a ordem de compra do pregão seguinte, contra comprar no fechamento.</p>
+    <div class='pa-stats' data-draw='s11-stats' data-source='search11_state search11_verdict'></div>
+    <div class='pa-table-wrap'>
+      <table class='pa-table pa-s4' id='tabela-21'>
+        <thead><tr><th>Regra</th><th class='pa-num'>Rende ao ano (2016–2020 · 2021–2026)</th><th class='pa-num'>Sharpe</th><th class='pa-num'>Pior queda</th><th class='pa-num'>Contra a regra base (teste 20)</th><th class='pa-num'>t (corte)</th><th>Resultado</th></tr></thead>
+        <tbody data-draw='s11-table' data-source='search11_verdict'></tbody>
+      </table>
+    </div>
+    <h3 class='pa-h3'>A oferta de compra do pregão seguinte</h3>
+    <div class='pa-table-wrap'>
+      <table class='pa-table pa-s4' id='tabela-21-ordem'>
+        <thead><tr><th>Como mandar a ordem</th><th class='pa-num'>Executou</th><th class='pa-num'>Ganho na compra, quando executou</th><th class='pa-num'>Compra perdida: quanto ela rendeu</th><th class='pa-num'>Rende ao ano</th><th class='pa-num'>t (corte)</th><th>Resultado</th></tr></thead>
+        <tbody data-draw='s11-entries' data-source='search11_entries'></tbody>
+      </table>
+    </div>
+    <p class='pa-small'>A oferta é posta no fechamento do sinal para o pregão seguinte. Executa se o pregão abre abaixo dela (no preço de abertura) ou se a mínima passa dela (no preço da oferta); encostar não basta, a ordem pode ficar na fila. Ganho na compra: o fechamento do dia contra o preço pago; é negativo quando o preço continuou caindo depois da compra. Desvio diário: a oscilação típica da ação em um pregão. Tudo dentro da amostra e só com empresas listadas hoje.</p>
   </details>
 
   <details class='pa-test-box' id='teste-20' data-embeddable>

@@ -85,11 +85,16 @@ o cartão da B3.
   - Hoje: "O que fazer hoje" (`#ranking-poucas`), refeito em 2026-12-19 porque o usuário achou o
     painel confuso. Abre com a decisão numa frase (`pk-decision`), o porquê e a data da próxima
     revisão (`next_date` em `search8_state` e `search9_state`: 20 pregões depois do fechamento).
-    Suécia: desde o teste 20, a aprovada de maior Sharpe das 110 (`t20_acao_analogos_stop`: só
-    ações que renderam mais que o caixa em 12 meses, as 5 de maior chance + nota do método, pesos
-    pelo inverso do risco, stop das situações parecidas e sem alvo). O `report.py` grava isso no
-    `search8_state` sueco (`test` 20, `default_cond`, `default_plan`) e os números no
-    `search10_verdict`; o `picks.js` lê a linha do cartão com `cardOf`. A tabela (`pk-top`, só na
+    Suécia: desde o teste 21, a aprovada de maior Sharpe das 118 (`t21_movel`: só ações que
+    renderam mais que o caixa em 12 meses, as 5 de maior chance + nota do método, pesos pelo
+    inverso do risco, stop móvel que começa na queda que 1 em 5 situações parecidas passou e sobe
+    com o maior fechamento, conferido no fechamento, sem alvo). O `report.py` grava isso no
+    `search8_state` sueco (`test` 21, `default_cond`, `default_plan`) e os números no
+    `search11_verdict`; o `picks.js` lê a linha do cartão com `cardOf`. A coluna "Ordem de
+    compra" mostra a oferta aprovada no teste 21 (1 desvio diário abaixo do fechamento,
+    `lim10_price` no `picks`; sem execução, compra no fechamento). "Como ler os números" explica
+    nota, chance, desvio, stop, Sharpe, t e corte. A aba "O que funciona" abre com o mapa das 118
+    regras (`#mapa-regras`: rende ao ano contra pior queda, cor pelo resultado). A tabela (`pk-top`, só na
     Suécia) dá, por ação, o peso, a compra, o stop e o alvo (ou o prazo, sem alvo) com preço e
     distância, por que está na lista (a nota da ordem, `pct_key`, e as duas
     posições que a formam, `pct_palvo` e `pct_metodo`) e como a regra foi com essa ação em
@@ -168,7 +173,8 @@ o cartão da B3.
 | Teste 17: as 60 regras de poucas ações (26 do teste 16 + 34 novas) | nenhuma (corte 2,51); a melhor, 3 por momento de 12 meses, +18,3% (t 2,36) | 5 por chance + nota segue aprovada (t 2,04; corte 2,03) | a regra aprovada da B3 no teste 16 deixou de ser |
 | Teste 17: nota de compra (o pedido do usuário) | −3,2% a −5,5% (t −0,7 a −1,2) | +0,2% a +2,1% (t 0,1 a 0,6) | não passou; ~20 pontos ao ano abaixo da aprovada na B3 |
 | Teste 17: 16 outros planos de alvo e stop | nenhum (corte 2,87) | nenhum (corte 1,99) | o plano atual fica; mais curtos foram piores |
-| Teste 20: 5 condições de compra × 6 planos de saída, na regra base | nenhuma (corte 2,61) | 14 aprovadas (corte 2,12); a melhor por Sharpe, +16,7%/ano (t 2,79) | **no cartão sueco**: só ações acima do caixa em 12 meses, stop das situações parecidas, sem alvo |
+| Teste 20: 5 condições de compra × 6 planos de saída, na regra base | nenhuma (corte 2,61) | 14 aprovadas (corte 2,12); a melhor por Sharpe, +16,7%/ano (t 2,79) | substituída no cartão pelo teste 21 |
+| Teste 21: 8 ideias do GA na regra do cartão e 6 jeitos de mandar a ordem | nenhuma (corte 2,61); oferta 1 desvio abaixo aprovada | 5 aprovadas; a melhor por Sharpe, stop móvel, +16,3%/ano (t 2,75); oferta 1 desvio abaixo com compra no fechamento | **no cartão sueco**: stop móvel; a ordem é oferta 1 desvio diário abaixo do fechamento |
 
 Os painéis leem esses números dos JSON; a tabela acima é só para orientação. Cada painel mostra
 só o seu mercado. O veredito que vale para escolher ações agora é o do teste 14; os testes
@@ -199,8 +205,9 @@ pip install pandas numpy scipy yfinance pytest
 python -m pytest tests/test_prob_engine.py tests/test_momentum_filter.py -q
 ```
 
-Devem passar 93 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
-teste 18, 81 antes do teste 19, 85 antes do cartão "O que fazer hoje", 87 antes do teste 20). No Mac do usuário o `.venv` usa o Python
+Devem passar 97 testes (56 antes do teste 15, 69 antes do teste 16, 74 antes do teste 17, 78 antes do
+teste 18, 81 antes do teste 19, 85 antes do cartão "O que fazer hoje", 87 antes do teste 20, 93 antes
+do teste 21). No Mac do usuário o `.venv` usa o Python
 3.9.6 do sistema e funciona. Depois, a primeira rodada completa (baixa ~116 ativos da B3 e ~108
 da Suécia desde 2000, uns 100 MB em CSV):
 
@@ -696,7 +703,7 @@ grava os CSVs em `output/strategy_search10/`.
     teste 19.
   - PBO: B3 12,6%, Suécia 17,4%.
 
-## Décimo primeiro lote (teste 21): pré-registrado em 2026-12-19, ainda não rodado
+## Décimo primeiro lote (teste 21): feito em 2026-12-19, 5 regras aprovadas na Suécia e uma ordem de compra
 
 Pedido do usuário: continuar buscando estratégias úteis nos dois mercados, "considerando em
 parte o que foi bom de tudo feito no GA", e dizer que preço pôr na oferta limitada do próximo
@@ -724,8 +731,25 @@ Minervini, entrada com desconto) melhoraram acerto e queda. O pré-registro est�
 - **Painel (fixado antes da rodada):** o cartão sueco fica com a aprovada de maior Sharpe das
   118; o da B3 continua o do teste 19. O preço da ordem é o da entrada aprovada de maior Sharpe;
   sem aprovada, o cartão manda comprar no fechamento (leilão), como testado.
+- **Resultado** (pré-registro no commit `1d31908`; o t das 110 regras antigas repetiu o do teste 20):
+  - Suécia (corte 2,12): 5 das 8 aprovadas (stop móvel, metade no alvo, pausa, perto da máxima,
+    sem as mais voláteis), 2 promissoras (confirmação, estágio 2), a força relativa não passou.
+    A aprovada de maior Sharpe das 118, que foi para o cartão, é `t21_movel` (stop móvel no
+    fechamento): +16,3% ao ano, Sharpe 0,91, pior queda −26,3%, t 2,75. Empata com a regra base
+    (+16,7%, Sharpe 0,89; diferença −0,2 ponto, t −0,15).
+  - B3 (corte 2,61): nenhuma aprovada; a melhor, a confirmação (t 1,99), quase toda em 2016–2020.
+  - Ordem de compra: aprovada nos dois mercados a oferta 1 desvio diário abaixo do fechamento,
+    com compra no fechamento se não executar (`lim10_rep`; Suécia t 1,22, corte 0,80; executou
+    28% das vezes, +0,18% na compra; +0,7 ponto ao ano). Ficar sem comprar quando não executa
+    piorou: as compras perdidas renderam +1,2% (Suécia) e +2,9% (B3) em média.
+  - O corte da parte 2 fica perto de 0,5 a 0,9, e não de 2, porque a medida é a mediana das 20
+    grades, e as entradas de cada grade caem em dias diferentes; o bootstrap da mesma mediana dá
+    o corte, então a comparação vale.
 
 ## Próximo lote (sugerido, ainda não pré-registrado nem rodado)
+
+- **Acompanhar a regra do cartão fora da amostra** (o `track.py` ainda grava as carteiras dos
+  testes 14 e 15): gravar a cada 20 pregões as compras do cartão sueco e as do teste 19 na B3.
 
 - **Acompanhar sem mexer** (já começou: `track.py`): é a única medida fora da amostra. Antes de
   trocar o método do painel, esperar o registro de ao menos um ano.

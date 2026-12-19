@@ -524,3 +524,34 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------- for the dashboard, not part of the test
+
+def today_extra(stocks: dict) -> pd.DataFrame:
+    """At each stock's last close: up5, topo and rs as in add_columns."""
+    rows = []
+    for t, a in stocks.items():
+        c, h = a.px["Close"].to_numpy(float), a.px["High"].to_numpy(float)
+        i = len(c) - 1
+        if i < 252:
+            continue
+        rs = sum(w * (c[i] / c[i - k] - 1.0) for k, w in RS_W)
+        rows.append({"ticker": t, "up5": bool(c[i] > c[i - 5]), "topo": float(c[i] / np.max(h[i - 251:i + 1])), "rs": float(rs)})
+    return pd.DataFrame(rows)
+
+
+def history(df: pd.DataFrame, rule: str) -> pd.DataFrame:
+    """S10.history for the rules of this test (t21_pausa's skip carried along
+    the dates of grid 0 is not tracked here: every signal day, as S10)."""
+    rc, cc = COLS[plan_of(rule)]
+    rows = []
+    for d, g in df.groupby("date"):
+        h, n, w = picks(g, rule)
+        rows += [(r, float(x), int(c)) for r, x, c in zip(h.ticker, h[rc], h[cc])]
+    t = pd.DataFrame(rows, columns=["ticker", "ret", "code"])
+    out = t.groupby("ticker").agg(n=("ret", "size"), mean=("ret", "mean"), win=("ret", lambda s: float((s > 0).mean())),
+                                  hit=("code", lambda s: float((s == 1).mean())),
+                                  stop=("code", lambda s: float((s == -1).mean()))).reset_index()
+    out["share"] = out.n / df.date.nunique()
+    return out
