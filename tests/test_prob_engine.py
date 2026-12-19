@@ -166,6 +166,32 @@ class Wilson(unittest.TestCase):
         self.assertEqual(wilson(0.3, 0), (0.0, 1.0))
 
 
+class StrategySearch13Test(unittest.TestCase):
+    def test_order_fills(self):
+        import pandas as pd
+        from analysis.prob_engine import strategy_search13 as T
+        # rows: opens under the limit; low under it; low only touches it (then day 2 goes under); never filled
+        h = pd.DataFrame({"sigma": [0.02] * 4, "l0": [-0.01, -0.03, -0.005, -0.001],
+                          "o1": [-0.03, 0.0, 0.0, 0.01], "l1": [-0.04, -0.025, -0.02, 0.0], "c1": [0.01, -0.01, 0.005, 0.02],
+                          "o2": [0.0, 0.0, -0.005, 0.03], "l2": [0.0, 0.0, -0.03, 0.02], "c2": [0.0, 0.0, -0.01, 0.04],
+                          "o3": [0.0] * 4, "l3": [0.0] * 4, "c3": [0.0, 0.0, 0.0, 0.05]})
+        f, g = T.order(h, "lim10_rep")
+        self.assertEqual(f.tolist(), [True, True, False, False])
+        np.testing.assert_allclose(g, [0.04, 0.01, 0.0, 0.0], atol=1e-12)
+        f, g = T.order(h, "lim10_2d_rep")
+        self.assertEqual(f.tolist(), [True, True, True, False])
+        np.testing.assert_allclose(g, [0.04, 0.01, 0.025, 0.02 - 0.04], atol=1e-12)
+        f, g = T.order(h, "lim10_so")
+        self.assertEqual(f.tolist(), [True, True, False, False])
+        f, g = T.order(h, "abertura")
+        self.assertTrue(f.all())
+        np.testing.assert_allclose(g, [0.04, -0.01, 0.005, 0.01], atol=1e-12)
+        f, g = T.order(h, "minima_rep")  # limit at the signal session's low
+        self.assertEqual(f.tolist(), [True, False, True, False])  # row 2's low (-2.5%) stays above the signal's (-3%)
+        np.testing.assert_allclose(g, [0.04, 0.0, 0.005 + 0.005, 0.0], atol=1e-12)
+        self.assertEqual(len(T.ENTRIES), 21)
+
+
 if __name__ == "__main__":
     unittest.main()
 
